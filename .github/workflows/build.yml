@@ -192,7 +192,7 @@ jobs:
         run: |
           set -o pipefail
           ./emr_test_asan manager imola 2 shots 2>&1 | grep -E "^manager"
-      - name: Strong steering help never spins (both classes, abuse at Spa)
+      - name: Strong steering help never spins, Light still can; d-pad laps (both classes)
         env:
           ASAN_OPTIONS: detect_leaks=0
         run: |
@@ -204,6 +204,10 @@ jobs:
           ./emr_test_asan memcycle x > memcycle.log 2>&1 || { echo "memcycle failed"; grep -v "^car \|^track " memcycle.log | tail -40; exit 1; }
           ./emr_test_asan careereng x > careereng.log 2>&1 || { echo "careereng failed"; grep -v "^car \|^track " careereng.log | tail -40; exit 1; }
           ./emr_test_asan practiceruns x > practiceruns.log 2>&1 || { echo "practiceruns failed"; grep -v "^car \|^track " practiceruns.log | tail -40; exit 1; }
+          for t in "overdrive spa 3 1" "overdrive spa 11 1" "overdrive spa 3 2" "overdrive spa 11 2" "dpadlap imola 0 3" "dpadlap imola 1 3"; do
+            ./emr_test_asan $t > t.log 2>&1 || { echo "$t failed"; grep -v "^car \|^track " t.log | tail -40; exit 1; }
+            grep -E "^overdrive|^dpadlap" t.log
+          done
       - name: Pit stop hand-over to a team-mate, career race lengths
         env:
           ASAN_OPTIONS: detect_leaks=0

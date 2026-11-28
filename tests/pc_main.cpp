@@ -238,6 +238,63 @@ int main(int argc, char** argv) {
         }
         return 0;
     }
+    if (mode == "dpadlap") {
+        // dpadlap <track id> <era 0-3> <laps> [steering help 0-2]: a "thumb on the d-pad" driver. Each step it
+        // asks what the AI would steer, then presses left / right (on or off, like a d-pad) to chase it; R
+        // (button) for the throttle and L for the brake. Lap times, spins and seconds off the track, through
+        // the game's own input code. (DP_SKILL: how hard it pushes, 0.85 = a careful driver; DP_STICK: the
+        // analogue stick instead, for comparison; DP_PS: the Button steering setting.)
+        std::string tid = argv[2]; int era = atoi(argv[3]), laps = atoi(argv[4]);
+        int help = argc > 5 ? atoi(argv[5]) : -1;
+        int tr = 0; for (int i = 0; i < TRACK_COUNT; i++) if (tid == TRACKS[i].id) tr = i;
+        g.walkMenus = false;
+        if (help >= 0) cfg.steerHelp = help; else cfg.steerHelp = -1;   // -1: the game's default
+        if (getenv("DP_PS")) cfg.padSteer = atoi(getenv("DP_PS"));   // the Button steering setting to try (default: the game's)
+        g.ttMode = true; g.set.track = tr; g.set.car = eraFirstCar(era); g.aiDrivesPlayer = false; g.set.weather = WX_DRY;
+        g.startSession(SES_PRACTICE);
+        g.race.toGarage(); g.race.flyingLap(g.set.setup);
+        g.screen = SCR_RACE;
+        Race& r = g.race;
+        const float DT = 1.0f / 60;
+        float simT = 0, off = 0, best = 1e9f, sum = 0; int spins = 0, lastLap = r.player().lap, timed = 0, presses = 0;
+        bool wasSpin = false, wasDir = false;
+        while (r.player().lap < laps && simT < 2400) {
+            Pad p{};
+            Car& me = r.player();
+            if (!r.handing() && me.v < 4 && me.offTrack) {
+                // stopped off the road (the AI just waits there): steer back towards the track and go
+                float back = me.d > 0 ? 1.0f : -1.0f;              // (d > 0: left of the centre line)
+                if (me.yaw * back < 0.5f) { if (back > 0) p.left = true; else p.right = true; }
+                p.r = true;
+            } else if (!r.handing()) {
+                float as, at, ab; r.aiInputs(DT, getenv("DP_SKILL") ? (float)atof(getenv("DP_SKILL")) : 0.85f, as, at, ab);
+                float d = as - g.steer;
+                if (getenv("DP_STICK")) {                     // (control run: the analogue stick, through its curve)
+                    float m = sqrtf(fminf(fabsf(as), 1.0f));
+                    p.stickX = (as > 0 ? 1.0f : -1.0f) * (m > 0.001f ? 0.12f + m * (0.90f - 0.12f) + 0.001f : 0);
+                }
+                else if (d > 0.04f) p.right = true; else if (d < -0.04f) p.left = true;
+                p.r = at > 0.5f; p.l = ab > 0.25f;
+                bool dir = p.left || p.right; if (dir && !wasDir) presses++; wasDir = dir;
+            }
+            if (getenv("DP_DBG") && ((int)(simT * 60)) % 30 == 0 && simT < atof(getenv("DP_DBG"))) { float as, at, ab; r.aiInputs(DT, getenv("DP_SKILL") ? (float)atof(getenv("DP_SKILL")) : 0.85f, as, at, ab);
+                fprintf(stderr, "t %5.1f s %6.0f d %+5.1f v %3.0f as %+.2f st %+.2f yaw %+.2f thr %.1f brk %.1f off %d hand %d scr %d\n", simT, me.s, me.d, me.v * 3.6f, as, g.steer, me.yaw, at, ab, (int)me.offTrack, (int)r.handing(), (int)g.screen); }
+            g.step(DT, p); simT += DT; r.sfxEvents.clear();
+            if (g.screen != SCR_RACE) g.screen = SCR_RACE;
+            if (me.spinning && !wasSpin) spins++;
+            wasSpin = me.spinning;
+            if (me.offTrack && me.lap >= 1) off += DT;
+            if (me.lap != lastLap) { lastLap = me.lap; if (me.lap >= 2 && me.lastLap > 0) { best = fminf(best, me.lastLap); sum += me.lastLap; timed++; } }
+        }
+        int nl = r.player().lap - 1;
+        // Strong (the default) must finish the laps without a spin, off the track under 20 % of the time (the
+        // scripted thumb is cruder than a person); the other help levels are only reported (they may spin)
+        bool done = r.player().lap >= laps && timed > 0;
+        bool ok = cfg.help() >= 2 ? done && spins == 0 && off < 0.20f * simT : done;
+        (void)nl;
+        printf("dpadlap %-10s era %d help %d pad %d  best %.2f  avg %.2f  spins %d  off %.1f s of %.0f  taps %d  %s\n", tid.c_str(), era, cfg.help(), cfg.padSteer, best, timed ? sum / timed : 0, spins, off, simT, presses, ok ? "ok" : "FAIL");
+        return ok ? 0 : 1;
+    }
     if (mode == "physlap") {
         // physlap <track id> <era 0-3> <laps>: the AI drives the era's first car alone (time trial
         // rules, dry), no drawing; lap times and how often the car went light / left the ground
@@ -1844,10 +1901,39 @@ int main(int argc, char** argv) {
         }
         return ok ? 0 : 1;
     }
+    if (mode == "overdrive") {
+        // overdrive <track> <car> <help 0-2>: the AI drives 30 s, then 6 times: the wheel held at full lock one
+        // way with the throttle flat for 2.5 s (a corner badly overdriven), then the AI takes over for 8 s.
+        // Off and Light must still spin at least once -- the help softens mistakes, it doesn't make the car
+        // unspinnable; Strong must never spin.
+        std::string tid = argv[2]; int car = atoi(argv[3]), help = atoi(argv[4]);
+        for (int i = 0; i < TRACK_COUNT; i++) if (tid == TRACKS[i].id) g.set.track = i;
+        g.set.car = car; g.set.laps = 9; g.set.opponents = 0; g.set.weather = WX_DRY;
+        cfg.steerHelp = help;
+        g.aiDrivesPlayer = true;
+        g.startRace();
+        for (float simT = 0; simT < 30; simT += 1.0f / 60) { Pad z{}; g.step(1.0f / 60, z); }
+        const Car& me = g.race.player();
+        int spins = 0; bool was = false; float maxDrift = 0;
+        for (int k = 0; k < 6; k++) {
+            g.aiDrivesPlayer = false;
+            for (float t = 0; t < 2.5f; t += 1.0f / 60) {
+                Pad pp{}; pp.stickX = (k & 1) ? -1.0f : 1.0f; pp.r = true;
+                g.step(1.0f / 60, pp);
+                if (me.spinning && !was) spins++;
+                was = me.spinning; maxDrift = fmaxf(maxDrift, fabsf(me.drift));
+            }
+            g.aiDrivesPlayer = true;
+            for (float t = 0; t < 8; t += 1.0f / 60) { Pad z{}; g.step(1.0f / 60, z); was = me.spinning; }
+        }
+        bool ok = help >= 2 ? spins == 0 : spins > 0;
+        printf("overdrive %s %s help %d: %d spins, biggest slide %.2f rad  %s\n", tid.c_str(), CARS[car].id, help, spins, maxDrift, ok ? "ok" : (help >= 2 ? "FAIL: Strong spun" : "FAIL: this help level should still spin"));
+        return ok ? 0 : 1;
+    }
     if (mode == "nospin") {
         // nospin <track> <car> <help 0-2>: AI drives 30 s, then 25 s of abuse -- full lock flung side to
         // side, the throttle stabbed, the brakes slammed mid-corner, held lock into the barriers.
-        // Strong help (2) must never spin.
+        // Strong help (2) must never spin. (overdrive: Light and Off must still spin.)
         std::string tid = argv[2]; int car = atoi(argv[3]), help = atoi(argv[4]);
         for (int i = 0; i < TRACK_COUNT; i++) if (tid == TRACKS[i].id) g.set.track = i;
         g.set.car = car; g.set.laps = 5; g.set.opponents = 0; g.set.weather = WX_DRY;

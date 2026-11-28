@@ -485,6 +485,8 @@ struct Race {
     // the steering lock at speed v (rad at full wheel), and how much of the wheel gives a lateral pull
     static float steerLock(float v) { return 0.30f / (1 + v / 13.0f) + 0.014f; }
     float steerFor(float v, float lat) const { return v < 3 ? 1 : clampf(atanf(lat * 2.9f / (v * v)) / steerLock(v), 0, 1); }
+    // tests: what the AI would do with the player's car this step (it drives a copy; the race is unchanged)
+    void aiInputs(float dt, float skill, float& steer, float& thr, float& brk);
     float playerLatMax = 0;                  // the player's cornering grip last step, m/s^2 (for the steering help)
     // the player's car this physics step, for the setup engineer (setupeng.cpp): what the tyres and the chassis did
     struct PlayerTele {

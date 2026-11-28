@@ -144,4 +144,4 @@ void Config::load() {
     *this = c;
 }
 
-int Config::help() const { return steerHelp >= 0 ? steerHelp : 1; }   // light by default everywhere
+int Config::help() const { return steerHelp >= 0 ? steerHelp : 2; }   // strong by default (a saved choice is kept)

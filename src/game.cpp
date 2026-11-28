@@ -641,14 +641,23 @@ void Game::updateRace(float dt, const Pad& p) {
     if (digital) padLast = true; else if (target != 0 || fabsf(steer) < 0.01f) padLast = false;
     steer += clampf(target - steer, -rate * dt, rate * dt);
     // R accelerates and L brakes as well as the bound buttons (only while driving)
-    float thr = held(p, ACT_ACCEL) || p.r ? 1.0f : (p.stickY < -0.4f ? -p.stickY : 0);
-    float brk = held(p, ACT_BRAKE) || p.l ? 1.0f : (p.stickY > 0.4f ? p.stickY : 0);
+    // The buttons are on/off, a driver's foot isn't: a held throttle button opens it fully in 0.25 s
+    // (like a firm squeeze -- an instant 0 -> 100 % is what kicks the rear out of a slow corner, and a
+    // button can't do anything else), and the brake button reaches full pressure in 0.12 s. Letting go
+    // is quicker: 0.08 s off the throttle, 0.1 s off the brake. The stick and triggers are unchanged.
+    {
+        bool tb = held(p, ACT_ACCEL) || p.r, bb = held(p, ACT_BRAKE) || p.l;
+        thrBtn = tb ? fminf(1.0f, thrBtn + dt * 4.0f) : fmaxf(0.0f, thrBtn - dt * 12.5f);
+        brkBtn = bb ? fminf(1.0f, brkBtn + dt * 8.5f) : fmaxf(0.0f, brkBtn - dt * 10.0f);
+    }
+    float thr = fmaxf(thrBtn, p.stickY < -0.4f ? -p.stickY : 0);
+    float brk = fmaxf(brkBtn, p.stickY > 0.4f ? p.stickY : 0);
     // PC controller triggers (Moonlight on the Vita: map L2 / R2 to the rear touch pad): analogue brake / throttle
     thr = fmaxf(thr, p.trigR); brk = fmaxf(brk, p.trigL);
     int shift = (bindPressed(p, ACT_GEAR_UP) ? 1 : 0) - (bindPressed(p, ACT_GEAR_DOWN) ? 1 : 0);
     race.steerHelp = cfg.help();
     // managing: the buttons give the team's orders, never the car's controls (whatever they are bound to)
-    if (manage) { thr = brk = 0; shift = 0; steer = 0; }
+    if (manage) { thr = brk = 0; shift = 0; steer = 0; thrBtn = brkBtn = 0; }
     if (race.qte.on) { thr = 0; brk = 0; shift = 0; }
     // time: 60 steps a second; sped up by taking more (and at 4x+ longer) steps per frame
     int accel = (int)race.timeAccel;

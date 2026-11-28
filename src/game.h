@@ -89,6 +89,7 @@ struct Game {
     int era = ERA_HYPER;          // the class being picked on the circuit / team screens
     float t = 0;                  // time on this screen
     float idle = 0;               // time without a button press (title -> highlights reel)
+    float thrBtn = 0, brkBtn = 0;   // the throttle / brake buttons: squeezed on over a moment, not on/off
     int padDir = 0; float padHeld = 0; bool padLast = false;   // the d-pad steering: which way, held how long
     float steer = 0;
     Pad prev;

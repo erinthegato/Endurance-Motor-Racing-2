@@ -38,7 +38,7 @@ struct Config {
     // the HUD: 0 light (position, lap, speed and gear), 1 full, 2 telemetry (full + the car's live data).
     // In a race the HUD button (ACT_HUD; the Vita: a tap on the screen, the PC: H) steps through them
     int hudMode = 1;
-    // steering help: 0 off, 1 light (default; -1 = not set yet), 2 strong (no slides or spins)
+    // steering help: 0 off, 1 light, 2 strong (no slides or spins; the default: -1 = not set yet)
     int steerHelp = -1;
     // button (d-pad) steering: 0 quick, 1 smooth, 2 extra smooth (the wheel winds on and back more gently)
     int padSteer = 1;        // (Smooth for new players)

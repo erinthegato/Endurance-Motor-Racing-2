@@ -1370,7 +1370,7 @@ void Game::screenControls(Panel& P) {
     // one line about what the selected option does
     int id = ids[sel];
     const char* tip = id < ACT_COUNT ? "X: press a new button     SQUARE: no button" :
-        id == CR_HELP ? "Light: no spins from steering. Strong: no slides at all" :
+        id == CR_HELP ? "Light: catches small slides, overdriving can still spin. Strong: no slides" :
         id == CR_PADSTEER ? "D-pad: smooth turns in and out gently, so taps make small corrections" :
         id == CR_TILT ? "Turn the Vita like a wheel (the stick still works)" :
         id == CR_TILTDIR ? "Reversed if turning right steers left" :

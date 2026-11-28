@@ -1086,10 +1086,16 @@ void Race::update(float dt, float steer, float throttle, float brake, int shift,
             float wantRate = c.v * tanf(delta) / WHEELBASE;
             c.yawRate += (wantRate - c.yawRate) * (1 - expf(-dt / 0.10f));
             // steering help: never ask for (much) more turn than the tyres can hold, so a twitch of the
-            // stick doesn't step the rear out. Light leaves a little slide; strong keeps it on the grip
+            // stick doesn't step the rear out. Strong keeps it on the grip. Light lets 18 % past it through
+            // and then only softens the rest (45 % of it gets through): an ordinary mistake is caught,
+            // but really overdriving a corner can still step the rear out and spin it
             if (steerHelp > 0 && c.v > 8 && playerLatMax > 0) {
-                float cap = playerLatMax / c.v * (steerHelp == 1 ? 1.18f : 1.0f);
-                c.yawRate = clampf(c.yawRate, -cap, cap);
+                float grip = playerLatMax / c.v;
+                if (steerHelp >= 2) c.yawRate = clampf(c.yawRate, -grip, grip);
+                else {
+                    float cap = grip * 1.18f, a = fabsf(c.yawRate);
+                    if (a > cap) c.yawRate = (c.yawRate > 0 ? 1.0f : -1.0f) * (cap + (a - cap) * 0.45f);
+                }
             }
             if (shift > 0 && c.gear < (c.rel.gearMax > 0 ? c.rel.gearMax : topGear(c))) c.gear++;
             if (shift < 0 && c.gear > 1) c.gear--;
@@ -1392,4 +1398,13 @@ int diffStep(int d, int dir) {
     int k = 3;
     for (int i = 0; i < DIFF_COUNT; i++) if (ORDER[i] == d) k = i;
     return ORDER[((k + (dir < 0 ? -1 : 1)) % DIFF_COUNT + DIFF_COUNT) % DIFF_COUNT];
+}
+
+void Race::aiInputs(float dt, float skill, float& steer, float& thr, float& brk) {
+    Car tmp = player();
+    tmp.skill = skill; tmp.lineBias = 0; tmp.avoid = 0; tmp.mistake = 0;
+    drive(tmp, dt);
+    float delta = tmp.v > 1 ? atanf(tmp.yawRate * WHEELBASE / tmp.v) : 0;
+    steer = clampf(-delta / steerLock(tmp.v), -1, 1);
+    thr = tmp.throttle; brk = tmp.brake;
 }

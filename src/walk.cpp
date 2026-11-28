@@ -513,7 +513,7 @@ void Game::walkPitLayout() {
         if (!ours) {
             box(a + 6.0f, g + 11.0f, 0, a + 7.3f, g + 11.85f, 1.05f, CHEST, true);
             box(a + 6.05f, g + 11.05f, 1.05f, a + 7.25f, g + 11.8f, 1.45f, shadeW(CHEST, 0.85f), false);
-        } else box(b - 2.4f, g + 6.8f, 0, b - 1.2f, g + 7.7f, 1.05f, CHEST, true);   // (ours: by the side wall)
+        } else box(a + 1.2f, g + 8.9f, 0, a + 2.4f, g + 9.8f, 1.05f, CHEST, true);   // (ours: by the side wall)
         for (int st = 0; st < 2; st++) {                       // two stacks of four tyres
             // ours: against the side wall between the tool chest and the desks, clear of the PIT PLANS
             // desk and the way to it (they stood in front of its monitor: the Vita report)
@@ -537,13 +537,16 @@ void Game::walkPitLayout() {
                 desks[k] = {deskXs[k], g + 11.43f, 1.36f, IDS[k]};
                 w.stations.push_back({deskXs[k], g + 10.45f, 1.0f, IDS[k], LAB[k], 2.25f});
             }
-            // the setup engineer: a small desk with his laptop by the other side wall
-            npcX = b - 1.1f; npcY = g + 3.6f;
-            box(b - 1.9f, g + 2.9f, 0, b - 1.3f, g + 4.3f, 0.76f, DESK, true);
-            box(b - 1.8f, g + 3.35f, 0.76f, b - 1.45f, g + 3.75f, 0.79f, RGBA(40, 42, 48), false);       // laptop base
-            box(b - 1.48f, g + 3.35f, 0.79f, b - 1.45f, g + 3.75f, 1.05f, RGBA(60, 110, 170), false);    // its screen
+            // the setup engineer: a small desk with her laptop by the fuel-rig side wall. The two cars park
+            // across the garage at a + 7.5 and a + 13.5 (boxS: the number's odd/even), nose to the lane,
+            // from about g + 3 to g + 7.8 -- she and the tool chest used to stand by the far wall, inside
+            // the second car (the Vita report); the strip between this wall and the first car is free
+            npcX = a + 1.1f; npcY = g + 6.9f;
+            box(a + 1.3f, g + 6.2f, 0, a + 1.9f, g + 7.6f, 0.76f, DESK, true);
+            box(a + 1.45f, g + 6.7f, 0.76f, a + 1.8f, g + 7.1f, 0.79f, RGBA(40, 42, 48), false);       // laptop base
+            box(a + 1.45f, g + 6.7f, 0.79f, a + 1.48f, g + 7.1f, 1.05f, RGBA(60, 110, 170), false);    // its screen
             w.posts.push_back({npcX, npcY, 0.28f});
-            w.stations.push_back({b - 2.5f, g + 3.6f, 1.0f, WST_SETUPENG, engLabel, 2.3f});
+            w.stations.push_back({a + 2.6f, g + 6.9f, 1.0f, WST_SETUPENG, engLabel, 2.3f});
         }
     }
     inOurs = false;
@@ -576,9 +579,26 @@ int Game::walkSightBlocked() const {
     }
     // the setup engineer: from his station to him (head height)
     for (const Box3& b : ourBoxes) {
-        V3 e(npcX - 1.4f, npcY, 1.65f), t(npcX, npcY, 1.55f);
+        V3 e(npcX + 1.5f, npcY, 1.65f), t(npcX, npcY, 1.55f);   // (from her station, on the garage side)
         bool own = b.x0 > npcX - 1.0f && b.y0 > npcY - 1.0f && b.y1 < npcY + 1.0f;   // his desk and laptop
         if (!own && segHits(b, e, t)) { bad++; sys::log("sight: the setup engineer blocked by box x %.2f..%.2f y %.2f..%.2f\n", b.x0, b.x1, b.y0, b.y1); }
+    }
+    // nothing of ours stands where either of the team's two cars parks (boxS: a + 7.5 and a + 13.5,
+    // across the garage at garageD, nose to the lane), and neither does the engineer or her station
+    {
+        int mine = pitSlot(race.player().def);
+        float a = PIT_BOX0 + mine * 16.0f - 7.5f, cy = race.garageD();
+        float half = 0;
+        for (const Car& c : race.cars) half = fmaxf(half, c.def->lengthM * 0.5f);
+        for (int k = 0; k < 2; k++) {
+            float cx = a + 7.5f + k * 6.0f;
+            float x0 = cx - 1.05f, x1 = cx + 1.05f, y0 = cy - half, y1 = cy + half;
+            for (const Box3& b : ourBoxes)
+                if (b.z0 < 1.2f && b.x1 > x0 && b.x0 < x1 && b.y1 > y0 && b.y0 < y1) { bad++; sys::log("garage: box x %.2f..%.2f y %.2f..%.2f stands in car spot %d\n", b.x0, b.x1, b.y0, b.y1, k); }
+            if (npcX > x0 - 0.3f && npcX < x1 + 0.3f && npcY > y0 - 0.3f && npcY < y1 + 0.3f) { bad++; sys::log("garage: the setup engineer stands in car spot %d\n", k); }
+            for (const auto& st : walker.stations)
+                if (st.id == WST_SETUPENG && st.x > x0 && st.x < x1 && st.y > y0 && st.y < y1) { bad++; sys::log("garage: the engineer's station is in car spot %d\n", k); }
+        }
     }
     return bad;
 }
@@ -1001,7 +1021,7 @@ void Game::drawWalkPit() {
     // the setup engineer, the markers over the stations (first person: no body of our own)
     {
         Walker npc; npc.x = npcX; npc.y = npcY; npc.t = race.time; npc.helmet = false;
-        V3 at = walkPitWorld(npcX, npcY, 0), ahead = walkPitWorld(npcX - 0.5f, npcY, 0);
+        V3 at = walkPitWorld(npcX, npcY, 0), ahead = walkPitWorld(npcX + 0.5f, npcY, 0);   // (she faces into the garage)
         V3 f = norm(ahead - at), l = norm(cross(V3(0, 0, 1), f));
         if (len(at - c.eye) < 60) npc.draw(R, M4::translate(at - c.eye) * M4::basis(f, l, V3(0, 0, 1), V3(0, 0, 0)), RGBA(38, 40, 48), RGBA(230, 230, 235));
     }

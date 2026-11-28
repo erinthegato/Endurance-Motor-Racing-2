@@ -537,6 +537,18 @@ void Game::trackSpeakers() {
 }
 
 // ------------------------------------------------------------------ the race itself
+// Smooth button steering winds on 2.5x quicker in slow corners (about Quick's pace): a hairpin needs a
+// lot of lock in a short time, and the gentle high-speed rate left the car running wide. Full boost up to
+// 60 km/h, easing back to the normal Smooth rate by 110 km/h (a smooth curve, no step). Quick and Extra
+// smooth are unchanged; the return to the centre and the speed-limited lock are unchanged.
+float Game::padSlowBoost() const {
+    if (cfg.padSteer != 1 || !raceLoaded) return 1.0f;
+    float kmh = race.player().v * 3.6f;
+    float x = clampf((kmh - 60.0f) / 50.0f, 0, 1);
+    float slow = 1 - x * x * (3 - 2 * x);         // 1 at 60 km/h and below, 0 at 110 and above
+    return 1 + 1.5f * slow;
+}
+
 void Game::updateRace(float dt, const Pad& p) {
     Car& me = race.player();
     bool manage = me.plan.aiDrives && !aiDrivesPlayer;
@@ -614,7 +626,7 @@ void Game::updateRace(float dt, const Pad& p) {
         // Button steering setting: how much lock a tap gives, and how fast holding it winds on
         // (quick: all of it after 0.4 s; smooth: after 0.9 s; extra smooth: after 1.5 s)
         static const float START[3] = {0.35f, 0.18f, 0.10f}, WIND[3] = {1.6f, 0.9f, 0.6f};
-        float wind = clampf(START[cfg.padSteer] + padHeld * WIND[cfg.padSteer], 0, 1);
+        float wind = clampf(START[cfg.padSteer] + padHeld * WIND[cfg.padSteer] * padSlowBoost(), 0, 1);
         target = dir * reach * wind;
         digital = true;
     }
@@ -632,7 +644,7 @@ void Game::updateRace(float dt, const Pad& p) {
     float rate = (fabsf(target) > fabsf(steer) && target * steer >= 0) ? 4.2f - 2.0f * vk : 6.5f - 2.0f * vk;
     if (digital && fabsf(target) > fabsf(steer) && target * steer >= 0) {     // the d-pad winds on more slowly
         static const float ON[3] = {3.0f, 2.1f, 1.5f}, ONV[3] = {1.6f, 1.1f, 0.8f};
-        rate = ON[cfg.padSteer] - ONV[cfg.padSteer] * vk;
+        rate = (ON[cfg.padSteer] - ONV[cfg.padSteer] * vk) * padSlowBoost();
     } else if ((digital || (padLast && target == 0)) && cfg.padSteer) {
         // letting go of (or swapping) the d-pad: the wheel unwinds gently instead of snapping straight
         static const float OFF[3] = {6.5f, 1.8f, 1.1f};

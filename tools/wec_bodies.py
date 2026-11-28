@@ -1239,19 +1239,8 @@ def proto_interior():
     for k in range(3):
         m.box((0.48 + k * 0.12, yp - 0.13, floor), (0.58 + k * 0.12, yp + 0.10, floor + 0.11), uv='carbon', shade=0.7)
     m.cyl((XSC + 0.12, yp + 0.16, floor + 0.21), (XSC + 0.12, yp + 0.16, floor + 0.48), 0.06, sides=12, uv='red', shade=1.1)   # extinguisher
-    # the rollover structures: the front one (the canopy's front hoop) and the rear one at Xsc, both padded in
-    # the middle, and the canopy frame between them
-    r = 0.030
-    xfh = XSC + 0.64
-    for x, top in ((xfh, ZSC + 0.935), (XSC + 0.02, ZSC + 0.945)):
-        z = min(top, ct(x) - 0.035)
-        w_ = cw(x) - 0.05
-        m.tube([(x, -w_, sill), (x, -w_ * 0.80, z - 0.05), (x, 0.0, z), (x, w_ * 0.80, z - 0.05), (x, w_, sill)], r * 1.2, sides=8, uv='grey', shade=0.9)
-    for s in (-1, 1):
-        pts = [(x, s * (cw(x) - 0.03), sill + 0.06 + (ct(x) - sill) * 0.12) for x in np.linspace(1.0, 0.62, 3)]
-        pts += [(x, s * (cw(x) - 0.045), ct(x) - 0.05) for x in np.linspace(0.40, XSC, 6)]
-        m.tube(pts, r, sides=8, uv='grey', shade=0.85)
-    m.tube([(x, 0.0, ct(x) - 0.04) for x in np.linspace(xfh, XSC, 5)], r * 1.1, sides=8, uv='grey', shade=0.95)
+    # (no roll cage: the rollover hoops and canopy-frame tubes followed this generic canopy, not each car's,
+    # and stuck out through the bodywork wherever the cabin was drawn round a car)
     # the rear-view camera screen on the passenger side of the dash (the game draws its picture on the face)
     m.box((0.50, -0.33, 0.64), (0.54, -0.11, 0.72), uv='carbon', shade=0.5)
     # the pedals in the driver's foot well: throttle, brake (no clutch pedal: paddle clutch)

@@ -196,7 +196,7 @@ void Game::frame(float dt, const Pad& pad) {
     // up in full at the start of a later frame (an 8 x 8 stand-in meanwhile) instead of stalling this
     // one; menus and loading screens upload at once (their pictures are wanted sharp straight away)
 #ifdef PLATFORM_DESKTOP
-    const long UPLOAD_BUDGET = 1024 * 1024;
+    const long UPLOAD_BUDGET = 0;              // (the PC: no limit, as before)
 #else
     const long UPLOAD_BUDGET = 512 * 512;      // (the Vita: one 512 x 512 picture's conversion a frame)
 #endif

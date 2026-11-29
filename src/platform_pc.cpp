@@ -250,7 +250,7 @@ void setProjection(const M4& p) { proj = p; }
 void setView(const M4& v) { view = v; }
 void setFog(bool on, float n, float f, u32 c) { fogOn = on; fogNear = n; fogFar = f; fogCol = c; }
 void bindTexture(const Texture* t) { tex = (t && t->pixels) ? t : nullptr; if (tex) { tsNow.binds++; upCount(tex, false); } }
-TexStats texStats() { return tsLast; }
+TexStats texStats() { TexStats t = tsLast; for (auto& e : upSeen) t.cachedTexels += e.second.texels; return t; }
 void setUploadBudget(long b) { upBudget = b > 0 ? b : 0; }
 void prepareTexture(const Texture* t) { upCount(t, true); }
 void setBlend(bool on) { blendOn = on; }

@@ -477,6 +477,41 @@ void Track::buildMesh() {
         return base.z + clampf(dz * 0.35f, -1.5f, 2.5f);      // same as vergeEdgeZ (the cars drive on this)
     };
     std::vector<WorldVertex> bins[MAT_COUNT];
+    // EMR HD: rubber on the racing line (F1 2011's look). The road is cut into three lanes across --
+    // clean, the line, clean -- and the line's vertex colours darkened: a little everywhere, most where
+    // the cars brake and turn in. lineD: the racing line (metres left of the centre, the same plan as
+    // Race::plan), rubK: its colour (1 clean, 0.87 on the line, 0.72 where it is darkest). +4 vertices per row of road.
+    std::vector<float> lineD(n, 0.0f), rubK(n, 1.0f);
+    {
+        std::vector<float> raw(n), tight(n), rub(n);
+        for (int i = 0; i < n; i++) {
+            float now = 0, ahead = 0;
+            for (int k = -2; k <= 2; k++) now += pts[(i + k + n) % n].curv;
+            for (int k = 3; k < 18; k++) ahead += pts[(i + k) % n].curv;
+            now /= 5; ahead /= 15;
+            raw[i] = clampf((now - ahead * 0.8f) * 260.0f, -1, 1) * fmaxf(pts[i].hw - 1.6f, 0.0f);
+            tight[i] = clampf((fabsf(now) - 1.0f / 250) * 120.0f, 0, 1);      // 0 a straight .. 1 a hairpin
+        }
+        for (int pass = 0; pass < 3; pass++) {
+            std::vector<float> t = raw;
+            for (int i = 0; i < n; i++) { float s = 0; for (int k = -4; k <= 4; k++) s += t[(i + k + n) % n]; raw[i] = s / 9; }
+        }
+        lineD = raw;
+        // braking zones: up to 150 m before a tight corner, darkest just before the turn-in
+        for (int i = 0; i < n; i++) {
+            float b = tight[i] * 0.8f;
+            for (int k = 1; k <= 30; k++) b = fmaxf(b, tight[(i + k) % n] * (1.0f - k / 32.0f));
+            rub[i] = 0.45f + 0.55f * b;
+        }
+        for (int i = 0; i < n; i++) { float s = 0; for (int k = -2; k <= 2; k++) s += rub[(i + k + n) % n]; rubK[i] = 1.0f - 0.28f * (s / 5); }
+    }
+    // the lanes' edges at a point (metres left of the centre): the left edge, the line's two sides, the right edge
+    auto laneD = [&](int i, float* d) {
+        float hw = pts[i].hw, L = lineD[i];
+        d[0] = hw; d[3] = -hw;
+        d[1] = fminf(hw - 0.3f, L + 1.3f); d[2] = fmaxf(-hw + 0.3f, L - 1.3f);
+        if (d[2] > d[1] - 0.2f) d[2] = d[1] - 0.2f;
+    };
     for (int c0 = 0; c0 < n; c0 += CHUNK_PTS) {
         Chunk ch;
         ch.origin = pts[c0].p;
@@ -505,8 +540,21 @@ void Track::buildMesh() {
             V3 lA = A.p + A.n * A.hw, rA = A.p - A.n * A.hw, lB = B.p + B.n * B.hw, rB = B.p - B.n * B.hw;
             u32 roadColA = shade(0xFFFFFFFF, 0.92f + 0.08f * clampf(A.grade * 5, -1, 1));
             u32 roadColB = shade(0xFFFFFFFF, 0.92f + 0.08f * clampf(B.grade * 5, -1, 1));
-            addQuad(ch, MAT_ROAD, lA, rA, rB, lB, 0, sA / 14.0f, 1, sB / 14.0f, roadColA, bins);
-            { auto& rv = bins[MAT_ROAD]; rv[rv.size() - 1].color = roadColB; rv[rv.size() - 2].color = roadColB; }
+            {   // three lanes across (see rubK): u runs 0 at the left edge to 1 at the right, as before
+                float dA[4], dB[4];
+                laneD(i, dA); laneD(j, dB);
+                const V3& o = ch.origin;
+                auto& rv = bins[MAT_ROAD];
+                auto put = [&](const TrackPoint& P, float d, float s, float hwP, u32 base, float k) {
+                    V3 w = P.p + P.n * d;
+                    rv.push_back(WorldVertex{(hwP - d) / (2 * hwP), s / 14.0f, shade(base, k), w.x - o.x, w.y - o.y, w.z - o.z});
+                };
+                const float kA[4] = {1, rubK[i], rubK[i], 1}, kB[4] = {1, rubK[j], rubK[j], 1};
+                for (int ln = 0; ln < 3; ln++) {
+                    put(A, dA[ln], sA, A.hw, roadColA, kA[ln]); put(A, dA[ln + 1], sA, A.hw, roadColA, kA[ln + 1]);
+                    put(B, dB[ln + 1], sB, B.hw, roadColB, kB[ln + 1]); put(B, dB[ln], sB, B.hw, roadColB, kB[ln]);
+                }
+            }
             // start/finish line
             if (i == 0) {
                 V3 l2 = lA + A.t * 1.0f, r2 = rA + A.t * 1.0f, lift(0, 0, 0.05f);
@@ -828,7 +876,7 @@ void Track::addTrackside(std::vector<V3>& keepClear) {
     // fans: two bleachers and a tent behind the run-off of up to five slow corners
     std::vector<float> fans;
     for (int i : peaks) {
-        if ((int)fans.size() >= 5 || fabsf(pts[i].curv) < 1.0f / 160) break;
+        if ((int)fans.size() >= 7 || fabsf(pts[i].curv) < 1.0f / 160) break;
         float s = i * step;
         if (inPits(s) || !awayFrom(fans, s, 380)) continue;
         const TrackPoint& q = pts[i];
@@ -847,6 +895,25 @@ void Track::addTrackside(std::vector<V3>& keepClear) {
             keepClear.push_back(a);
         }
         fans.push_back(s);
+    }
+    // EMR HD: a grandstand looking down the braking zone of up to four of the slowest corners (F1 2011's
+    // circuits are lined with them), on the outside, before the turn-in
+    std::vector<float> stands;
+    for (int i : peaks) {
+        if ((int)stands.size() >= 4 || fabsf(pts[i].curv) < 1.0f / 130) break;
+        float s = i * step;
+        if (inPits(s) || !awayFrom(stands, s, 500)) continue;
+        const TrackPoint& c = pts[i];
+        float sg = c.curv > 0 ? -1.0f : 1.0f;                // outside of the bend
+        const TrackPoint& q = pts[index(s - 45)];
+        float w = c.curv > 0 ? q.outR : q.outL;
+        V3 out = q.n * sg;
+        V3 a = q.p + out * (q.hw + w + 20);
+        if (!clearOfTrack(a, 12) || !clearOfTrack(a + q.t * 15.0f, 6) || !clearOfTrack(a - q.t * 15.0f, 6)) continue;
+        a.z = ground(q, a);
+        props.push_back({PROP_GRANDSTAND, a, atan2f(-out.y, -out.x), 1.0f});
+        keepClear.push_back(a);
+        stands.push_back(s);
     }
     // TecPro barriers lining the outside of medium-speed corners (tight ones already have tyre walls)
     int barriers = 0;
@@ -917,8 +984,9 @@ void Track::buildProps() {
         float yaw = atan2f(l.y, l.x);    // face the track (+X of the model towards the circuit)
         props.push_back({PROP_GRANDSTAND, at, yaw, 1.0f});
     }
-    // tyre walls on the outside of tight corners, marshal posts every ~400 m, billboards on straights
+    // tyre walls on the outside of tight corners, marshal posts every ~320 m, billboards on straights
     float lastMarshal = -1000, lastBoard = -1000;
+    bool marshalLeft = true, boardLeft = false;
     for (int i = 0; i < n; i += 2) {
         const TrackPoint& q = pts[i];
         float s = i * step;
@@ -930,17 +998,23 @@ void Track::buildProps() {
             at.z = terrainZ(at.x, at.y) * 0.0f + q.p.z + clampf((terrainZ(at.x, at.y) - q.p.z) * 0.35f, -1.5f, 2.5f);
             props.push_back({PROP_TYRES, at, rnd() * 6.28f, 1.0f});
         }
-        if (s - lastMarshal > 420 && fabsf(q.curv) < 1.0f / 500) {
+        // (EMR HD: busier, like F1 2011 -- marshal posts every ~320 m and boards every ~170 m, both sides in turn)
+        if (s - lastMarshal > 320 && fabsf(q.curv) < 1.0f / 500) {
             lastMarshal = s;
-            V3 at = q.p + q.n * (q.hw + q.outL + 3);
+            float sg = marshalLeft ? 1.0f : -1.0f;
+            V3 at = q.p + q.n * (sg * (q.hw + (marshalLeft ? q.outL : q.outR) + 3));
             at.z = q.p.z + clampf((terrainZ(at.x, at.y) - q.p.z) * 0.35f, -1.5f, 2.5f);
-            props.push_back({PROP_MARSHAL, at, atan2f(-q.n.y, -q.n.x), 1.0f});
+            props.push_back({PROP_MARSHAL, at, atan2f(-q.n.y * sg, -q.n.x * sg), 1.0f});
+            marshalLeft = !marshalLeft;
         }
-        if (s - lastBoard > 260 && fabsf(q.curv) < 1.0f / 800 && s > 300) {
+        if (s - lastBoard > 170 && fabsf(q.curv) < 1.0f / 800 && s > 300) {
             lastBoard = s;
-            V3 at = q.p - q.n * (q.hw + q.outR + 2);
+            bool lb = boardLeft && s < length - 420;          // (not on the pit side of the straight)
+            float sg = lb ? 1.0f : -1.0f;
+            V3 at = q.p + q.n * (sg * (q.hw + (lb ? q.outL : q.outR) + 3));
             at.z = q.p.z + clampf((terrainZ(at.x, at.y) - q.p.z) * 0.35f, -1.5f, 2.5f);
             props.push_back({PROP_BILLBOARD, at, atan2f(q.t.y, q.t.x), 1.0f});
+            boardLeft = !boardLeft;
         }
     }
     // ---- buildings made with Unity AI (drawn where the model exists: the Vita)
@@ -1003,7 +1077,9 @@ void Track::buildProps() {
             int i = (int)(rnd() * n) % n;
             const TrackPoint& q = pts[i];
             float side = rnd() < 0.5f ? 1.0f : -1.0f;
-            float dist = q.hw + (side > 0 ? q.outL : q.outR) + 10 + rnd() * 140;
+            // (EMR HD: more of them near the circuit, where they are seen: the same number of trees)
+            float rd = rnd();
+            float dist = q.hw + (side > 0 ? q.outL : q.outR) + 10 + rd * sqrtf(rd) * 140;
             V3 at = q.p + q.n * (side * dist) + q.t * ((rnd() - 0.5f) * 20);
             // keep clear of every part of the track (circuits fold back on themselves)
             bool clear = true;

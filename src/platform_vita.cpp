@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <cstdarg>
+#include <cmath>
 #include <malloc.h>
 #include <vector>
 #include <unordered_map>
@@ -420,6 +421,71 @@ float4 main(
     return float4(lerp(uFog.rgb, col, vTex.z), c.a);
 }
 )";
+// EMR HD stage 3: the ground's close-up detail. The road, grass, gravel and kerbs (gfx::setSurface) draw
+// with this pair instead: the same as the pair above plus a second, small texture (detTex, 128 px over 1 m
+// of ground, made at start-up) laid flat on the ground in world space, so it never stretches and runs on
+// across chunks without a seam. Its red channel is asphalt grain, green grass clumps, blue pebbles; uMask
+// picks one (rgb: twice its strength, a: the strength -- the channel averages 0.5, so no change on
+// average). It fades out by ~35 m (uDet.w), before its mipmaps blur it to grey. Opaque only (no discard).
+//   vertex:   uDet.xy the chunk's origin modulo the tile (metres), z 1 / tile, w 1 / fade distance
+const char* GROUND_VERT_SRC = R"(
+void main(
+    float3 aPos,
+    float4 aCol,
+    float2 aUv,
+    uniform float4x4 uMvp,
+    uniform float4x4 uMv,
+    uniform float4 uPrm,
+    uniform float4 uTint,
+    uniform float4 uDet,
+    float4 out vPos : POSITION,
+    float4 out vCol : COLOR0,
+    float3 out vTex : TEXCOORD0,
+    float3 out vDet : TEXCOORD1)
+{
+    float4 p = float4(aPos * uPrm.x, 1.0f);
+    vPos = mul(p, uMvp);
+    float d = abs(mul(p, uMv).z);
+    vCol = float4(aCol.rgb * uTint.rgb, aCol.a);
+    vTex = float3(aUv * uPrm.y, saturate((uPrm.z - d) * uPrm.w));
+    vDet = float3((p.xy + uDet.xy) * uDet.z, saturate(1.0f - d * uDet.w));
+}
+)";
+const char* GROUND_FRAG_SRC = R"(
+float4 main(
+    float4 vCol : COLOR0,
+    float3 vTex : TEXCOORD0,
+    float3 vDet : TEXCOORD1,
+    uniform sampler2D uTex,
+    uniform sampler2D uDetTex,
+    uniform float4 uFog,
+    uniform float4 uGrade,
+    uniform float4 uMask) : COLOR
+{
+    float4 c = tex2D(uTex, vTex.xy) * vCol;
+    float k = dot(tex2D(uDetTex, vDet.xy).rgb, uMask.rgb) - uMask.a;
+    c.rgb = c.rgb * (1.0f + k * vDet.z);
+    float3 g = saturate(c.rgb);
+    g = lerp(g, g * g * (3.0f - 2.0f * g), uGrade.x);
+    float l = dot(g, float3(0.299f, 0.587f, 0.114f));
+    c.rgb = saturate(lerp(float3(l, l, l), g, uGrade.y));
+    c.rgb = lerp(uFog.rgb, c.rgb, vTex.z);
+    return c;
+}
+)";
+const SceGxmProgramParameter *gMvp = nullptr, *gMv = nullptr, *gPrm = nullptr, *gTint = nullptr, *gDet = nullptr;
+const SceGxmProgramParameter *gFog = nullptr, *gGrade = nullptr, *gMask = nullptr;
+SceGxmVertexProgram* vpGround = nullptr;
+SceGxmFragmentProgram* fpGround = nullptr;
+unsigned gTexUnit = 0, gDetUnit = 1;                    // the two samplers' texture units
+SceGxmTexture detTex;
+bool groundReady = false;
+int surfNow = 0;                                        // gfx::setSurface (SURF_NONE: the plain pair)
+float eyeW[3] = {0, 0, 0}, groundOff[2] = {0, 0};      // the camera (world); this draw's chunk origin modulo the tile
+const float DET_TILE = 1.0f, DET_FADE = 35.0f;
+// per surface (SURF_NONE, ROAD, GRASS, GRAVEL, KERB): the detail channel x 2 x strength, and the strength
+const float DET_MASK[5][4] = {{0, 0, 0, 0}, {0.52f, 0, 0, 0.26f}, {0, 0.56f, 0, 0.28f}, {0, 0, 0.56f, 0.28f}, {0.20f, 0, 0, 0.10f}};
+
 const SceGxmProgram* vLitProg = nullptr;
 const SceGxmProgram* fLitProg = nullptr;
 const SceGxmProgramParameter *lMvp = nullptr, *lMv = nullptr, *lModel = nullptr, *lPrm = nullptr;
@@ -701,25 +767,42 @@ M4 ortho2D() {
 void draw(const void* verts, bool model, SceGxmPrimitiveType prim, const uint32_t* idx, unsigned n,
           const M4& mvp, const M4& mv, SceGxmFragmentProgram* fp = nullptr, bool fog = true) {
     if (!inScene || !verts || !n) return;
-    sceGxmSetVertexProgram(ctx, model ? vpModel : vpWorld);
+    // (EMR HD) the ground with its close-up detail: an opaque, textured world draw while a surface is set
+    bool ground = groundReady && surfNow > 0 && surfNow < 5 && !model && !fp && !in2D && !blendOn && curOpaque &&
+                  curGxmTex && curGxmTex != &whiteTex;
+    sceGxmSetVertexProgram(ctx, ground ? vpGround : (model ? vpModel : vpWorld));
+    if (ground) fp = fpGround;
     if (!fp) {
         bool depthWrites = !in2D && depthWanted && depthWriteWanted;
         if (blendOn) fp = depthWrites ? fpBlend : fpBlendND;
         else fp = (curOpaque || curGxmTex == &whiteTex) ? fpOpaqueND : fpOpaque;
     }
     sceGxmSetFragmentProgram(ctx, fp);
-    sceGxmSetFragmentTexture(ctx, 0, curGxmTex ? curGxmTex : &whiteTex);
+    sceGxmSetFragmentTexture(ctx, ground ? gTexUnit : 0, curGxmTex ? curGxmTex : &whiteTex);
+    if (ground) sceGxmSetFragmentTexture(ctx, gDetUnit, &detTex);
     void* vb = nullptr;
     sceGxmReserveVertexDefaultUniformBuffer(ctx, &vb);
-    sceGxmSetUniformDataF(vb, uMvp, 0, 16, mvp.m);
-    sceGxmSetUniformDataF(vb, uMv, 0, 16, mv.m);
+    sceGxmSetUniformDataF(vb, ground ? gMvp : uMvp, 0, 16, mvp.m);
+    sceGxmSetUniformDataF(vb, ground ? gMv : uMv, 0, 16, mv.m);
     const float k = model ? 1.0f / 32768.0f : 1.0f;
     bool fogNow = fog && fogWanted && !in2D;
     float prm[4] = {k, k, fogNow ? fogEnd : 1e20f, fogNow ? fogInv : 1.0f};
-    sceGxmSetUniformDataF(vb, uPrm, 0, 4, prm);
-    sceGxmSetUniformDataF(vb, uTint, 0, 4, (litOn && !in2D) ? litTint : NO_TINT);
+    sceGxmSetUniformDataF(vb, ground ? gPrm : uPrm, 0, 4, prm);
+    sceGxmSetUniformDataF(vb, ground ? gTint : uTint, 0, 4, (litOn && !in2D) ? litTint : NO_TINT);
+    if (ground) {
+        float det[4] = {groundOff[0], groundOff[1], 1.0f / DET_TILE, 1.0f / DET_FADE};
+        sceGxmSetUniformDataF(vb, gDet, 0, 4, det);
+    }
     void* fb = nullptr;
     sceGxmReserveFragmentDefaultUniformBuffer(ctx, &fb);
+    if (ground) {
+        sceGxmSetUniformDataF(fb, gFog, 0, 4, fogCol);
+        sceGxmSetUniformDataF(fb, gGrade, 0, 4, GRADE);
+        sceGxmSetUniformDataF(fb, gMask, 0, 4, DET_MASK[surfNow]);
+        sceGxmSetVertexStream(ctx, 0, verts);
+        sceGxmDraw(ctx, prim, SCE_GXM_INDEX_FORMAT_U32, idx ? idx : linearIdx, n);
+        return;
+    }
     bool nd = fp == fpOpaqueND || fp == fpBlendND || fp == fpNoColourND;
     sceGxmSetUniformDataF(fb, nd ? uFogND : uFog, 0, 4, fogCol);
     sceGxmSetUniformDataF(fb, nd ? uGradeND : uGrade, 0, 4, in2D ? NO_GRADE : GRADE);
@@ -776,6 +859,95 @@ void patcherFree(void*, void* p) { free(p); }
 
 #define GXM_CHECK(x) do { int r_ = (x); if (r_ < 0) { sys::log("gpu: %s failed %08x\n", #x, r_); return false; } } while (0)
 #define GXM_NEED(p) do { if (!(p)) { sys::log("gpu: no memory for %s\n", #p); return false; } } while (0)
+
+// ---- (EMR HD) the ground's detail: the texture (made here, no file) and the shader pair. Optional: if
+// anything fails the ground keeps the plain pair, as before.
+// periodic value noise over a 128 px tile: `cells` lattice cells across, smooth between them
+static float detHash(int x, int y, int seed) {
+    uint32_t h = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u + (uint32_t)seed * 2246822519u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return ((h ^ (h >> 16)) & 0xFFFF) / 65535.0f;
+}
+static float detNoise(int px, int py, int cells, int seed) {
+    float fx = px * cells / 128.0f, fy = py * cells / 128.0f;
+    int ix = (int)fx, iy = (int)fy;
+    float tx = fx - ix, ty = fy - iy;
+    tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+    int x1 = (ix + 1) % cells, y1 = (iy + 1) % cells;
+    float a = detHash(ix, iy, seed), b = detHash(x1, iy, seed), c = detHash(ix, y1, seed), d = detHash(x1, y1, seed);
+    return (a + (b - a) * tx) + ((c + (d - c) * tx) - (a + (b - a) * tx)) * ty;
+}
+static bool buildDetailTexture() {
+    const int N = 128;
+    std::vector<float> ch[3];
+    for (auto& c : ch) c.resize(N * N);
+    for (int y = 0; y < N; y++)
+        for (int x = 0; x < N; x++) {
+            int i = y * N + x;
+            float w = detHash(x, y, 7), w2 = detHash(x, y, 8);
+            // asphalt: fine aggregate (1 cm), single light and dark stones, a soft mottle under it
+            float r = 0.45f * detNoise(x, y, 64, 1) + 0.30f * w + 0.25f * detNoise(x, y, 16, 2);
+            if (w2 > 0.94f) r += 0.45f; else if (w2 < 0.05f) r -= 0.35f;
+            // grass: clumps of a few cm, blades' speckle, darker hollows
+            float g = 0.40f * detNoise(x, y, 32, 3) + 0.25f * detNoise(x, y, 8, 4) + 0.35f * w2;
+            if (detNoise(x, y, 64, 5) < 0.25f) g -= 0.25f;
+            // gravel: pebbles of 2-4 cm, each lit on one side
+            float p = detNoise(x, y, 32, 6), pl = detNoise((x + 1) % N, (y + 1) % N, 32, 6);
+            float b = 0.55f * p + 0.25f * (p - pl) * 4.0f + 0.20f * w;
+            ch[0][i] = r; ch[1][i] = g; ch[2][i] = b;
+        }
+    // each channel to an average of 0.5 and the same spread, so uMask alone sets the strength
+    for (auto& c : ch) {
+        double m = 0, v = 0;
+        for (float f : c) m += f;
+        m /= c.size();
+        for (float f : c) v += (f - m) * (f - m);
+        float sd = sqrtf((float)(v / c.size())) + 1e-6f;
+        for (float& f : c) { f = 0.5f + (f - (float)m) / sd * 0.2f; f = f < 0 ? 0 : (f > 1 ? 1 : f); }
+    }
+    std::vector<u32> rgba(N * N);
+    for (int i = 0; i < N * N; i++) {
+        u32 r = (u32)(ch[0][i] * 255 + 0.5f), g = (u32)(ch[1][i] * 255 + 0.5f), b = (u32)(ch[2][i] * 255 + 0.5f);
+        rgba[i] = 0xFF000000u | (b << 16) | (g << 8) | r;
+    }
+    void* mem = nullptr;
+    return buildTexture(rgba, N, N, true, true, mem, detTex);    // 16-bit, mipmapped, repeating: ~43 KB
+}
+static void startGround() {
+    const SceGxmProgram* gv = compile(GROUND_VERT_SRC, true);
+    const SceGxmProgram* gf = compile(GROUND_FRAG_SRC, false);
+    if (!gv || !gf) { sys::log("gpu: no ground shader - plain ground\n"); return; }
+    SceGxmShaderPatcherId vId, fId;
+    if (sceGxmShaderPatcherRegisterProgram(patcher, gv, &vId) < 0 || sceGxmShaderPatcherRegisterProgram(patcher, gf, &fId) < 0) return;
+    const SceGxmProgramParameter* aPos = sceGxmProgramFindParameterByName(gv, "aPos");
+    const SceGxmProgramParameter* aCol = sceGxmProgramFindParameterByName(gv, "aCol");
+    const SceGxmProgramParameter* aUv = sceGxmProgramFindParameterByName(gv, "aUv");
+    gMvp = sceGxmProgramFindParameterByName(gv, "uMvp"); gMv = sceGxmProgramFindParameterByName(gv, "uMv");
+    gPrm = sceGxmProgramFindParameterByName(gv, "uPrm"); gTint = sceGxmProgramFindParameterByName(gv, "uTint");
+    gDet = sceGxmProgramFindParameterByName(gv, "uDet");
+    gFog = sceGxmProgramFindParameterByName(gf, "uFog"); gGrade = sceGxmProgramFindParameterByName(gf, "uGrade");
+    gMask = sceGxmProgramFindParameterByName(gf, "uMask");
+    const SceGxmProgramParameter* sTex = sceGxmProgramFindParameterByName(gf, "uTex");
+    const SceGxmProgramParameter* sDet = sceGxmProgramFindParameterByName(gf, "uDetTex");
+    if (!aPos || !aCol || !aUv || !gMvp || !gMv || !gPrm || !gTint || !gDet || !gFog || !gGrade || !gMask || !sTex || !sDet) {
+        sys::log("gpu: ground shader parameters missing - plain ground\n");
+        return;
+    }
+    gTexUnit = sceGxmProgramParameterGetResourceIndex(sTex);
+    gDetUnit = sceGxmProgramParameterGetResourceIndex(sDet);
+    auto reg = [](const SceGxmProgramParameter* p) { return (uint16_t)sceGxmProgramParameterGetResourceIndex(p); };
+    SceGxmVertexAttribute at[3];                         // WorldVertex, as vpWorld
+    at[0].streamIndex = 0; at[0].offset = 12; at[0].format = SCE_GXM_ATTRIBUTE_FORMAT_F32; at[0].componentCount = 3; at[0].regIndex = reg(aPos);
+    at[1].streamIndex = 0; at[1].offset = 8; at[1].format = SCE_GXM_ATTRIBUTE_FORMAT_U8N; at[1].componentCount = 4; at[1].regIndex = reg(aCol);
+    at[2].streamIndex = 0; at[2].offset = 0; at[2].format = SCE_GXM_ATTRIBUTE_FORMAT_F32; at[2].componentCount = 2; at[2].regIndex = reg(aUv);
+    SceGxmVertexStream st; st.stride = sizeof(WorldVertex); st.indexSource = SCE_GXM_INDEX_SOURCE_INDEX_32BIT;
+    if (sceGxmShaderPatcherCreateVertexProgram(patcher, vId, at, 3, &st, 1, &vpGround) < 0) return;
+    if (sceGxmShaderPatcherCreateFragmentProgram(patcher, fId, SCE_GXM_OUTPUT_REGISTER_FORMAT_UCHAR4, SCE_GXM_MULTISAMPLE_2X,
+                                                 nullptr, gv, &fpGround) < 0) return;
+    if (!buildDetailTexture()) { sys::log("gpu: no memory for the ground detail - plain ground\n"); return; }
+    groundReady = true;
+    sys::log("gpu: ground detail on (texture units %u, %u)\n", gTexUnit, gDetUnit);
+}
 
 bool startGpu() {
     SceGxmInitializeParams ip;
@@ -976,6 +1148,7 @@ bool startGpu() {
     for (int i = 0; i < 8; i++) white[i] = 0xFFFFFFFFu;
     sceGxmTextureInitLinear(&whiteTex, white, SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR, 1, 1, 1);
     curGxmTex = &whiteTex;
+    startGround();                                       // (EMR HD: optional, see GROUND_VERT_SRC)
 
     notifyAddr = sceGxmGetNotificationRegion();
     *notifyAddr = 0;
@@ -1087,6 +1260,12 @@ void drawWorld(const WorldVertex* v, int count, Prim prim, const M4& model) {
     enter3D();
     M4 mv = viewM * model;
     M4 mvp = projM * mv;
+    if (surfNow) {      // (the ground's detail) where this chunk's origin falls in the detail tile: world = eye + model's move
+        for (int a = 0; a < 2; a++) {
+            float o = fmodf(model.m[12 + a] + eyeW[a], DET_TILE);
+            groundOff[a] = o < 0 ? o + DET_TILE : o;
+        }
+    }
     const void* g = gpuVerts(v, count, false);
     if (prim == PRIM_LINE_STRIP) {                      // (no line strips on the GPU: index pairs)
         if (count < 2) return;
@@ -1155,8 +1334,8 @@ void setLighting(const Lighting& l) {
     }
 }
 void setLit(bool on) { litOn = on; }
-void setEye(const V3&) {}
-void setSurface(int) {}
+void setEye(const V3& e) { eyeW[0] = e.x; eyeW[1] = e.y; eyeW[2] = e.z; }
+void setSurface(int kind) { surfNow = kind; }
 bool pcGlass() { return false; }
 void setGlass(bool) {}
 bool beginMirrorView(int, int, int, u32) { return false; }

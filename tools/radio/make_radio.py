@@ -82,6 +82,20 @@ def segments(x, n):
     return [x[max(0, a * hop - pad): min(len(x), b * hop + pad)] for a, b in segs]
 
 
+def cut_at(x, path, n):
+    """the n lines at the times in `path` (one "start end" pair in seconds per line), padded into the
+    pauses either side (never past the middle of a pause, so neighbouring lines don't bleed in)"""
+    t = [tuple(map(float, l.split()[:2])) for l in open(path) if l.strip() and not l.startswith("#")]
+    if len(t) != n:
+        sys.exit(f"{path}: {len(t)} lines, expected {n}")
+    out = []
+    for i, (a, b) in enumerate(t):
+        lo = a - 0.12 if i == 0 else max(a - 0.12, (t[i - 1][1] + a) / 2)
+        hi = b + 0.15 if i == n - 1 else min(b + 0.15, (b + t[i + 1][0]) / 2)
+        out.append(x[max(0, int(lo * SR)): min(len(x), int(hi * SR))])
+    return out
+
+
 def band(x, lo, hi, order=4):
     return sosfilt(butter(order, [lo, hi], "bandpass", fs=SR, output="sos"), x)
 
@@ -180,9 +194,14 @@ def main():
     out, total = args[0], 0
     for a in args[1:]:
         group, take = a.split("=", 1)
+        # take.mp3@times.txt: cut at the given line times (seconds, "start end" per line -- e.g. from an
+        # ElevenLabs transcript's word timestamps) instead of looking for pauses: newer takes leave
+        # sentence pauses as long as the pauses between lines
+        times = None
+        if "@" in take: take, times = take.split("@", 1)
         alt = group.endswith("_b")
         names = GROUPS[group[:-2] if alt else group]
-        clips = segments(load(take), len(names))
+        clips = cut_at(load(take), times, len(names)) if times else segments(load(take), len(names))
         write(out, [n + "_b" for n in names] if alt else names, clips, eras)
         for n, x in zip(names, clips): print(f"  {group:8s} {n:22s} {len(x) / SR:4.1f} s")
         total += len(clips)

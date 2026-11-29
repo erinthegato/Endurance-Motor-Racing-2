@@ -21,7 +21,9 @@ def main():
     take, out = sys.argv[1], sys.argv[2]
     names = LINES
     if take.startswith("setup2="): take, names = take[len("setup2="):], LINES2
-    clips = R.segments(R.load(take), len(names))
+    times = None
+    if "@" in take: take, times = take.split("@", 1)       # take.mp3@times.txt: cut at given line times
+    clips = R.cut_at(R.load(take), times, len(names)) if times else R.segments(R.load(take), len(names))
     for name, x in zip(names, clips):
         y = R.band(x, 70, 10000, 2)                       # just tidy the ends of the band; no radio
         y = R.fade(y.astype(np.float32), 6)

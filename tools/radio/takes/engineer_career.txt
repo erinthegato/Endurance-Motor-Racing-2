@@ -1,0 +1,10 @@
+# engineer_career.mp3 (ElevenLabs generation oKNfeCTyW49xJm5TFLLp): line start / end, seconds, from its transcript
+0.000 2.659
+2.868 5.492
+5.608 8.382
+8.766 11.343
+11.552 14.362
+14.687 16.475
+16.800 18.739
+18.983 21.049
+21.073 23.731

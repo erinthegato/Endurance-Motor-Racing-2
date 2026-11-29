@@ -1,0 +1,3 @@
+# setup_engineer2.mp3 (ElevenLabs generation m5l8H5clEf3b3VNz7yz3): line start / end, seconds, from its transcript
+0.000 4.841
+5.050 7.059

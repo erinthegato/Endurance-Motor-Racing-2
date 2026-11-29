@@ -207,6 +207,8 @@ struct Renderer {
     // the marshal light panels (yellow at incidents, the VSC and the safety car; blue flags) and
     // the fans' flags waving over the grandstands and bleachers (render_fx.cpp)
     void drawTrackLife(const Race& r, const Camera& cam);
+    void drawDryLine(const Race& r, const Camera& cam);
+    static float dryLineAlpha(const Race& r);               // how dark the wet tarmac off the line is drawn (0 none)     // a drying track: the water off the racing line (render_fx.cpp)
     void drawBoards(const Race& r, const Camera& cam, float tanH, float tanV);
     void drawGhost(const Race& r, const Camera& cam, float tanH, float tanV);
     void drawTimeTrialHud(const Race& r);

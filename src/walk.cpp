@@ -728,6 +728,7 @@ void Game::updateWalkPit(float dt, const Pad& p, bool onFoot) {
             int keep = setupTab; setupTab = 0;
             int act = updateSetup(dx, dy, ok, false, true);
             setupTab = keep;
+            if ((act == 1 || act == 2) && !race.mayDrive()) { race.message("Not in the Hyperpole top ten: watch, or skip the session", RGBA(255, 220, 80)); return; }
             if (act == 1) { driveOut(); return; }
             if (act == 2) { walkFocus = -1; race.flyingLap(set.setup); race.timeAccel = 1; screen = SCR_RACE; R.camInit = false; return; }
             if (act == 3) { walkFocus = -1; race.timeAccel = 1; race.endSession(); if (race.over) finishRace(); return; }
@@ -765,7 +766,8 @@ void Game::updateWalkPit(float dt, const Pad& p, bool onFoot) {
     bool use = walker.update(dt, p, prev);
     int id = walker.nearSt >= 0 ? walker.stations[walker.nearSt].id : -1;
     if (!use) return;
-    if (id == WST_CAR) {
+    if (id == WST_CAR && !race.mayDrive()) race.message("Not in the Hyperpole top ten: watch, or skip the session", RGBA(255, 220, 80));
+    else if (id == WST_CAR) {
         walkDoor = 1; walkDoorT = 0; race.player().doorHold = 1;   // the door opens, in we get
         doorSeq = R.carHasDoors((int)(race.player().def - CARS)) ? DOOR_SEQ : STEP_SEQ;   // (no door to watch: straight in)
     }   // the door opens, in we get
@@ -1124,7 +1126,7 @@ void Game::drawWalkPit() {
         walkHud(R, nullptr, walkFocus == WST_SESSION ? "LEFT / RIGHT  weather / timing     SQUARE  class / overall     O  back"
                                                      : "UP / DOWN  row     LEFT / RIGHT  change     X  select     O  back", nullptr);
     } else {
-        char info[64]; snprintf(info, sizeof info, "%s  #%d", race.session == SES_QUALI ? "QUALIFYING  GARAGE" : "PRACTICE  GARAGE", race.player().number);
+        char info[64]; snprintf(info, sizeof info, "%s  #%d", race.hyperpole ? "HYPERPOLE  GARAGE" : (race.session == SES_QUALI ? "QUALIFYING  GARAGE" : "PRACTICE  GARAGE"), race.player().number);
         const char* prompt = walker.nearSt >= 0 ? walker.stations[walker.nearSt].label : nullptr;
         walkHud(R, prompt, walker.run ? "Move: d-pad / left stick   L: walk   Right stick: look   X: use   START: pause"
                                       : "Move: d-pad / left stick   L: run   Right stick: look   X: use   START: pause", info);

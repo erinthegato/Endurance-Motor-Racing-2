@@ -220,6 +220,13 @@ jobs:
             ./emr_test_asan $t x > $t.log 2>&1 || { echo "$t failed"; grep -v "^car \|^track " $t.log | tail -40; exit 1; }
             grep "^$t: ok$" $t.log
           done
+          mkdir -p hp_shots
+          ./emr_test_asan hyperpole hp_shots > hyperpole.log 2>&1 || { echo "hyperpole failed"; grep -v "^car \|^track " hyperpole.log | tail -40; exit 1; }
+          grep "^hyperpole" hyperpole.log
+          ./emr_test_asan dryline hp_shots > dryline.log 2>&1 || { echo "dryline failed"; grep -v "^car \|^track " dryline.log | tail -40; exit 1; }
+          grep "^dryline" dryline.log
+          ./emr_test_asan askradio hp_shots > askradio.log 2>&1 || { echo "askradio failed"; grep -v "^car \|^track " askradio.log | tail -40; exit 1; }
+          grep "^askradio" askradio.log
           ./emr_test_asan proximity x > proximity.log 2>&1 || { echo "proximity failed"; grep -v "^car \|^track " proximity.log | tail -40; exit 1; }
           grep "^proximity: ok$" proximity.log
           ./emr_test_asan trackmusic trackmusic.csv imola > trackmusic.log 2>&1 || { echo "trackmusic failed"; grep -v "^car \|^track " trackmusic.log | tail -40; exit 1; }

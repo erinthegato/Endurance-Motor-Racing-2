@@ -104,6 +104,8 @@ bool Race::start(const RaceSettings& s0, Session ses, const std::vector<int>* gr
     session = ses;
     chequered = false;
     sessionLength = s.sessionMin * 60.0f;   // (a time trial too: a session of its own length)
+    if (ses != SES_QUALI) hyperpole = false;
+    if (hyperpole) sessionLength = HYPERPOLE_MIN * 60.0f;   // the shootout: ten minutes, one or two runs each
     ghost.clear(); ghostRec.clear(); ghostLap = 0; lapInvalid = false; newRecord = false; ttDeltaOn = false;
     if (!track.load(&TRACKS[s.track])) return false;
     era = CARS[s.car].era;
@@ -191,10 +193,12 @@ bool Race::start(const RaceSettings& s0, Session ses, const std::vector<int>* gr
     {
         float estLap = track.length / 52.0f;
         consumeScale = fmaxf(1.0f, fminf(timeScale, 3900.0f / (5.0f * estLap)));
+        // the shootout has room for two runs (out, push, in) even at Le Mans, where the real one is 30 min
+        if (hyperpole) sessionLength = fmaxf(HYPERPOLE_MIN * 60.0f, ceilf(estLap * 6.0f / 300.0f) * 300.0f);
     }
     startHour = ses == SES_RACE ? td.startHour : (ses == SES_PRACTICE ? 10.5f : 14.0f);
     // weather
-    rain = 0; wet = 0; storm = false; lightning = 0; nextStrike = 15; thunderPending = -1;
+    rain = 0; wet = 0; dryLine = 0; storm = false; lightning = 0; nextStrike = 15; thunderPending = -1;
     if (s.weather == WX_WET) { rain = rainTarget = 0.6f; wet = 0.8f; }
     else if (s.weather == WX_STORM) { rain = rainTarget = 0.75f; wet = 0.9f; storm = true; }
     else if (s.weather == WX_SIMULATED) { rainTarget = frand() < 0.3f ? 0.2f + frand() * 0.7f : 0; rain = rainTarget * 0.5f; wet = rain; }
@@ -1013,8 +1017,53 @@ std::vector<int> Race::qualifyingOrder() const {
     return out;
 }
 
+bool Race::inHyperpole(const Car& c) const {
+    for (int n : hpField) if (n == c.number) return true;
+    return false;
+}
+
+void Race::hyperpoleField(std::vector<int>& field, std::vector<float>& best, int perClass) const {
+    field.clear(); best.clear();
+    int count[2] = {0, 0};
+    for (int num : qualifyingOrder())
+        for (const Car& c : cars) if (c.number == num) {
+            int k = c.def->cls == CLASS_GT3 ? 1 : 0;
+            if (c.bestLap > 0 && count[k] < perClass) { field.push_back(num); best.push_back(c.bestLap); count[k]++; }
+        }
+}
+
+std::vector<int> Race::hyperpoleGrid(const std::vector<int>& qualiGrid) const {
+    // each class: its Hyperpole cars first, by their shootout lap (no lap: after those with one, in
+    // qualifying order), then the rest of the class in qualifying order
+    std::vector<int> out;
+    for (int cls = 0; cls < 2; cls++) {
+        std::vector<const Car*> in, rest;
+        for (int num : qualiGrid)
+            for (const Car& c : cars) if (c.number == num && (c.def->cls == CLASS_GT3 ? 1 : 0) == cls) (inHyperpole(c) ? in : rest).push_back(&c);
+        std::stable_sort(in.begin(), in.end(), [](const Car* a, const Car* b) {
+            if ((a->bestLap > 0) != (b->bestLap > 0)) return a->bestLap > 0;
+            return a->bestLap > 0 && a->bestLap < b->bestLap;
+        });
+        for (auto* c : in) out.push_back(c->number);
+        for (auto* c : rest) out.push_back(c->number);
+    }
+    // anything not in the race (a number the grid knew but the field lost): kept at the back
+    for (int num : qualiGrid) if (std::find(out.begin(), out.end(), num) == out.end()) out.push_back(num);
+    return out;
+}
+
 void Race::endSession() {
     if (session == SES_RACE) return;
+    if (hyperpole) {
+        // skipped (or the flag fell first): a shootout car with no lap yet gets one near its
+        // qualifying pace -- most go a little quicker on the fresh tyres and the rubbered track.
+        // The player's car only if the AI was driving it; a driver who didn't go out is placed last
+        for (Car& c : cars) {
+            if (c.bestLap > 0 || !inHyperpole(c) || (c.player && !autoPlayer)) continue;
+            for (size_t i = 0; i < hpField.size() && i < hpQualiBest.size(); i++)
+                if (hpField[i] == c.number) c.bestLap = hpQualiBest[i] * (0.993f + frand() * 0.011f);
+        }
+    }
     for (auto& c : cars) if (!c.finished) { c.finished = true; c.finishTime = time; }
     over = true;
 }

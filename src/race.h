@@ -291,6 +291,18 @@ struct Race {
 
     Session session = SES_RACE;
     float sessionLength = 0;      // seconds (practice / qualifying)
+    // Hyperpole (WEC): after qualifying, the top ten of each class go out again in a short shootout of
+    // their own; its order sets places 1-10 of each class on the grid. A qualifying session (SES_QUALI)
+    // with `hyperpole` set; the game sets these three before every start() (start() keeps them)
+    static constexpr float HYPERPOLE_MIN = 10;
+    bool hyperpole = false;
+    std::vector<int> hpField;                   // the cars in it (numbers)
+    std::vector<float> hpQualiBest;             // their qualifying laps, same order (a skipped shootout's times)
+    bool inHyperpole(const Car& c) const;
+    bool mayDrive() const { return !hyperpole || inHyperpole(player()); }   // (out of the top ten: watch or skip)
+    std::vector<int> hyperpoleGrid(const std::vector<int>& qualiGrid) const;   // the grid: Hyperpole order on top
+    // (at the end of qualifying) the top `perClass` of each class with a lap, and their laps
+    void hyperpoleField(std::vector<int>& field, std::vector<float>& best, int perClass = 10) const;
     bool chequered = false;       // time is up: cars finish when they next cross the line
     // time: the race clock runs `timeScale` times faster than real time (a 6 h race in 30 min = 12x)
     float timeScale = 1;
@@ -307,6 +319,12 @@ struct Race {
     int spawnHits = 0;            // (tests) flying-lap spawns that had to be moved clear of another car
     // weather
     float rain = 0, wet = 0, rainTarget = 0, rainTimer = 0;
+    // the dry line: as a wet track dries, the cars' tyres clear the racing line first (0 none .. 1 formed).
+    // `wet` stays the track off the line; on it the water is up to 75 % less. A fresh shower wets it all again
+    float dryLine = 0;
+    float lineWet() const { return wet * (1 - 0.75f * dryLine); }          // the wetness on the racing line
+    float onLine(float s, float d) const;                                   // 1 on the line .. 0 a car's width or two off it
+    float wetAt(float s, float d) const { return wet * (1 - 0.75f * dryLine * onLine(s, d)); }
     // track rubber 0 (green) .. 1 (fully rubbered in): the cars lay rubber on the racing line, which
     // grips more; off the line the marbles (bits of rubber) grip less. Rain washes it away.
     float rubber = 0.1f; int rubberMsg = 0;
@@ -553,7 +571,9 @@ private:
     void detach(Car& c, int part);
     void particles(float dt);
     void moveSafetyCar(float dt);
-    float tyreGrip(const Car& c) const;
+public:
+    float tyreGrip(const Car& c) const;          // (public: the tests compare grip on and off the dry line)
+private:
     void penaltyCheck(Car& c, float dt);
     void driverUpdate(Car& c, float dt);
     void blueFlags(float dt);

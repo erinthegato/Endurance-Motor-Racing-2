@@ -593,7 +593,7 @@ void Game::screenSetupTablet(Panel& P) {
     snprintf(v[7], 48, "Role:  < %s >", mgrMode ? "Team manager" : (set.manualPits ? "Driver, manual stops" : "Driver, auto crew"));
     snprintf(v[8], 48, "Gears:  < %s >", set.manualGears ? "Manual" : "Auto");
     snprintf(v[9], 48, "Camera:  < %s >", CAMS[cam]);
-    snprintf(v[10], 48, "Weekend:  < %s >", set.weekend ? "Practice+Quali" : "Race only");
+    snprintf(v[10], 48, "Weekend:  < %s >", !set.weekend ? "Race only" : (cfg.hyperpole ? "P+Q+Hyperpole" : "Practice+Quali"));
     snprintf(v[11], 48, "Sessions:  < %d min >", set.sessionMin);
     snprintf(v[12], 48, "Change car");
     snprintf(v[13], 48, champMode && !champ.active ? "START SEASON" : (set.weekend ? "START PRACTICE" : "START RACE"));
@@ -708,7 +708,7 @@ void Game::screenSetupComputer(Panel& P, bool trackGarage) {
         const Car& me = race.player();
         P.fill(x - 4, y - 2, 118, 1, RGBA(80, 180, 255));
         float left = fmaxf(0, race.sessionLength - race.time);
-        snprintf(b, sizeof b, "%s  %d:%02d", race.session == SES_PRACTICE ? "PRACTICE" : "QUALIFYING", (int)left / 60, (int)left % 60);
+        snprintf(b, sizeof b, "%s  %d:%02d", race.session == SES_PRACTICE ? "PRACTICE" : (race.hyperpole ? "HYPERPOLE" : "QUALIFYING"), (int)left / 60, (int)left % 60);
         if (race.set.timeTrial) {
             if (race.ghostLap > 0) { char t3[16]; formatTime(t3, race.ghostLap); snprintf(b, sizeof b, "TIME TRIAL  record %s", t3); }
             else snprintf(b, sizeof b, "TIME TRIAL  no record yet");
@@ -873,7 +873,7 @@ void Game::screenTiming(Panel& P) {
     }
     }
     float left = fmaxf(0, race.sessionLength - race.time);
-    snprintf(b, sizeof b, "%s  %d:%02d left", race.session == SES_PRACTICE ? "PRACTICE" : "QUALIFYING", (int)left / 60, (int)left % 60);
+    snprintf(b, sizeof b, "%s  %d:%02d left", race.session == SES_PRACTICE ? "PRACTICE" : (race.hyperpole ? "HYPERPOLE" : "QUALIFYING"), (int)left / 60, (int)left % 60);
     P.text(6, 180, b, GOLD, 0.58f);
 }
 

@@ -932,6 +932,7 @@ void Renderer::drawScene(const Race& r, const Camera& cam, bool hidePlayer) {
     }
     gfx::setSurface(gfx::SURF_NONE);
     gfx::setMaterial(0.08f, 12);
+    if (!sceneLite) drawDryLine(r, cam);          // a drying track: dark and wet off the racing line
     // props
     for (const PropCell& cell : t.propCells) {
       if (sceneLite) break;
@@ -1888,9 +1889,9 @@ void Renderer::drawHUD(const Race& r, int mode) {
         font.draw(62, 30, b, dim, 0.85f);
     } else {
         float left = r.sessionLength - r.time; if (left < 0) left = 0;
-        snprintf(b, sizeof b, "%s %d:%02d", r.session == SES_PRACTICE ? "PRAC" : "QUALI", (int)left / 60, (int)left % 60);
+        snprintf(b, sizeof b, "%s %d:%02d", r.session == SES_PRACTICE ? "PRAC" : (r.hyperpole ? "HYPER" : "QUALI"), (int)left / 60, (int)left % 60);
         if (r.set.timeTrial) snprintf(b, sizeof b, "LAP %d", c.lap + 1);
-        font.draw(48, 30, r.chequered ? (r.session == SES_PRACTICE ? "PRAC  FLAG" : "QUALI FLAG") : b, r.chequered ? RGBA(255, 255, 255) : dim, 0.8f);
+        font.draw(48, 30, r.chequered ? (r.session == SES_PRACTICE ? "PRAC  FLAG" : (r.hyperpole ? "HYPER FLAG" : "QUALI FLAG")) : b, r.chequered ? RGBA(255, 255, 255) : dim, 0.8f);
     }
     // times
     if (!light) {

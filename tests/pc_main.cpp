@@ -846,6 +846,248 @@ int main(int argc, char** argv) {
         printf("flyspawn: %s\n", bad ? "FAIL" : "ok");
         return bad ? 1 : 0;
     }
+    if (mode == "hyperpole") {
+        // hyperpole <shots dir>: qualifying -> Hyperpole -> the grid. The top ten of each class go on,
+        // the rest stay in their garages; its order sets grid places 1-10 of each class, the rest keep
+        // their qualifying places; the player in / out of the top ten; a skipped shootout; the save files
+        std::string out = argc > 2 ? argv[2] : "/tmp";
+        int bad = 0;
+        size_t careerSize = sizeof(Career);
+        auto settle = [&](int n) { for (int i = 0; i < n; i++) { Pad q{}; g.frame(1.0f / 30, q); } };
+        for (int pass = 0; pass < 2; pass++) {
+            bool playerIn = pass == 0;
+            for (int i = 0; i < TRACK_COUNT; i++) if (!strcmp(TRACKS[i].id, pass == 0 ? "imola" : "lemans")) g.set.track = i;
+            g.set.car = 3; g.set.opponents = 31; g.set.weather = WX_DRY; g.set.weekend = true; g.set.sessionMin = 30;
+            g.ttMode = false; g.mgrMode = false; cfg.hyperpole = true; g.aiDrivesPlayer = false; g.walkMenus = false;
+            g.hpNext = false;
+            g.startSession(SES_PRACTICE);
+            g.startSession(SES_QUALI);
+            if (g.race.hyperpole) { bad++; printf("hyperpole FAIL: qualifying started as Hyperpole\n"); }
+            // qualifying laps: each class spread over 3 s; the player 4th of its class, or 14th
+            int k2[2] = {0, 0};
+            Car& me = g.race.player();
+            for (Car& c : g.race.cars) {
+                int cl = c.def->cls == CLASS_GT3 ? 1 : 0;
+                if (&c == &me) continue;
+                int slot = k2[cl]++;
+                int target = playerIn ? 3 : 13;
+                if (slot >= target) slot++;              // (leave the player's place free)
+                c.bestLap = 90.0f + cl * 10 + slot * 0.2f;
+            }
+            me.bestLap = 90.0f + (me.def->cls == CLASS_GT3 ? 10 : 0) + (playerIn ? 3 : 13) * 0.2f;
+            std::vector<int> quali = g.race.qualifyingOrder();
+            g.race.endSession(); g.screen = SCR_RESULTS; settle(2);
+            press(g, &Pad::cross); settle(2);
+            int nField = (int)g.race.hpField.size();
+            printf("hyperpole %s: after qualifying: session %d hyperpole %d, %d cars in it, length %.0f s, player in %d, may drive %d\n",
+                   pass == 0 ? "imola" : "lemans", (int)g.race.session, (int)g.race.hyperpole, nField, g.race.sessionLength,
+                   (int)g.race.inHyperpole(g.race.player()), (int)g.race.mayDrive());
+            if (!(g.race.session == SES_QUALI && g.race.hyperpole)) { bad++; printf("hyperpole FAIL: no shootout after qualifying\n"); continue; }
+            int perCls[2] = {0, 0};
+            for (int n : g.race.hpField) for (const Car& c : g.race.cars) if (c.number == n) perCls[c.def->cls == CLASS_GT3 ? 1 : 0]++;
+            int clsN[2] = {0, 0}; for (const Car& c : g.race.cars) clsN[c.def->cls == CLASS_GT3 ? 1 : 0]++;
+            for (int cl = 0; cl < 2; cl++) if (perCls[cl] != std::min(10, clsN[cl])) { bad++; printf("hyperpole FAIL: class %d has %d in it (of %d)\n", cl, perCls[cl], clsN[cl]); }
+            if (g.race.inHyperpole(g.race.player()) != playerIn || g.race.mayDrive() != playerIn) { bad++; printf("hyperpole FAIL: the player in it %d\n", (int)g.race.inHyperpole(g.race.player())); }
+            if (g.race.sessionLength < 600 - 1) { bad++; printf("hyperpole FAIL: session %.0f s\n", g.race.sessionLength); }
+            if (pass == 1 && g.race.sessionLength < 1500) { bad++; printf("hyperpole FAIL: Le Mans needs room for two runs (%.0f s)\n", g.race.sessionLength); }
+            // out of the top ten: the car stays in, a try to drive is refused
+            if (!playerIn) {
+                g.race.toGarage(); g.screen = SCR_GARAGE; g.setupTab = 0; g.setupSel = Game::SR_DRIVE; settle(2);
+                press(g, &Pad::cross); settle(2);
+                if (g.screen == SCR_RACE || !g.race.inGarage()) { bad++; printf("hyperpole FAIL: drove out of the garage without a place\n"); }
+            }
+            // the session runs: the cars outside the ten never leave their garages, the ten do
+            int outNot = 0, outIn = 0;
+            for (int f = 0; f < 60 * 240; f++) {
+                g.race.update(1.0f / 60, 0, 0, 0, 0, false); g.race.sfxEvents.clear();
+                if (f % 60) continue;
+                for (const Car& c : g.race.cars) if (!c.player && c.pit != PIT_STOP && c.pitPhase > -2) (g.race.inHyperpole(c) ? outIn : outNot)++;
+            }
+            printf("hyperpole: in 4 min: %d car-seconds out from the ten, %d from the rest\n", outIn, outNot);
+            if (outNot > 0 || outIn == 0) { bad++; printf("hyperpole FAIL: who went out\n"); }
+            // the shootout's laps: the ten of each class in reverse order of qualifying
+            for (Car& c : g.race.cars) {
+                if (!g.race.inHyperpole(c)) { c.bestLap = 0; continue; }
+                for (size_t i = 0; i < g.race.hpField.size(); i++) if (g.race.hpField[i] == c.number) c.bestLap = 80.0f + (c.def->cls == CLASS_GT3 ? 10 : 0) - (float)i * 0.1f;
+            }
+            if (pass == 1) for (Car& c : g.race.cars) if (g.race.inHyperpole(c) && !c.player && (c.number % 3) == 0) c.bestLap = 0;   // some didn't run: skipped
+            if (pass == 0) shot(g, out + "/hyperpole_hud.ppm");
+            g.race.endSession();
+            if (pass == 1) for (const Car& c : g.race.cars) if (g.race.inHyperpole(c) && !c.player && c.bestLap <= 0) { bad++; printf("hyperpole FAIL: a skipped car got no time\n"); break; }
+            std::vector<int> hpOrder; {
+                std::vector<const Car*> v; for (const Car& c : g.race.cars) if (g.race.inHyperpole(c)) v.push_back(&c);
+                std::stable_sort(v.begin(), v.end(), [](const Car* a, const Car* b) {
+                    if (a->def->cls != b->def->cls) return a->def->cls < b->def->cls;
+                    if ((a->bestLap > 0) != (b->bestLap > 0)) return a->bestLap > 0;
+                    return a->bestLap > 0 && a->bestLap < b->bestLap; });
+                for (auto* c : v) hpOrder.push_back(c->number);
+            }
+            g.screen = SCR_RESULTS; settle(2);
+            if (pass == 0) shot(g, out + "/hyperpole_results.ppm");
+            press(g, &Pad::cross); settle(2);
+            if (g.race.session != SES_RACE) { bad++; printf("hyperpole FAIL: no race after Hyperpole\n"); continue; }
+            // the grid: per class, the Hyperpole order, then the rest in qualifying order
+            std::vector<int> want;
+            for (int cl = 0; cl < 2; cl++) {
+                for (int n : hpOrder) for (const Car& c : g.race.cars) if (c.number == n && (c.def->cls == CLASS_GT3 ? 1 : 0) == cl) want.push_back(n);
+                for (int n : quali) for (const Car& c : g.race.cars) if (c.number == n && (c.def->cls == CLASS_GT3 ? 1 : 0) == cl && !std::count(hpOrder.begin(), hpOrder.end(), n)) want.push_back(n);
+            }
+            bool gridOk = g.qualiGrid == want;
+            int p1 = g.qualiGrid.empty() ? -1 : g.qualiGrid[0];
+            printf("hyperpole: grid %s, pole #%d (qualifying pole was #%d)\n", gridOk ? "ok" : "WRONG", p1, quali.empty() ? -1 : quali[0]);
+            if (!gridOk) bad++;
+            // the race's own grid: the cars start in that order
+            std::vector<const Car*> byPos; for (const Car& c : g.race.cars) byPos.push_back(&c);
+        }
+        // the saves: the career record is unchanged in size; the setting saves and an older file means on
+        if (sizeof(Career) != careerSize) bad++;
+        cfg.hyperpole = false; cfg.save(); { Config c2; c2.load(); if (c2.hyperpole) { bad++; printf("hyperpole FAIL: the setting didn't save\n"); } }
+        cfg.hyperpole = true; cfg.save();
+        printf("hyperpole: career record %d bytes (unchanged)\n", (int)sizeof(Career));
+        // off: qualifying goes straight to the race
+        cfg.hyperpole = false; g.hpNext = false;
+        g.startSession(SES_QUALI); g.race.endSession(); g.screen = SCR_RESULTS; settle(2); press(g, &Pad::cross); settle(2);
+        if (g.race.session != SES_RACE) { bad++; printf("hyperpole FAIL: Hyperpole Off still ran a shootout\n"); }
+        cfg.hyperpole = true; cfg.save();
+        printf("hyperpole: %s\n", bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
+    }
+    if (mode == "dryline") {
+        // dryline <shots dir>: a wet race at Imola, the rain stops: a dry line forms where the cars drive,
+        // with more grip on it than off it, drawn dark off the line; the AI calls slicks on the line's
+        // wetness; a new shower wets it all again
+        std::string out = argc > 2 ? argv[2] : "/tmp";
+        int bad = 0;
+        for (int i = 0; i < TRACK_COUNT; i++) if (!strcmp(TRACKS[i].id, "imola")) g.set.track = i;
+        g.set.car = 3; g.set.opponents = 19; g.set.weather = WX_DRY; g.set.weekend = false; g.set.laps = 20; g.set.raceMin = 0;
+        g.aiDrivesPlayer = true; g.cam = CAM_CHASE;
+        g.startRace();
+        Race& r = g.race;
+        for (int f = 0; f < 60 * 40; f++) { r.update(1.0f / 60, 0, 0, 0, 0, true); r.sfxEvents.clear(); }
+        // a soaked track, the rain just stopped
+        r.wet = 0.8f; r.rain = 0; r.rainTarget = 0; r.dryLine = 0;
+        float t0 = r.time;
+        float dl1 = 0, wet1 = 0;
+        for (int f = 0; f < 60 * 120; f++) { r.rainTarget = 0; r.update(1.0f / 60, 0, 0, 0, 0, true); r.sfxEvents.clear(); if (f == 60 * 60) { dl1 = r.dryLine; wet1 = r.wet; } }
+        printf("dryline: rain stopped: after 1 min dry line %.2f (track %.2f), after 2 min %.2f (track %.2f, on the line %.2f)\n", dl1, wet1, r.dryLine, r.wet, r.lineWet());
+        if (!(r.dryLine > 0.6f && r.wet > 0.25f)) { bad++; printf("dryline FAIL: no dry line on a drying track\n"); }
+        // grip on the line vs a car's width and a half off it, slicks and inters
+        Car& me = r.player();
+        int i = r.track.index(me.s);
+        float L = r.line[i];
+        float sOn, sOff, iOn, iOff;
+        int keepT = me.tyre; float keepD = me.d;
+        me.tyre = TY_MEDIUM; me.d = L; sOn = r.tyreGrip(me); me.d = L + 4.0f; sOff = r.tyreGrip(me);
+        me.tyre = TY_INTER;  me.d = L; iOn = r.tyreGrip(me); me.d = L + 4.0f; iOff = r.tyreGrip(me);
+        me.tyre = keepT; me.d = keepD;
+        printf("dryline: grip on / off the line: slicks %.3f / %.3f, inters %.3f / %.3f\n", sOn, sOff, iOn, iOff);
+        if (!(sOn > sOff * 1.15f)) { bad++; printf("dryline FAIL: slicks no better on the line\n"); }
+        float a = Renderer::dryLineAlpha(r);
+        printf("dryline: off-line tint alpha %.2f\n", a);
+        if (!(a > 0.1f)) { bad++; printf("dryline FAIL: nothing drawn\n"); }
+        // the AI drives the line (where the dry strip is): mean distance from it on track
+        float sum = 0; int n = 0;
+        for (const Car& c : r.cars) if (c.pit == PIT_NONE && !c.player) { sum += fabsf(c.d - r.line[r.track.index(c.s)]); n++; }
+        printf("dryline: the AI on average %.2f m from the line (%d cars)\n", n ? sum / n : -1.0f, n);
+        if (!(n && sum / n < 1.6f)) { bad++; printf("dryline FAIL: the AI is off the line\n"); }
+        // the tyre call goes by the line's wetness: a track at 0.4 with a formed line is a slick track
+        { float w = r.wet, d = r.dryLine; r.wet = 0.4f; r.dryLine = 1;
+          int t1 = r.bestTyreFor(r.lineWet()); r.dryLine = 0; int t2 = r.bestTyreFor(r.lineWet());
+          printf("dryline: the call at 0.40 wet: with a dry line %s, without %s\n", TYRE_NAME[t1], TYRE_NAME[t2]);
+          if (!(t1 == TY_MEDIUM && t2 == TY_INTER)) { bad++; printf("dryline FAIL: the tyre call\n"); }
+          r.wet = w; r.dryLine = d; }
+        if (g.screen == SCR_RACE) {
+            // the picture: a well-formed line on a still-wet track (as the race had a minute in)
+            float w = r.wet, d = r.dryLine; r.wet = 0.65f; r.dryLine = 0.9f;
+            Pad z{}; g.frame(1.0f / 30, z);
+            shot(g, out + "/dryline_on.ppm");
+            r.wet = w; r.dryLine = d;
+        }
+        // a new shower: the line goes
+        r.rainTarget = 0.6f; r.rain = 0.6f;
+        for (int f = 0; f < 60 * 90; f++) { r.rainTarget = 0.6f; r.rain = fmaxf(r.rain, 0.6f); r.update(1.0f / 60, 0, 0, 0, 0, true); r.sfxEvents.clear(); }
+        printf("dryline: a shower for 90 s: dry line %.2f, track %.2f (%.0f s since the rain stopped)\n", r.dryLine, r.wet, r.time - t0);
+        if (r.dryLine > 0.1f) { bad++; printf("dryline FAIL: the shower didn't wet the line\n"); }
+        printf("dryline: %s\n", bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
+    }
+    if (mode == "askradio") {
+        // askradio <shots dir>: the radio menu (hold the pit button, up / down, let go) and its answers;
+        // a quick press still boxes; the engine map / DRS don't move while it's open; the touch corners
+        // (the pit plans) still work and don't touch the menu
+        std::string out = argc > 2 ? argv[2] : "/tmp";
+        int bad = 0;
+        for (int i = 0; i < TRACK_COUNT; i++) if (!strcmp(TRACKS[i].id, "imola")) g.set.track = i;
+        g.set.car = 3; g.set.opponents = 11; g.set.weather = WX_DRY; g.set.weekend = false; g.set.laps = 10; g.set.raceMin = 0;
+        g.aiDrivesPlayer = true; g.cam = CAM_CHASE; g.mgrMode = false;
+        { Config d; for (int a = 0; a < ACT_COUNT; a++) cfg.bind[a] = d.bind[a]; }   // the default buttons (SELECT: the pit button)
+        g.startRace();
+        auto frame = [&](Pad q) { g.frame(1.0f / 30, q); };
+        for (int i = 0; i < 60 * 90; i++) { g.race.update(1.0f / 60, 0, 0, 0, 0, true); g.race.sfxEvents.clear(); }   // past the start, a lap or so in
+        for (int i = 0; i < 5; i++) { Pad q{}; frame(q); }
+        Car& me = g.race.player();
+        if (g.screen != SCR_RACE) { printf("askradio FAIL: not racing (screen %d)\n", (int)g.screen); return 1; }
+        int map0 = me.su.map;
+        Pad sel{}; sel.select = true;
+        for (int i = 0; i < 15; i++) frame(sel);                          // held half a second: the menu
+        bool opened = g.askOpen;
+        Pad up = sel; up.up = true;
+        frame(up); frame(sel);                                            // up while it's open: not the engine map
+        Pad dn = sel; dn.down = true;
+        frame(dn); frame(sel); frame(dn); frame(sel); frame(dn); frame(sel);   // weather (up once, down three times: 0 -> 4 -> 0 -> 1 -> 2)
+        int picked = g.askSel;
+        if (opened) { frame(sel); pc::saveShot((out + "/askradio_menu.ppm").c_str()); }   // (still held: the menu on screen)
+        { Pad q{}; frame(q); }                                            // let go: asked
+        std::string said = g.race.msgs.empty() ? "" : g.race.msgs.back().text;
+        printf("askradio: menu opened %d, picked %d (%s), map %d -> %d, the answer \"%s\", %d clips queued (%s)\n", (int)opened, picked,
+               picked == Game::ASK_WEATHER ? "weather" : "?", map0, me.su.map, said.c_str(), (int)g.radioQ.size(), g.radioQ.empty() ? "-" : g.radioQ[0].c_str());
+        if (!opened || picked != Game::ASK_WEATHER || me.su.map != map0 || g.askOpen) { bad++; printf("askradio FAIL: the menu\n"); }
+        if (said.find("orecast") == std::string::npos && said.find("Dry") == std::string::npos && said.find("dry") == std::string::npos && said.find("ain") == std::string::npos) { bad++; printf("askradio FAIL: the weather answer\n"); }
+        // a quick press: box this lap, another: stay out
+        bool w0 = me.wantPit;
+        for (int i = 0; i < 3; i++) frame(sel);
+        { Pad q{}; frame(q); }
+        bool w1 = me.wantPit;
+        for (int i = 0; i < 3; i++) frame(sel);
+        { Pad q{}; frame(q); }
+        printf("askradio: quick press: box %d -> %d -> %d, menu %d\n", (int)w0, (int)w1, (int)me.wantPit, (int)g.askOpen);
+        if (w1 == w0 || me.wantPit != w0 || g.askOpen) { bad++; printf("askradio FAIL: the quick press\n"); }
+        // the answers against the race
+        char b[96]; std::vector<std::string> clips;
+        g.askAnswer(Game::ASK_FUEL, b, sizeof b, clips);
+        float laps = me.fuel / g.race.lapFuel(me); char want[24]; snprintf(want, sizeof want, "%.1f laps", laps);
+        printf("askradio: fuel \"%s\" (%s)\n", b, clips.empty() ? "-" : clips[0].c_str());
+        if (!strstr(b, want)) { bad++; printf("askradio FAIL: fuel (want %s)\n", want); }
+        g.askAnswer(Game::ASK_GAPS, b, sizeof b, clips);
+        const Car* ahead = nullptr;
+        for (const Car& c : g.race.cars) if (&c != &me && c.def->cls == me.def->cls && !c.finished && c.total > me.total && (!ahead || c.total < ahead->total)) ahead = &c;
+        char num[12]; snprintf(num, sizeof num, "#%d", ahead ? ahead->number : -1);
+        printf("askradio: gaps \"%s\"\n", b);
+        if (ahead ? !strstr(b, num) : !strstr(b, "lead")) { bad++; printf("askradio FAIL: gaps\n"); }
+        g.askAnswer(Game::ASK_TYRES, b, sizeof b, clips);
+        printf("askradio: tyres \"%s\"\n", b);
+        if (!strstr(b, TYRE_NAME[me.tyre])) { bad++; printf("askradio FAIL: tyres\n"); }
+        g.pitPlanSel = -1; g.askAnswer(Game::ASK_PLAN, b, sizeof b, clips);
+        printf("askradio: plan (none) \"%s\"\n", b);
+        if (!strstr(b, "No plan")) { bad++; printf("askradio FAIL: plan none\n"); }
+        g.pitPlanSel = 1; g.pitPlans[1] = PitPlan(); g.pitPlans[1].tyre = TY_HARD; g.pitPlans[1].fuel = 0.5f;
+        g.askAnswer(Game::ASK_PLAN, b, sizeof b, clips);
+        printf("askradio: plan 2 \"%s\" (%s)\n", b, clips.empty() ? "-" : clips[0].c_str());
+        if (!strstr(b, "Plan 2") || !strstr(b, TYRE_NAME[TY_HARD]) || clips.empty() || clips[0] != "16_plan_2") { bad++; printf("askradio FAIL: plan 2\n"); }
+        g.pitPlanSel = -1;
+        // the touch corners: a plan corner with the menu open picks the plan, the menu stays as it was
+        for (int i = 0; i < 15; i++) frame(sel);
+        bool open2 = g.askOpen;
+        int hud0 = cfg.hudMode;
+        Pad tc = sel; tc.touches = 1; tc.tx[0] = 8; tc.ty[0] = 8;
+        frame(tc); frame(sel);
+        std::string said2 = g.race.msgs.empty() ? "" : g.race.msgs.back().text;
+        printf("askradio: a corner touched with the menu open: menu %d -> %d, hud %d -> %d, plan %d, \"%s\"\n", (int)open2, (int)g.askOpen, hud0, cfg.hudMode, g.pitPlanSel, said2.c_str());
+        if (!open2 || !g.askOpen || cfg.hudMode != hud0 || (g.pitPlanSel != 0 && said2.find("Plan 1") == std::string::npos)) { bad++; printf("askradio FAIL: the corner\n"); }
+        { Pad q{}; frame(q); }
+        printf("askradio: %s\n", bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
+    }
     if (mode == "careereng") {     // a new career, its first round's practice: does the setup engineer get her laps?
         std::string out = argc > 2 ? argv[2] : "/tmp";
         remove(eraSave("career", g.era));

@@ -1789,7 +1789,22 @@ void Game::updateCareer(int dx, int dy, bool ok, bool back, bool square) {
             return;
         }
         if (sel == 4) { screen = SCR_LIVERY; sel = 0; t = 0; return; }
+        if (sel == 7) { careerPage = 7; careerDelStep = 1; sel = 0; return; }     // delete: "No" is where the cursor starts
         careerPage = sel; sel = 0;
+        return;
+    }
+    if (careerPage == 7) {
+        // delete the career: two questions, "No" first on both; O or "No" backs out, nothing is touched
+        // until "Delete forever" on the second
+        sel = (sel + dy + 2) % 2;
+        if (back || (ok && sel == 0)) { careerPage = 0; sel = 7; careerDelStep = 0; return; }
+        if (ok && sel == 1) {
+            if (careerDelStep == 1) { careerDelStep = 2; sel = 0; return; }
+            remove(eraSave("career", career.cls));
+            career.active = false; careerDelStep = 0; careerPage = 0;
+            screen = SCR_TITLE; sel = 2; t = 0;
+            snprintf(note, sizeof note, "Career deleted (your lap records are kept)"); noteT = 3;
+        }
         return;
     }
     int rows = careerPage == 1 ? 4 : careerPage == 2 ? 7 : careerPage == 3 ? 5 : 1;

@@ -50,13 +50,14 @@ struct Game {
     setupeng::Ui engUi;           // the setup engineer in the garage (practice / qualifying): her conversation
     float weekendRubber = 0.1f;   // the track rubber carried from practice to qualifying to the race
     void ghostPath(char* out, int n) const;
-    int careerPage = 0;           // team screen page: 0 main, 1 sponsors, 2 drivers, 3 upgrades, 5 standings, 6 history
+    int careerPage = 0;           // team screen page: 0 main, 1 sponsors, 2 drivers, 3 upgrades, 5 standings, 6 history, 7 delete
+    int careerDelStep = 0;        // deleting the career: 1 the first question, 2 "are you sure"
     int recTrack = 0, recSes = 0, recCls = 0; Screen recFrom = SCR_TITLE;   // the records screen: what it shows, where O goes
     void checkLapRecord();        // records: the player's new best laps into the table
     float recSeen = 0;            // the player's best lap already looked at this session
     void checkRival(float dt);    // career: the engineer's word on the season's rival
     int rivalLastDiff = 999; float rivalMsgT = 0; bool rivalOutSaid = false;
-    static const int CAREER_ROWS = 8;   // the team screen's menu: next race .. save and quit
+    static const int CAREER_ROWS = 9;   // the team screen's menu: next race .. save and quit
     int newName = 0, newCls = ERA_HYPER, newDiff = 1, newMin = 5;   // newCls: the class; newMin: laps per race (> 0), or -minutes for a 6 h round, -RACE_FULL the real length
     void careerLivery();          // push the career car's livery to the renderer
     // performance: with "Show FPS" on (or in the benchmark) a line every 2 s goes to perf.log

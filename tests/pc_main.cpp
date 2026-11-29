@@ -1093,7 +1093,7 @@ int main(int argc, char** argv) {
         // careerrival: a rival is chosen in our class, sharpened in the race, the head-to-head counted, the
         // engineer says where they are, a bonus for beating them over the season, a new one each season.
         // careerhist: the season numbers and the totals, the history page, versions 1 and 2 loading, and
-        // (deleting a career: tested with its own commit).
+        // deleting a career (cancel keeps it; confirm removes the save, keeps the lap records).
         bool hist = mode == "careerhist";
         std::string out = argv[2]; bool shots = out != "x";
         int bad = 0;
@@ -1205,6 +1205,33 @@ int main(int argc, char** argv) {
             press(g, &Pad::circle);
             check(g.careerPage == 0 && g.sel == 6, "O: back to the team screen");
             if (shots) { g.sel = 0; Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/ch_team.ppm"); }
+            // delete: cancel keeps it, the second question too, confirm removes the save (records stay)
+            remove(records::path()); records::clear();
+            records::submit(TRACKS[0].id, CARS[0].id, CARS[0].cls, REC_RACE, false, 99.0f, "You");
+            const char* sv = eraSave("career", c.cls);
+            auto exists = [](const char* p2) { FILE* f = fopen(p2, "rb"); if (f) fclose(f); return f != nullptr; };
+            c.save(sv);
+            g.screen = SCR_CAREER; g.careerPage = 0; g.sel = 7; press(g, &Pad::cross);
+            check(g.careerPage == 7 && g.careerDelStep == 1 && g.sel == 0, "Delete career: the question, the cursor on No");
+            if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/ch_delete1.ppm"); }
+            press(g, &Pad::cross);
+            check(g.careerPage == 0 && exists(sv) && c.active, "X on No: nothing deleted");
+            g.sel = 7; press(g, &Pad::cross); press(g, &Pad::down); press(g, &Pad::circle);
+            check(g.careerPage == 0 && exists(sv) && c.active, "O: cancelled, nothing deleted");
+            g.sel = 7; press(g, &Pad::cross); press(g, &Pad::down); press(g, &Pad::cross);
+            check(g.careerPage == 7 && g.careerDelStep == 2 && g.sel == 0 && exists(sv), "Yes: a second question, the cursor back on No, still saved");
+            if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/ch_delete2.ppm"); }
+            press(g, &Pad::up); press(g, &Pad::up);       // (moving past the rows does nothing)
+            check(exists(sv) && c.active, "moving the cursor deletes nothing");
+            g.sel = 0; press(g, &Pad::cross);
+            check(exists(sv) && g.careerPage == 0, "No on the second question: kept");
+            g.sel = 7; press(g, &Pad::cross); press(g, &Pad::down); press(g, &Pad::cross); press(g, &Pad::down); press(g, &Pad::cross);
+            check(!exists(sv) && !c.active && g.screen == SCR_TITLE && g.sel == 2, "Delete forever: the save is gone, back to the menu on CAREER");
+            records::load();
+            check(records::best(TRACKS[0].id, CARS[0].id, REC_RACE) != nullptr, "the lap records are kept");
+            remove(records::path()); records::clear();
+            g.era = c.cls; g.sel = 2; press(g, &Pad::cross);     // (the class whose career went)
+            check(g.screen == SCR_CAREER_NEW, "CAREER now starts a new one");
         } else if (shots) {
             c.lastValid = true;
             g.screen = SCR_CAREER; g.careerPage = 0; g.sel = 0; Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/cr_team.ppm");

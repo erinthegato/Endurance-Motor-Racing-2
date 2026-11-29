@@ -1765,8 +1765,8 @@ void Game::screenCareer(Panel& P) {
             snprintf(b, sizeof b, "Races: < %s >", len);
             P.text(20, 50 + CAREER_ROWS * rh - 5, b, sel == 0 ? GOLD : DIM, 0.62f);
         }
-        const char* items[CAREER_ROWS - 1] = {"Sponsors", "Drivers", "Upgrades", "Livery", "Standings", "Team history", "Save and quit"};
-        for (int i = 0; i < CAREER_ROWS - 1; i++) row(i + 1, items[i], WHITE);
+        const char* items[CAREER_ROWS - 1] = {"Sponsors", "Drivers", "Upgrades", "Livery", "Standings", "Team history", "Delete career", "Save and quit"};
+        for (int i = 0; i < CAREER_ROWS - 1; i++) row(i + 1, items[i], i == 6 ? RGBA(255, 120, 100) : WHITE);
         const bool modal = c.broke() || (c.money < 0 && !c.debt.warned);
         if (!modal) {
         money(m, sizeof m, c.money);
@@ -1960,6 +1960,21 @@ void Game::screenCareer(Panel& P) {
         if (L.bestPos) snprintf(b, sizeof b, "Titles %d   best P%d   drivers hired %d   sponsors signed %d   rivals beaten %d of %d", L.titles, L.bestPos, L.hired, L.signedUp, L.rivalsBeaten, L.rivalsBeaten + L.rivalsLost);
         else snprintf(b, sizeof b, "Titles %d   drivers hired %d   sponsors signed %d   rivals beaten %d of %d", L.titles, L.hired, L.signedUp, L.rivalsBeaten, L.rivalsBeaten + L.rivalsLost);
         P.text(14, by + 14, b, DIM, 0.56f);
+    } else if (careerPage == 7) {
+        // deleting the career: two questions, the cursor on "No" each time
+        P.fill(8, 42, 464, 206, RGBA(40, 0, 0, 225));
+        const u32 RED = RGBA(255, 90, 60);
+        P.textC(240, 52, careerDelStep == 2 ? "ARE YOU SURE?" : "DELETE CAREER?", RED, 1.2f);
+        snprintf(b, sizeof b, "%s  -  season %d", TEAM_NAMES[c.name % TEAM_NAME_COUNT], c.season); P.textC(240, 82, b, WHITE, 0.72f);
+        money(m, sizeof m, c.money); snprintf(b, sizeof b, "Budget %s   %s #%d", m, ERA_SHORT[c.cls % ERA_COUNT], c.number); P.textC(240, 98, b, WHITE, 0.66f);
+        P.textC(240, 118, careerDelStep == 2 ? "The team, its history and its save go for good." : "This can't be undone.", DIM, 0.66f);
+        P.textC(240, 132, "Your lap records and trophies are kept.", DIM, 0.6f);
+        const char* opt[2] = {careerDelStep == 2 ? "No, keep my career" : "No", careerDelStep == 2 ? "Delete forever" : "Yes, delete"};
+        for (int i = 0; i < 2; i++) {
+            float yy = 158 + i * 28;
+            if (i == sel) P.fill(150, yy - 3, 180, 22, i == 1 ? RED : RGBA(255, 150, 40, 230));
+            P.textC(240, yy, opt[i], i == sel ? INK : (i == 1 ? RED : WHITE), 0.76f);
+        }
     } else if (careerPage == 5) {
         row(0, "Back", WHITE);
         int idx[48]; int n = c.champ.standings((CarClass)c.cls, idx, 48);
@@ -1972,7 +1987,7 @@ void Game::screenCareer(Panel& P) {
         if (!n) line("No races run yet this season", DIM);
     }
     if (noteT > 0) { P.fill(0, P.vh - 20, P.vw, 20, RGBA(0, 0, 0, 200)); P.textC(240, P.vh - 17, note, GOLD, 0.72f); }
-    else P.textC(240, P.vh - 17, careerPage == 2 ? "X / SQUARE hire   O back" : (careerPage == 0 && sel == 0 ? "LEFT/RIGHT race length   X race   O back" : "UP/DOWN choose   X select   O back"), DIM, 0.68f);
+    else P.textC(240, P.vh - 17, careerPage == 7 ? "UP/DOWN choose   X confirm   O cancel" : careerPage == 2 ? "X / SQUARE hire   O back" : (careerPage == 0 && sel == 0 ? "LEFT/RIGHT race length   X race   O back" : "UP/DOWN choose   X select   O back"), DIM, 0.68f);
 }
 
 // ------------------------------------------------------------------ settings > controls > car realism

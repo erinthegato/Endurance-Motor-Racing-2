@@ -109,6 +109,9 @@ Session Game::sessionPrep(Session ses, RaceSettings& s, std::vector<int>& grid) 
     if (raceLoaded) race.end();
     raceLoaded = false;
     pitPlanSel = -1; pitPlanArm = false; radioQ.clear();      // [walk] no pit plan called yet in this session
+    if (ses == SES_PRACTICE) hpNext = false;                  // a new weekend
+    race.hyperpole = hpNext && ses == SES_QUALI && !ttMode;   // (start() keeps these three)
+    race.hpField = hpField; race.hpQualiBest = hpBest;
     if (!ttMode && (ses == SES_PRACTICE || (ses == SES_RACE && !set.weekend))) setups.get(set.track, CARS[set.car].era, set.setup, race.playerChassis);   // a new weekend: the remembered setup
     grid.clear();
     if (ses == SES_RACE && set.weekend && !ttMode) grid = qualiGrid;
@@ -961,7 +964,11 @@ void Game::update(float dt, const Pad& p) {
             }
             if (sel == 8) set.manualGears = !set.manualGears;
             if (sel == 9) cam = cyc(cam, CAM_COUNT);
-            if (sel == 10) set.weekend = !set.weekend;
+            if (sel == 10) {     // race only -> practice + qualifying -> ... + Hyperpole (WEC)
+                int w = !set.weekend ? 0 : (cfg.hyperpole ? 2 : 1);
+                w = (w + dx + 3) % 3;
+                set.weekend = w > 0; if (w > 0) { cfg.hyperpole = w == 2; cfg.save(); }
+            }
             if (sel == 11) {     // practice / qualifying / time trial length: 30 (the minimum) to 60 min, remembered
                 static const int M[4] = {30, 40, 50, 60}; int mi = 0; for (int i = 0; i < 4; i++) if (M[i] == set.sessionMin) mi = i;
                 set.sessionMin = M[cyc(mi, 4)]; cfg.sessionMin = set.sessionMin; cfg.save();
@@ -1008,6 +1015,7 @@ void Game::update(float dt, const Pad& p) {
         if (pressed(p, &Pad::l)) setupTab = (setupTab + 2) % 3;
         if (setupTab == 2 && pressed(p, &Pad::square)) timingOverall = !timingOverall;   // by class <-> overall
         int act = setupTab != 0 ? (ok ? 1 : 0) : updateSetup(dx, dy, ok, back, true);   // (weather tab: X drives out)
+        if ((act == 1 || act == 2) && !race.mayDrive()) { race.message("Not in the Hyperpole top ten: watch, or skip the session", RGBA(255, 220, 80)); act = 0; }
         if (act == 1) { race.leaveGarage(set.setup); race.timeAccel = 1; screen = SCR_RACE; R.camInit = false; }
         if (act == 2) { race.flyingLap(set.setup); race.timeAccel = 1; screen = SCR_RACE; R.camInit = false; }
         if (act == 3) { race.timeAccel = 1; race.endSession(); }
@@ -1078,7 +1086,16 @@ void Game::update(float dt, const Pad& p) {
             if (ttMode) { leaveRace(); screen = SCR_TITLE; sel = 6; t = 0; break; }
             if (race.session != SES_RACE) weekendRubber = race.rubber;
             if (race.session == SES_PRACTICE) { startSession(SES_QUALI); break; }
-            if (race.session == SES_QUALI) { qualiGrid = race.qualifyingOrder(); startSession(SES_RACE); break; }
+            if (race.session == SES_QUALI && race.hyperpole) { qualiGrid = race.hyperpoleGrid(qualiGrid); hpNext = false; startSession(SES_RACE); break; }
+            if (race.session == SES_QUALI) {
+                qualiGrid = race.qualifyingOrder();
+                // WEC: the top ten of each class go on to Hyperpole, which sets the front of the grid
+                if (cfg.hyperpole && set.weekend && !ttMode) {
+                    race.hyperpoleField(hpField, hpBest);
+                    if (!hpField.empty()) { hpNext = true; startSession(SES_QUALI); break; }
+                }
+                startSession(SES_RACE); break;
+            }
             // the podium: the top three of the player's class
             screen = SCR_PODIUM; t = 0; bits.clear();
             sound::musicPodium(true);
@@ -1492,7 +1509,7 @@ void Game::draw() {
             const char* const* titles = TITLES;
             static const char* TT_TITLES[3] = {"TIME TRIAL", "TIME TRIAL", "TIME TRIAL"};
             if (race.set.timeTrial) titles = TT_TITLES;
-            drawMenuBack(titles[race.session]);
+            drawMenuBack(race.hyperpole ? "HYPERPOLE RESULTS" : titles[race.session]);
             std::vector<const Car*> order(race.cars.size());
             for (auto& c : race.cars) order[c.position - 1] = &c;
             const Car* lead = order[0];
@@ -1522,7 +1539,7 @@ void Game::draw() {
                 R.font.draw(380, y, best, col, 0.9f);
                 if (c.penalty > 0 && race.session == SES_RACE) { snprintf(b, sizeof b, "+%.0fs", c.penalty); R.font.draw(450, y + 2, b, RGBA(255, 120, 60), 0.65f); }
             }
-            R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 18, race.set.timeTrial ? "X / O  back to the title" : race.session == SES_PRACTICE ? "X / O  go to qualifying" : (race.session == SES_QUALI ? "X / O  go to the race (grid set by qualifying)" : "X / O  podium"), DIM, 0.8f);
+            R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 18, race.set.timeTrial ? "X / O  back to the title" : race.session == SES_PRACTICE ? "X / O  go to qualifying" : (race.session == SES_QUALI ? (race.hyperpole ? "X / O  go to the race (top ten set by Hyperpole)" : (cfg.hyperpole && set.weekend ? "X / O  go to Hyperpole (the top ten of each class)" : "X / O  go to the race (grid set by qualifying)")) : "X / O  podium"), DIM, 0.8f);
         }
         finishFrame();
         return;

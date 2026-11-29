@@ -100,7 +100,7 @@ void Game::drawLoading() {
     gfx::drawFill2D(0, 40, SCREEN_W, 2, fade(L_ACC));
     int tr = set.track >= 0 && set.track < TRACK_COUNT ? set.track : 0;
     R.font.draw(12, 6, TRACKS[tr].name, fade(L_WHITE), 1.1f);
-    const char* sess = ttMode ? "TIME TRIAL" : (ld.ses == SES_PRACTICE ? "PRACTICE" : (ld.ses == SES_QUALI ? "QUALIFYING" : "RACE"));
+    const char* sess = ttMode ? "TIME TRIAL" : (ld.ses == SES_PRACTICE ? "PRACTICE" : (ld.ses == SES_QUALI ? (hpNext ? "HYPERPOLE" : "QUALIFYING") : "RACE"));
     R.font.drawRight(SCREEN_W - 12, 6, sess, fade(L_ACC), 0.9f);
     R.font.drawRight(SCREEN_W - 12, 24, TRACKS[tr].location, fade(L_DIM), 0.6f);
     if (car >= 0) {

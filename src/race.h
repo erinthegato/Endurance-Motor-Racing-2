@@ -291,6 +291,18 @@ struct Race {
 
     Session session = SES_RACE;
     float sessionLength = 0;      // seconds (practice / qualifying)
+    // Hyperpole (WEC): after qualifying, the top ten of each class go out again in a short shootout of
+    // their own; its order sets places 1-10 of each class on the grid. A qualifying session (SES_QUALI)
+    // with `hyperpole` set; the game sets these three before every start() (start() keeps them)
+    static constexpr float HYPERPOLE_MIN = 10;
+    bool hyperpole = false;
+    std::vector<int> hpField;                   // the cars in it (numbers)
+    std::vector<float> hpQualiBest;             // their qualifying laps, same order (a skipped shootout's times)
+    bool inHyperpole(const Car& c) const;
+    bool mayDrive() const { return !hyperpole || inHyperpole(player()); }   // (out of the top ten: watch or skip)
+    std::vector<int> hyperpoleGrid(const std::vector<int>& qualiGrid) const;   // the grid: Hyperpole order on top
+    // (at the end of qualifying) the top `perClass` of each class with a lap, and their laps
+    void hyperpoleField(std::vector<int>& field, std::vector<float>& best, int perClass = 10) const;
     bool chequered = false;       // time is up: cars finish when they next cross the line
     // time: the race clock runs `timeScale` times faster than real time (a 6 h race in 30 min = 12x)
     float timeScale = 1;

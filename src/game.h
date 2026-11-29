@@ -162,6 +162,8 @@ struct Game {
     void startReel();
     bool loadSlot(int slot);
     std::vector<int> qualiGrid;   // car numbers in qualifying order
+    bool hpNext = false;          // the next qualifying session is the Hyperpole shootout
+    std::vector<int> hpField; std::vector<float> hpBest;   // its cars and their qualifying laps
     // the intro (intro.cpp): music position, the beat grid, the shot and era block on screen
     float introPos = 0, introBeat0 = 9.887f, introPeriod = 0.48234f, introLength = 70.0f;
     int introScript = 0; float introLastPos = 0;

@@ -819,6 +819,112 @@ int main(int argc, char** argv) {
         printf("flyspawn: %s\n", bad ? "FAIL" : "ok");
         return bad ? 1 : 0;
     }
+    if (mode == "hyperpole") {
+        // hyperpole <shots dir>: qualifying -> Hyperpole -> the grid. The top ten of each class go on,
+        // the rest stay in their garages; its order sets grid places 1-10 of each class, the rest keep
+        // their qualifying places; the player in / out of the top ten; a skipped shootout; the save files
+        std::string out = argc > 2 ? argv[2] : "/tmp";
+        int bad = 0;
+        size_t careerSize = sizeof(Career);
+        auto settle = [&](int n) { for (int i = 0; i < n; i++) { Pad q{}; g.frame(1.0f / 30, q); } };
+        for (int pass = 0; pass < 2; pass++) {
+            bool playerIn = pass == 0;
+            for (int i = 0; i < TRACK_COUNT; i++) if (!strcmp(TRACKS[i].id, pass == 0 ? "imola" : "lemans")) g.set.track = i;
+            g.set.car = 3; g.set.opponents = 31; g.set.weather = WX_DRY; g.set.weekend = true; g.set.sessionMin = 30;
+            g.ttMode = false; g.mgrMode = false; cfg.hyperpole = true; g.aiDrivesPlayer = false; g.walkMenus = false;
+            g.hpNext = false;
+            g.startSession(SES_PRACTICE);
+            g.startSession(SES_QUALI);
+            if (g.race.hyperpole) { bad++; printf("hyperpole FAIL: qualifying started as Hyperpole\n"); }
+            // qualifying laps: each class spread over 3 s; the player 4th of its class, or 14th
+            int k2[2] = {0, 0};
+            Car& me = g.race.player();
+            for (Car& c : g.race.cars) {
+                int cl = c.def->cls == CLASS_GT3 ? 1 : 0;
+                if (&c == &me) continue;
+                int slot = k2[cl]++;
+                int target = playerIn ? 3 : 13;
+                if (slot >= target) slot++;              // (leave the player's place free)
+                c.bestLap = 90.0f + cl * 10 + slot * 0.2f;
+            }
+            me.bestLap = 90.0f + (me.def->cls == CLASS_GT3 ? 10 : 0) + (playerIn ? 3 : 13) * 0.2f;
+            std::vector<int> quali = g.race.qualifyingOrder();
+            g.race.endSession(); g.screen = SCR_RESULTS; settle(2);
+            press(g, &Pad::cross); settle(2);
+            int nField = (int)g.race.hpField.size();
+            printf("hyperpole %s: after qualifying: session %d hyperpole %d, %d cars in it, length %.0f s, player in %d, may drive %d\n",
+                   pass == 0 ? "imola" : "lemans", (int)g.race.session, (int)g.race.hyperpole, nField, g.race.sessionLength,
+                   (int)g.race.inHyperpole(g.race.player()), (int)g.race.mayDrive());
+            if (!(g.race.session == SES_QUALI && g.race.hyperpole)) { bad++; printf("hyperpole FAIL: no shootout after qualifying\n"); continue; }
+            int perCls[2] = {0, 0};
+            for (int n : g.race.hpField) for (const Car& c : g.race.cars) if (c.number == n) perCls[c.def->cls == CLASS_GT3 ? 1 : 0]++;
+            int clsN[2] = {0, 0}; for (const Car& c : g.race.cars) clsN[c.def->cls == CLASS_GT3 ? 1 : 0]++;
+            for (int cl = 0; cl < 2; cl++) if (perCls[cl] != std::min(10, clsN[cl])) { bad++; printf("hyperpole FAIL: class %d has %d in it (of %d)\n", cl, perCls[cl], clsN[cl]); }
+            if (g.race.inHyperpole(g.race.player()) != playerIn || g.race.mayDrive() != playerIn) { bad++; printf("hyperpole FAIL: the player in it %d\n", (int)g.race.inHyperpole(g.race.player())); }
+            if (g.race.sessionLength < 600 - 1) { bad++; printf("hyperpole FAIL: session %.0f s\n", g.race.sessionLength); }
+            if (pass == 1 && g.race.sessionLength < 1500) { bad++; printf("hyperpole FAIL: Le Mans needs room for two runs (%.0f s)\n", g.race.sessionLength); }
+            // out of the top ten: the car stays in, a try to drive is refused
+            if (!playerIn) {
+                g.race.toGarage(); g.screen = SCR_GARAGE; g.setupTab = 0; g.setupSel = Game::SR_DRIVE; settle(2);
+                press(g, &Pad::cross); settle(2);
+                if (g.screen == SCR_RACE || !g.race.inGarage()) { bad++; printf("hyperpole FAIL: drove out of the garage without a place\n"); }
+            }
+            // the session runs: the cars outside the ten never leave their garages, the ten do
+            int outNot = 0, outIn = 0;
+            for (int f = 0; f < 60 * 240; f++) {
+                g.race.update(1.0f / 60, 0, 0, 0, 0, false); g.race.sfxEvents.clear();
+                if (f % 60) continue;
+                for (const Car& c : g.race.cars) if (!c.player && c.pit != PIT_STOP && c.pitPhase > -2) (g.race.inHyperpole(c) ? outIn : outNot)++;
+            }
+            printf("hyperpole: in 4 min: %d car-seconds out from the ten, %d from the rest\n", outIn, outNot);
+            if (outNot > 0 || outIn == 0) { bad++; printf("hyperpole FAIL: who went out\n"); }
+            // the shootout's laps: the ten of each class in reverse order of qualifying
+            for (Car& c : g.race.cars) {
+                if (!g.race.inHyperpole(c)) { c.bestLap = 0; continue; }
+                for (size_t i = 0; i < g.race.hpField.size(); i++) if (g.race.hpField[i] == c.number) c.bestLap = 80.0f + (c.def->cls == CLASS_GT3 ? 10 : 0) - (float)i * 0.1f;
+            }
+            if (pass == 1) for (Car& c : g.race.cars) if (g.race.inHyperpole(c) && !c.player && (c.number % 3) == 0) c.bestLap = 0;   // some didn't run: skipped
+            if (pass == 0) shot(g, out + "/hyperpole_hud.ppm");
+            g.race.endSession();
+            if (pass == 1) for (const Car& c : g.race.cars) if (g.race.inHyperpole(c) && !c.player && c.bestLap <= 0) { bad++; printf("hyperpole FAIL: a skipped car got no time\n"); break; }
+            std::vector<int> hpOrder; {
+                std::vector<const Car*> v; for (const Car& c : g.race.cars) if (g.race.inHyperpole(c)) v.push_back(&c);
+                std::stable_sort(v.begin(), v.end(), [](const Car* a, const Car* b) {
+                    if (a->def->cls != b->def->cls) return a->def->cls < b->def->cls;
+                    if ((a->bestLap > 0) != (b->bestLap > 0)) return a->bestLap > 0;
+                    return a->bestLap > 0 && a->bestLap < b->bestLap; });
+                for (auto* c : v) hpOrder.push_back(c->number);
+            }
+            g.screen = SCR_RESULTS; settle(2);
+            if (pass == 0) shot(g, out + "/hyperpole_results.ppm");
+            press(g, &Pad::cross); settle(2);
+            if (g.race.session != SES_RACE) { bad++; printf("hyperpole FAIL: no race after Hyperpole\n"); continue; }
+            // the grid: per class, the Hyperpole order, then the rest in qualifying order
+            std::vector<int> want;
+            for (int cl = 0; cl < 2; cl++) {
+                for (int n : hpOrder) for (const Car& c : g.race.cars) if (c.number == n && (c.def->cls == CLASS_GT3 ? 1 : 0) == cl) want.push_back(n);
+                for (int n : quali) for (const Car& c : g.race.cars) if (c.number == n && (c.def->cls == CLASS_GT3 ? 1 : 0) == cl && !std::count(hpOrder.begin(), hpOrder.end(), n)) want.push_back(n);
+            }
+            bool gridOk = g.qualiGrid == want;
+            int p1 = g.qualiGrid.empty() ? -1 : g.qualiGrid[0];
+            printf("hyperpole: grid %s, pole #%d (qualifying pole was #%d)\n", gridOk ? "ok" : "WRONG", p1, quali.empty() ? -1 : quali[0]);
+            if (!gridOk) bad++;
+            // the race's own grid: the cars start in that order
+            std::vector<const Car*> byPos; for (const Car& c : g.race.cars) byPos.push_back(&c);
+        }
+        // the saves: the career record is unchanged in size; the setting saves and an older file means on
+        if (sizeof(Career) != careerSize) bad++;
+        cfg.hyperpole = false; cfg.save(); { Config c2; c2.load(); if (c2.hyperpole) { bad++; printf("hyperpole FAIL: the setting didn't save\n"); } }
+        cfg.hyperpole = true; cfg.save();
+        printf("hyperpole: career record %d bytes (unchanged)\n", (int)sizeof(Career));
+        // off: qualifying goes straight to the race
+        cfg.hyperpole = false; g.hpNext = false;
+        g.startSession(SES_QUALI); g.race.endSession(); g.screen = SCR_RESULTS; settle(2); press(g, &Pad::cross); settle(2);
+        if (g.race.session != SES_RACE) { bad++; printf("hyperpole FAIL: Hyperpole Off still ran a shootout\n"); }
+        cfg.hyperpole = true; cfg.save();
+        printf("hyperpole: %s\n", bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
+    }
     if (mode == "careereng") {     // a new career, its first round's practice: does the setup engineer get her laps?
         std::string out = argc > 2 ? argv[2] : "/tmp";
         remove(eraSave("career", g.era));

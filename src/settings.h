@@ -48,6 +48,7 @@ struct Config {
     // race cameras: turn the view toward the coming corner's apex; the cockpit's high-speed rumble
     bool lookApex = true, rumble = true;
     bool proximity = true;     // the HUD's spotter: cars alongside and close behind
+    bool hyperpole = true;     // race weekends: the WEC Hyperpole shootout after qualifying (top ten of each class)
     // practice / qualifying / time trial session length, minutes: 30 (the minimum) .. 60, in steps of 10 (race settings)
     int sessionMin = 30;
     int pitCam = 0;          // pit stops and the garage: 0 cinematic camera, 1 your own camera        // seconds idle on the main menu before the highlights start (5..30)

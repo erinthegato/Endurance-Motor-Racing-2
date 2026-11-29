@@ -594,7 +594,8 @@ void Race::flyingLap(const CarSetup& su) {
 void Race::planRun(Car& c) {
     uint32_t h = (uint32_t)c.number * 2654435761u + (uint32_t)(time * 7);
     float u = ((h >> 8) & 1023) / 1023.0f;
-    if (session == SES_QUALI) c.runPlan = 2 + (int)(u * 2.0f);                    // 2-3 flying laps
+    if (hyperpole) c.runPlan = 1 + (u < 0.45f ? 1 : 0);                          // the shootout: one or two push laps a run
+    else if (session == SES_QUALI) c.runPlan = 2 + (int)(u * 2.0f);               // 2-3 flying laps
     else c.runPlan = u < 0.12f ? 6 + (int)(u * 30) : 2 + (int)((u - 0.12f) / 0.88f * 3.99f);  // a long run, or 2-5
     c.runLaps = 0;
 }
@@ -603,7 +604,7 @@ float Race::garageSpell(const Car& c) const {
     // a few minutes, each team its own habit (by its number), varied a little each time
     uint32_t h = (uint32_t)c.number * 2246822519u;
     float team = 0.7f + ((h >> 10) & 255) / 255.0f * 0.8f;            // 0.7 .. 1.5
-    float base = session == SES_QUALI ? 150 : 480;
+    float base = hyperpole ? 110 : (session == SES_QUALI ? 150 : 480);
     float s = base * team * (0.75f + rnd() * 0.5f);
     // qualifying: the last run comes late, in the rush at the end
     if (session == SES_QUALI && time < sessionLength * 0.55f) s = fmaxf(s, sessionLength * 0.6f - time + rnd() * 120);
@@ -688,7 +689,9 @@ void Race::setupStart() {
             float delay = 0;
             if (k != 0) {
                 float L = fmaxf(sessionLength, 600);
-                if (session == SES_QUALI) delay = rnd() < 0.3f ? 3 + rnd() * 90 : L * (0.35f + rnd() * 0.3f);
+                if (hyperpole && !inHyperpole(c)) delay = 1e7f;        // out of the top ten: stays in its garage
+                else if (hyperpole) delay = rnd() < 0.5f ? 5 + rnd() * 60 : sessionLength * (0.25f + rnd() * 0.3f);   // one early run, then the late one
+                else if (session == SES_QUALI) delay = rnd() < 0.3f ? 3 + rnd() * 90 : L * (0.35f + rnd() * 0.3f);
                 else delay = rnd() < 0.7f ? 3 + rnd() * 120 : 120 + rnd() * L * 0.25f;
             }
             garageCar(c, -3, delay);

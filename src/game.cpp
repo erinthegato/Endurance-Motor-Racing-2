@@ -597,7 +597,10 @@ void Game::updateRace(float dt, const Pad& p) {
     R.lookApex = cfg.lookApex; R.rumble = cfg.rumble;
     if (pressed(p, &Pad::start) || tapIn(p, SCREEN_W - 130, 0, SCREEN_W, 50)) { radioOpen = false; screen = SCR_PAUSE; sel = 0; raceAudio(); return; }
     if (manage && race.session == SES_RACE) updateManager(p);
-    if (tapIn(p, 0, SCREEN_H - 90, 92, SCREEN_H) && !race.qte.on && !manage) race.cycleMap();      // tap the track map
+    {   // tap the track map (where the custom HUD has it)
+        HudBox mb = cfg.hudOn(HUD_MAP) ? R.hudScreenBox(race, HUD_MAP) : HudBox{0, SCREEN_H - 90, 92, 90};
+        if (tapIn(p, mb.x, mb.y, mb.x + mb.w, mb.y + mb.h) && !race.qte.on && !manage) race.cycleMap();
+    }
     if (manage) {
         // managing: the team's driver races; Triangle changes the speed of time
         if (pressed(p, &Pad::triangle)) {
@@ -652,15 +655,6 @@ void Game::updateRace(float dt, const Pad& p) {
     }
     bool buttonRadio = radioOpen && radioByButton;
     if (bindPressed(p, ACT_MAP) && !manage && !race.qte.on && !buttonRadio) race.cycleMap();
-    // the HUD: light -> full -> telemetry (its button, the PC's H, or a tap on the Vita's screen)
-    {
-        bool tap = input::hasTouch() && p.touches > 0 && prev.touches == 0 && !race.qte.on && !manage;
-        if (bindPressed(p, ACT_HUD) || (p.hudKey && !prev.hudKey) || tap) {
-            static const char* HN[3] = {"HUD: light", "HUD: full", "HUD: telemetry"};
-            cfg.hudMode = (cfg.hudMode + 1) % 3; cfg.save();
-            race.message(HN[cfg.hudMode], RGBA(150, 200, 255));
-        }
-    }
     if (bindPressed(p, ACT_DRS) && !manage && !race.qte.on && !buttonRadio) race.drsPress = true;
     // (the pit request -- box this lap, press again to cancel -- is a quick press of the pit button, above)
     // steering: analogue stick, or the d-pad with a little smoothing
@@ -1174,11 +1168,13 @@ void Game::update(float dt, const Pad& p) {
         break;
     }
     case SCR_PAUSE: {
-        // shown in PAUSE_ORDER; sel holds the item id (7 replay, 8 photo mode)
-        int pos = 0; for (int i = 0; i < 9; i++) if (PAUSE_ORDER[i] == sel) pos = i;
-        int tr = tapRow(p, SCREEN_W / 2 - 100, SCREEN_W / 2 + 100, 80, 16, 9);
+        if (hudEdit) { updateHudEdit(dt, p); break; }     // Customise HUD (hud.cpp)
+        // shown in PAUSE_ORDER; sel holds the item id (7 replay, 8 photo mode, 9 customise HUD)
+        int pos = 0; for (int i = 0; i < PAUSE_N; i++) if (PAUSE_ORDER[i] == sel) pos = i;
+        int tr = tapRow(p, SCREEN_W / 2 - 100, SCREEN_W / 2 + 100, 74, 16, PAUSE_N);
         if (tr >= 0) { if (tr != pos) { pos = tr; dy = 0; } else if (PAUSE_ORDER[tr] == 2) dx = p.tx[0] < SCREEN_W / 2 ? -1 : 1; else ok = true; }
-        sel = PAUSE_ORDER[(pos + dy + 9) % 9];
+        sel = PAUSE_ORDER[(pos + dy + PAUSE_N) % PAUSE_N];
+        if (ok && sel == 9) { hudEditBegin(); break; }
         if (ok && sel == 7) { replayStart(); break; }
         if (ok && sel == 8) { phFrom = SCR_PAUSE; phYaw = 2.4f; phPitch = 0.25f; phDist = 7; phFov = 50; phHelp = true; screen = SCR_PHOTO; break; }
         if (dx && sel == 2) cam = (cam + dx + CAM_COUNT) % CAM_COUNT;
@@ -1329,7 +1325,9 @@ void Game::drawRaceView() {
     // PS Vita / PS3: rear-view mirror strip at the top (a second, lighter view of the scene); off while the
     // start lights show, in the pit-stop cinematics, and when automatic quality has had to step in
     if (gfx::highDetail() && cfg.mirror && autoLevel < 2 && !perf.potato && !manage && !cine && !wall && (screen == SCR_RACE || screen == SCR_PAUSE) && race.countdown <= 0 && race.time > 1.5f) {
-        const float MX = SCREEN_W / 2 - 72, MY = 4, MW = 144, MH = 32;
+        // (its place and size: the custom HUD's; the frame is 2 units round the picture)
+        HudBox mb = R.hudScreenBox(race, HUD_MIRROR); float ms = cfg.hud[HUD_MIRROR].pct / 100.0f;
+        const float MX = floorf(mb.x + 2 * ms), MY = floorf(mb.y + 2 * ms), MW = floorf(144 * ms), MH = floorf(32 * ms);
         if (gfx::beginInset(MX, MY, MW, MH, R.skyColour(race))) {
             Camera m;
             float half = me.def->lengthM * 0.5f;
@@ -1603,18 +1601,19 @@ void Game::draw() {
             if ((int)(t * 1.5f) & 1) R.font.drawCentre(SCREEN_W / 2, 12, "PRESS ANY BUTTON", WHITE, 0.85f);
         }
         if (screen == SCR_TEAM) drawTeam();
-        if (screen == SCR_PAUSE) {
+        if (screen == SCR_PAUSE && hudEdit) drawHudEdit();
+        else if (screen == SCR_PAUSE) {
             gfx::setDepthTest(false); gfx::setBlend(true);
             gfx::drawFill2D(0, 0, SCREEN_W, SCREEN_H, RGBA(0, 0, 0, 120));
-            gfx::drawFill2D(SCREEN_W / 2 - 100, 56, 200, 174, RGBA(10, 14, 22, 230));
-            R.font.drawCentre(SCREEN_W / 2, 62, "PAUSED", WHITE, 1.3f);
-            const char* items[9] = {"Resume", "Restart", "", "Settings", "Back to garage", "End session", "Quit to menu", "Replay (last minute)", "Photo mode"};
+            gfx::drawFill2D(SCREEN_W / 2 - 100, 46, 200, 186, RGBA(10, 14, 22, 230));
+            R.font.drawCentre(SCREEN_W / 2, 52, "PAUSED", WHITE, 1.3f);
+            const char* items[PAUSE_N] = {"Resume", "Restart", "", "Settings", "Back to garage", "End session", "Quit to menu", "Replay (last minute)", "Photo mode", "Customise HUD"};
             char cb[40]; snprintf(cb, sizeof cb, "Camera: < %s >", CAMS[this->cam]);
             items[2] = cb;
-            for (int k = 0; k < 9; k++) {
+            for (int k = 0; k < PAUSE_N; k++) {
                 int i = PAUSE_ORDER[k];
                 u32 col = i == sel ? ACC : ((i == 4 || i == 5) && race.session == SES_RACE ? DIM : WHITE);
-                R.font.drawCentre(SCREEN_W / 2, 82 + k * 16, items[i], col, 0.86f);
+                R.font.drawCentre(SCREEN_W / 2, 76 + k * 16, items[i], col, 0.86f);
             }
             if (noteT > 0) R.font.drawCentre(SCREEN_W / 2, 236, note, GOLD, 0.7f);
             else R.font.drawCentre(SCREEN_W / 2, 236, "X select     O resume", DIM, 0.7f);
@@ -1708,7 +1707,7 @@ void Game::updateOptions(const Pad& p, int dx, int dy, bool ok, bool back) {
         else { snprintf(note, sizeof note, "Show the steering wheel first"); noteT = 1.5f; }
         return;
     }
-    if ((dx || ok) && id == 21) { cfg.hudMode = (cfg.hudMode + (dx ? dx : 1) + 3) % 3; cfg.save(); return; }
+    if (ok && id == 21) { cfg.resetHud(); cfg.save(); snprintf(note, sizeof note, "HUD layout reset"); noteT = 1.5f; return; }
     if ((dx || ok) && id == 22) { cfg.lookApex = !cfg.lookApex; cfg.save(); return; }
     if ((dx || ok) && id == 23) { cfg.rumble = !cfg.rumble; cfg.save(); return; }
     if ((dx || ok) && id == 24) { cfg.proximity = !cfg.proximity; cfg.save(); return; }

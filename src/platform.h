@@ -66,6 +66,9 @@ void drawWorld(const WorldVertex* v, int count, Prim prim, const M4& model);
 // screen-space textured rectangles (sprites); colour multiplies the texture
 void drawRect2D(float x, float y, float w, float h, float u0, float v0, float u1, float v1, u32 color);
 void drawFill2D(float x, float y, float w, float h, u32 color);
+// every 2D rectangle drawn after this goes to (ox + x * s, oy + y * s) at s times its size (the custom
+// HUD's moved / resized elements); set2DTransform(0, 0, 1) puts it back. Not for beginInset.
+void set2DTransform(float ox, float oy, float s);
 // many rectangles in one draw call (text, map dots); uses the bound texture (or none)
 struct Sprite2D { float x, y, w, h, u0, v0, u1, v1; u32 color; };
 void drawSprites2D(const Sprite2D* s, int n);
@@ -149,7 +152,6 @@ struct Pad {
     int backN = 0; int backId[4] = {0, 0, 0, 0}; float bx[4] = {0, 0, 0, 0}, by[4] = {0, 0, 0, 0};
     // PC game controllers: analogue triggers, 0..1 (left = brake, right = throttle)
     float trigL = 0, trigR = 0;
-    bool hudKey = false;                // the PC keyboard's H: step through the HUD modes
 };
 namespace input {
 void poll(Pad& p);

@@ -2,6 +2,7 @@
 // smoke / spray / carbon shards, the safety car, night lighting, rain and lightning, TV cameras,
 // and the race-control part of the HUD (flags, messages, tyres / fuel / damage).
 #include "render.h"
+#include "settings.h"
 extern const float FRONT_W[ERA_COUNT];     // (render.cpp) the front tyres are narrower
 #include "clip.h"
 #include <cstdio>
@@ -869,7 +870,7 @@ Camera Renderer::tvCamera(const Race& r, int focus, float dt) {
 // gaps panel on the right, so it never runs over them
 void Renderer::msgBand(const Race& r, float& L, float& R) const {
     L = 6; R = SCREEN_W - 6;
-    if (!hudLight && !r.set.timeTrial) { L = 92; if (input::hasTouch()) R = SCREEN_W - 134; }
+    if (!hudLight && !r.set.timeTrial) { if (cfg.hudOn(HUD_STATUS)) L = 92; if (cfg.hudOn(HUD_GAPS)) R = SCREEN_W - 134; }
 }
 
 // a race-control message on one line: the usual size if it fits, a little smaller if that's enough,
@@ -905,13 +906,14 @@ void Renderer::drawRaceInfo(const Race& r) {
     } else if (!r.zones.empty() && r.zoneAt(c.s + fmaxf(150.0f, c.v * 5))) { flag = "SLOW ZONE AHEAD"; fcol = RGBA(255, 215, 40); }
     else if (r.session == SES_RACE && r.time - r.greenTime < 4 && r.greenTime > 0 && r.countdown <= 0) { flag = "GREEN FLAG"; fcol = RGBA(40, 200, 70); ftxt = white; }
     else if (c.blue > 0 && ((int)(r.time * 2.5f) & 1)) { flag = "BLUE FLAG"; fcol = RGBA(30, 90, 255); ftxt = white; }
-    if (flag && !(r.countdown > 0 && r.set.startType != START_LEMANS)) {
+    if (flag && !(r.countdown > 0 && r.set.startType != START_LEMANS) && hudBegin(r, HUD_FLAGS)) {
         float w = font.width(flag, 1.0f) + 20;
         gfx::drawFill2D(SCREEN_W / 2 - w / 2, 50, w, 20, fcol);
         font.drawCentre(SCREEN_W / 2, 51, flag, ftxt, 1.0f);
+        hudEnd();
     }
     // race control: one message at a time, always on one line (the rest wait their turn in r.msgs)
-    if (!r.msgs.empty()) {
+    if (!r.msgs.empty() && hudBegin(r, HUD_MESSAGES)) {
         const RaceMsg& m = r.msgs[0];
         float a = clampf(m.time, 0, 1);
         float L, R; msgBand(r, L, R);
@@ -920,15 +922,16 @@ void Renderer::drawRaceInfo(const Race& r) {
         float cx = (L + R) * 0.5f;
         gfx::drawFill2D(cx - w / 2, 74, w, 15, RGBA(0, 0, 0, (int)(150 * a)));
         font.drawCentre(cx, 74 + (0.8f - sc) * 6, line, (m.color & 0xFFFFFFu) | ((u32)(255 * a) << 24), sc);
+        hudEnd();
     }
     if (c.startDelay > 0 && r.countdown <= 0) font.drawCentre(SCREEN_W / 2, 150, "RUNNING TO THE CAR...", RGBA(255, 220, 60), 1.1f);
     // (practice and qualifying get the same panels as the race: tyres, fuel, damage, the penalty and
     // pit lines; only the time trial keeps its own clean screen)
     if (r.set.timeTrial) { gfx::setBlend(false); gfx::setDepthTest(true); return; }
-    // car status panel (left): tyres, fuel, damage (not in the light HUD)
+    // car status panel (left): tyres, fuel, damage (hidden: the notices below it move up to its place)
     float x = 6, y = 52;
-    if (hudLight) y = -44;                          // (what follows the panel moves up to where it was)
-    if (!hudLight) {
+    if (hudLight || !cfg.hudOn(HUD_STATUS)) y = -44;
+    if (!hudLight && hudBegin(r, HUD_STATUS)) {
     gfx::drawFill2D(x, y, 80, 92, panel);
     static const u32 TYC[TY_COUNT] = {RGBA(235, 40, 40), RGBA(250, 210, 30), RGBA(240, 240, 240), RGBA(40, 200, 60), RGBA(40, 120, 255)};
     gfx::drawFill2D(x + 5, y + 5, 8, 8, TYC[c.tyre]);
@@ -951,10 +954,13 @@ void Renderer::drawRaceInfo(const Race& r) {
             font.drawCentre(tx + 6, ty + 2, b, RGBA(10, 10, 10), 0.42f);
         }
     }
-    if (input::hasTouch()) drawRelative(r);
+    hudEnd();
     }
+    if (!hudLight && hudBegin(r, HUD_GAPS)) { drawRelative(r); hudEnd(); }
     // penalties / pit requests
     float py = y + 96;
+    const bool notes = hudBegin(r, HUD_NOTICES);
+    if (notes) {
     if (c.penalty > 0) { snprintf(b, sizeof b, "+%.0fs PEN", c.penalty); font.draw(x, py, b, RGBA(255, 120, 60), 0.75f); py += 13; }
     if (c.driveThrough) { snprintf(b, sizeof b, "DRIVE-THRU %d", c.dtLaps); font.draw(x, py, b, RGBA(255, 90, 60), 0.75f); py += 13; }
     if (c.su.map != MAP_NORMAL) { snprintf(b, sizeof b, "MAP %s", c.su.map == MAP_ATTACK ? "ATTACK" : "SC"); font.draw(x, py, b, c.su.map == MAP_ATTACK ? RGBA(255, 120, 60) : RGBA(255, 215, 40), 0.7f); py += 13; }
@@ -962,6 +968,8 @@ void Renderer::drawRaceInfo(const Race& r) {
     { float f = c.drv[c.driver].fatigue;
       if (f > 0.5f) { snprintf(b, sizeof b, "TIRED %d%%", (int)(f * 100)); font.draw(x, py, b, f > 0.7f ? RGBA(255, 90, 60) : RGBA(255, 200, 60), 0.7f); py += 13; } }
     if (c.wantPit) { font.draw(x, py, ((int)(r.time * 3) & 1) ? "BOX THIS LAP" : "", RGBA(255, 220, 60), 0.75f); py += 13; }
+    hudEnd();
+    }
     if (c.pit == PIT_IN || c.pit == PIT_OUT) font.drawCentre(SCREEN_W / 2, SCREEN_H - 50, "PIT LIMITER 60", RGBA(255, 220, 60), 0.9f);
     if (r.timeAccel > 1) { snprintf(b, sizeof b, "x%d", (int)r.timeAccel); font.drawRight(SCREEN_W - 12, 56, b, RGBA(120, 200, 255), 1.0f); }
     gfx::setBlend(false); gfx::setDepthTest(true);
@@ -984,13 +992,15 @@ void Renderer::drawProximity(const Race& r, bool aboveTelemetry) {
     };
     if (p.left) side(0, p.leftFaster);
     if (p.right) side(SCREEN_W - 9, p.rightFaster);
-    if (p.behindGap >= 0) {
+    // (the custom HUD moves and sizes the bar behind; the side bars stay at the screen's edges)
+    if (p.behindGap >= 0 && hudBegin(r, HUD_SPOTTER)) {
         float k = 1 - clampf(p.behindGap / PROX_BEHIND, 0, 1);      // 0 at 15 m .. 1 touching
         u32 col = p.behindFaster ? BLUE : RGBA(255, (int)(210 - 170 * k), 30, (int)(150 + 100 * k));
         float w = 28 + 44 * k, cx = SCREEN_W / 2 - clampf(p.behindD, -3.5f, 3.5f) * 10;
         float y = aboveTelemetry ? SCREEN_H - 70 : SCREEN_H - 12;
         gfx::drawFill2D(cx - w / 2, y, w, 6, col);
         gfx::drawFill2D(cx - w / 2 + 7, y - 4, w - 14, 3, (col & 0xFFFFFFu) | 0x90000000u);   // a step: an arc pointing back
+        hudEnd();
     }
     gfx::setBlend(false); gfx::setDepthTest(true);
 }

@@ -1347,8 +1347,7 @@ void Game::screenOptions(Panel& P) {
     snprintf(v[17], 56, "Steering wheel:  < %s >", cfg.hideWheel ? "Hidden" : "Shown");
     static const char* CKS[4] = {"Instruments", "Instruments + timing", "Instruments + full HUD", "Virtual HUD"};
     snprintf(v[18], 56, "Cockpit display:  < %s >", cfg.hideWheel ? "Virtual HUD (wheel hidden)" : CKS[cfg.cockpitShow]);
-    static const char* HUDN[3] = {"Light", "Full", "Telemetry"};
-    snprintf(v[21], 56, "HUD:  < %s >", HUDN[cfg.hudMode]);
+    snprintf(v[21], 56, "Reset HUD layout");   // (the HUD is customised from the pause menu in a race)
     snprintf(v[19], 56, "Rear-view mirror:  < %s >", cfg.mirror ? "On" : "Off");
     snprintf(v[20], 56, "Engineer on a bad day:  < %s >", cfg.swearing ? "Swears" : "Clean");
     snprintf(v[22], 56, "Look to apex:  < %s >", cfg.lookApex ? "On" : "Off");
@@ -1377,6 +1376,8 @@ void Game::screenOptions(Panel& P) {
         if (k == sel) P.fill(40, y - 2, 400, 17, RGBA(255, 150, 40, 230));
         P.text(52, y, v[i], k == sel ? INK : ((i == 18 && cfg.hideWheel) ? DIM : WHITE), 0.82f);
     }
+    if (n > 0 && sel >= 0 && sel < n && ids[sel] == 21)
+        P.textC(240, 240, noteT > 0 ? note : "Move, resize, show or hide the HUD: pause a race > Customise HUD", noteT > 0 ? GOLD : DIM, 0.6f);
     // Optimisation: what the chosen level means
     if (n > 0 && sel >= 0 && sel < n && ids[sel] == 5) {
         static const char* PTIP[5] = {"Everything on: the best looks", "A shorter view, less smoke and spray",

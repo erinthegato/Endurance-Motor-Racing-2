@@ -24,7 +24,8 @@ static const char* const OPT_CAT_NAME[OPT_CATS] = {"Sound", "Display and perform
 static const int TITLE_N = 11;
 static const int TITLE_ORDER[TITLE_N] = {0, 6, 1, 2, 8, 3, 7, 10, 4, 5, 9};   // 7: trophies, 10: records
 // pause menu: item ids in the order shown (7 replay, 8 photo mode)
-static const int PAUSE_ORDER[9] = {0, 1, 2, 7, 8, 3, 4, 5, 6};
+static const int PAUSE_N = 10;
+static const int PAUSE_ORDER[PAUSE_N] = {0, 1, 2, 9, 7, 8, 3, 4, 5, 6};   // 9: customise HUD
 const char* eraSave(const char* kind, int era);   // "career_2016.sav": one save per era
 
 enum Screen { SCR_TITLE, SCR_TRACK, SCR_CAR, SCR_SETTINGS, SCR_HELP, SCR_RACE, SCR_PAUSE, SCR_RESULTS,
@@ -120,6 +121,18 @@ struct Game {
     // switch the focused screen's tab (timing: TIMING / MAP; a car: ORDERS / DRIVERS)
     int mgrFocus = 1, mgrTab[3] = {0, 0, 0};
     void updateManager(const Pad& p);
+    // Customise HUD (pause menu; hud.cpp): the race view with the HUD's frames over it, a toolbar. A finger
+    // drags an element, two pinch it; the toolbar (or the buttons) picks, shows / hides, sizes, resets
+    bool hudEdit = false; int hudSel = HUD_POSITION;
+    int hudDrag = -1;                    // the element a finger is dragging (-1 none, -2 the finger is used up)
+    float hudGrabX = 0, hudGrabY = 0; int hudGrabDx = 0, hudGrabDy = 0;
+    bool hudPinch = false; float hudPinchD0 = 1, hudPinchCx = 0, hudPinchCy = 0; int hudPinchPct0 = 100;
+    float hudMoveAcc[2] = {0, 0};
+    void hudEditBegin();
+    void updateHudEdit(float dt, const Pad& p);
+    void drawHudEdit();
+    float hudBarY() const;               // the toolbar's top (it keeps clear of the selected element)
+    void hudClamp(int id);               // keep an element on the screen
     void drawDashOverlay(int idx);
     float accum = 0;
     int saveSlot = 0;

@@ -1289,11 +1289,9 @@ int main(int argc, char** argv) {
         check(strstr(b, TYRE_NAME[me.tyre]) != nullptr, "tyres: the compound");
         g.pitPlanSel = -1; g.askAnswer(Game::ASK_PLAN, b, sizeof b, clips);
         check(strstr(b, "No plan") != nullptr && strstr(b, "pit radio") != nullptr, "plan status: none called, pick one on the pit radio");
-        // 15. the front touch screen: a tap there is the HUD's (no pit plans in its corners any more)
-        int hud0 = cfg.hudMode;
+        // 15. the front touch screen: no pit plans in its corners any more
         { Pad q{}; q.touches = 1; q.tx[0] = 8; q.ty[0] = 260; frame(q); frame(Pad{}); }
         check(g.pitPlanSel == -1 && !g.radioOpen, "a front-screen corner: no pit plan");
-        (void)hud0;
         printf("pitradio: %s\n", bad ? "FAIL" : "ok");
         return bad ? 1 : 0;
     }
@@ -1416,6 +1414,98 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 6; i++) { char b[32]; snprintf(b, sizeof b, "Penalty %d", i); r.message(b, RGBA(255, 70, 50)); }
         if ((int)r.msgs.size() != MSG_QUEUE || strcmp(r.msgs.back().text, "Penalty 5") || strcmp(r.msgs[0].text, "Penalty 0")) { printf("msgqueue: FAIL all-red queue (%d, front %s back %s)\n", (int)r.msgs.size(), r.msgs[0].text, r.msgs.back().text); bad++; }
         printf("msgqueue: %s\n", bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
+    }
+    if (mode == "hudedit") {
+        // hudedit <outdir>: an old (v8) settings file still loads (its HUD button dropped, its light HUD
+        // carried over); then pause > Customise HUD: drag the map, pinch the speed box, hide the lap times
+        // from the toolbar, DONE; the race with the new layout; saved and loaded back; reset
+        std::string out = argv[2];
+        int bad = 0;
+        auto check = [&](bool c, const char* what) { printf("  %s %s\n", c ? "ok  " : "FAIL", what); if (!c) bad++; };
+        {
+            FILE* f = fopen("settings.cfg", "wb");
+            fprintf(f, "v 8\nsound 8 7 8 8 9\nperf 0 1 0 0 1 1 0 10 0 1\nbind 0 2 -1 -1 3 1 4 5 6 -1\ndrive 1\nvita 0 0 1 0\n"
+                       "cockpit 0 11\nsteering 1 2 1\nbuttons 1\nengineer 0\nhud 0\ncamera 1 1\nsessions 40\nattract 1\nproximity 1\n"
+                       "trackmusic 7\nhyperpole 1\n");
+            fclose(f);
+        }
+        cfg = Config(); cfg.load();
+        check(cfg.sessionMin == 40 && cfg.trackMusic == 7 && cfg.bind[ACT_DRS] == BTN_DOWN && cfg.bind[ACT_PIT] == BTN_SELECT, "v8 settings.cfg loads (the 10th bind dropped, the lines after it read)");
+        check(!cfg.hudOn(HUD_TIMING) && !cfg.hudOn(HUD_MAP) && !cfg.hudOn(HUD_STATUS) && cfg.hudOn(HUD_POSITION) && cfg.hudOn(HUD_SPEED), "the old light HUD: timing, map, car panel hidden");
+        cfg.resetHud();
+        g.set.track = 3; g.set.car = 0; g.set.laps = 3; g.set.opponents = 11; g.set.weather = 1;
+        for (int i = 0; i < TRACK_COUNT; i++) if (!strcmp(TRACKS[i].id, "spa")) g.set.track = i;
+        g.aiDrivesPlayer = true;
+        g.startRace();
+        for (float simT = 0; simT < 30 && g.screen == SCR_RACE; simT += 1.0f / 30) { Pad z{}; g.step(1.0f / 30, z); }
+        auto fr = [&](const Pad& q) { g.frame(1.0f / 30, q); };
+        auto touch = [&](float x, float y) { Pad q{}; q.touches = 1; q.tx[0] = x; q.ty[0] = y; return q; };
+        auto tap = [&](float x, float y) { fr(touch(x, y)); fr(Pad{}); };
+        shot(g, out + "/hud_race_default.ppm", 1.0f / 30);
+        g.screen = SCR_PAUSE; g.sel = 9; fr(Pad{});
+        shot(g, out + "/hud_pause.ppm", 1.0f / 30);
+        press(g, &Pad::cross);
+        check(g.hudEdit && g.screen == SCR_PAUSE, "pause > Customise HUD opens the editor");
+        shot(g, out + "/hud_edit_0.ppm", 1.0f / 30);
+        // drag the track map from the bottom-left corner up to the middle
+        HudBox m0 = g.R.hudScreenBox(g.race, HUD_MAP);
+        float sx = m0.x + m0.w / 2, sy = m0.y + m0.h / 2;
+        for (int k = 0; k <= 20; k++) fr(touch(sx + (190 - sx) * k / 20, sy + (170 - sy) * k / 20));
+        fr(Pad{});
+        HudBox m1 = g.R.hudScreenBox(g.race, HUD_MAP);
+        check(g.hudSel == HUD_MAP && fabsf(m1.x + m1.w / 2 - 190) < 2 && fabsf(m1.y + m1.h / 2 - 170) < 2, "a finger drags the map");
+        shot(g, out + "/hud_edit_1_moved.ppm", 1.0f / 30);
+        // pinch the speed box: pick it, then two fingers spreading apart on it
+        HudBox s0 = g.R.hudScreenBox(g.race, HUD_SPEED);
+        tap(s0.x + s0.w / 2, s0.y + s0.h / 2);
+        check(g.hudSel == HUD_SPEED, "a tap picks the speed box");
+        float cx = s0.x + s0.w / 2, cy = s0.y + s0.h / 2;
+        for (int k = 0; k <= 15; k++) {
+            float d = 15 + k * 1.5f;     // 30 apart -> 75 apart: 2.5x, clamped to 200 %
+            Pad q{}; q.touches = 2; q.tx[0] = cx - d; q.ty[0] = cy; q.tx[1] = cx + d; q.ty[1] = cy; fr(q);
+        }
+        fr(Pad{});
+        HudBox s1 = g.R.hudScreenBox(g.race, HUD_SPEED);
+        check(cfg.hud[HUD_SPEED].pct == 200 && s1.x >= 0 && s1.y >= 0 && s1.x + s1.w <= SCREEN_W + 0.5f && s1.y + s1.h <= SCREEN_H + 0.5f, "a pinch doubles the speed box, kept on the screen");
+        // and back down a little with two fingers closing
+        for (int k = 0; k <= 10; k++) {
+            float d = 40 - k * 1.0f;     // 80 -> 60 apart: 75 %
+            Pad q{}; q.touches = 2; q.tx[0] = cx - d; q.ty[0] = cy; q.tx[1] = cx + d; q.ty[1] = cy; fr(q);
+        }
+        fr(Pad{});
+        check(cfg.hud[HUD_SPEED].pct == 150, "closing the pinch makes it smaller (150 %)");
+        shot(g, out + "/hud_edit_2_pinched.ppm", 1.0f / 30);
+        // hide the lap times: tap them, then HIDE on the toolbar
+        HudBox t0 = g.R.hudScreenBox(g.race, HUD_TIMING);
+        tap(t0.x + t0.w / 2, t0.y + t0.h / 2);
+        float by = g.hudBarY();
+        tap(70 + 40, by + 38);
+        check(g.hudSel == HUD_TIMING && !cfg.hudOn(HUD_TIMING), "the toolbar's HIDE hides the lap times");
+        shot(g, out + "/hud_edit_3_hidden.ppm", 1.0f / 30);
+        // the buttons: R picks the next element (the time of day), the d-pad moves it, X makes it bigger
+        press(g, &Pad::r);
+        int picked = g.hudSel;
+        int dx0 = cfg.hud[picked].dx;
+        { Pad q{}; q.left = true; for (int k = 0; k < 15; k++) fr(q); fr(Pad{}); }
+        press(g, &Pad::cross);
+        check(picked == HUD_CLOCK && cfg.hud[picked].dx < dx0 - 40 && cfg.hud[picked].pct == 110, "R picks, the d-pad moves, X enlarges");
+        by = g.hudBarY();
+        tap(70 + 298, by + 38);     // DONE
+        check(!g.hudEdit && g.screen == SCR_PAUSE && g.sel == 9, "DONE: back to the pause menu");
+        press(g, &Pad::start);
+        for (int k = 0; k < 30; k++) { Pad z{}; g.step(1.0f / 30, z); }
+        shot(g, out + "/hud_race_custom.ppm", 1.0f / 30);
+        // saved: a fresh load gives the same layout
+        HudElem saved[HUD_COUNT]; for (int i = 0; i < HUD_COUNT; i++) saved[i] = cfg.hud[i];
+        Config again; again.load();
+        bool same = true;
+        for (int i = 0; i < HUD_COUNT; i++) same = same && again.hud[i].on == saved[i].on && again.hud[i].dx == saved[i].dx && again.hud[i].dy == saved[i].dy && again.hud[i].pct == saved[i].pct;
+        check(same && again.sessionMin == 40, "the layout is saved in settings.cfg (v9) and loads back");
+        cfg.resetHud();
+        check(cfg.hudOn(HUD_TIMING) && cfg.hud[HUD_MAP].dx == 0 && cfg.hud[HUD_SPEED].pct == 100, "reset: the default layout");
+        remove("settings.cfg");
+        printf("hudedit: %s\n", bad ? "FAIL" : "ok");
         return bad ? 1 : 0;
     }
     if (mode == "hudsessions") {

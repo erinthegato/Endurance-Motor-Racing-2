@@ -8,7 +8,12 @@
 
 Config cfg;
 const char* BUTTON_NAME[BTN_COUNT] = {"X", "O", "Square", "Triangle", "Select", "D-pad up", "D-pad down"};
-const char* ACTION_NAME[ACT_COUNT] = {"Accelerate", "Brake", "Gear up", "Gear down", "Change camera", "Look behind", "Pit request", "Engine map", "Hybrid boost", "HUD mode"};
+const char* ACTION_NAME[ACT_COUNT] = {"Accelerate", "Brake", "Gear up", "Gear down", "Change camera", "Look behind", "Pit request", "Engine map", "Hybrid boost"};
+const char* const HUD_NAME[HUD_COUNT] = {"Position and lap", "Lap times", "Time of day", "Speed and gear", "Tyres, fuel, damage",
+    "Penalties and notices", "Gaps ahead / behind", "Track map", "Telemetry", "Flags", "Race control messages", "Spotter",
+    "Rear-view mirror"};
+bool hudDefaultOn(int id) { return id == HUD_TELEMETRY ? false : (id == HUD_GAPS ? input::hasTouch() : true); }
+
 const char* buttonName(int b) { return b >= 0 && b < BTN_COUNT ? BUTTON_NAME[b] : "None"; }
 
 bool held(const Pad& p, int b) {
@@ -69,7 +74,7 @@ void Config::apply(int autoLevel) const {
 #endif
 }
 
-static const int VERSION = 8;
+static const int VERSION = 9;   // 9: no HUD-mode button (9 binds), the custom HUD layout
 const char* MECH_NAME[MF_COUNT] = {"Engine failure", "Gearbox and clutch failure", "Turbo failure", "Suspension failure",
     "Puncture", "Lose wheel", "Oil and water leak", "Throttle and brake problems", "Broken steering rod"};
 
@@ -84,13 +89,16 @@ void Config::save() const {
     fprintf(f, "realism %d %d %d %d %d %d %d %d %d %d", (int)real.full, (int)real.opponents, (int)real.tyres, (int)real.brakes,
             (int)real.cooling, (int)real.slipstream, (int)real.blowTyre, (int)real.ground, (int)real.fuel, real.damagePct);
     for (bool m : real.mech) fprintf(f, " %d", (int)m);
-    fprintf(f, "\nengineer %d\nhud %d\n", (int)swearing, hudMode);
+    fprintf(f, "\nengineer %d\n", (int)swearing);
     fprintf(f, "camera %d %d\n", (int)lookApex, (int)rumble);
     fprintf(f, "sessions %d\n", sessionMin);
     fprintf(f, "attract %d\n", (int)attractOn);
     fprintf(f, "proximity %d\n", (int)proximity);
     fprintf(f, "trackmusic %d\n", trackMusic);
     fprintf(f, "hyperpole %d\n", (int)hyperpole);
+    fprintf(f, "hudlayout %d", HUD_COUNT);
+    for (const HudElem& e : hud) fprintf(f, " %d %d %d %d", e.on, e.dx, e.dy, e.pct);
+    fprintf(f, "\n");
     fclose(f);
 }
 
@@ -98,13 +106,18 @@ void Config::load() {
     FILE* f = fopen("settings.cfg", "rb");
     if (!f) return;
     Config c; int v = 0, vs = 1, sc = 1, ef = 1, sf = 0, aq = 1;
-    bool ok = fscanf(f, "v %d\n", &v) == 1 && (v == VERSION || v == 7 || v == 6 || v == 5 || v == 4)
+    bool ok = fscanf(f, "v %d\n", &v) == 1 && (v == VERSION || v == 8 || v == 7 || v == 6 || v == 5 || v == 4)
            && fscanf(f, "sound %d %d %d %d %d\n", &c.master, &c.music, &c.engine, &c.effects, &c.radio) == 5
            && (v == 4 ? fscanf(f, "perf %d %d %d %d %d %d %d %d %d\n", &c.preset, &vs, &c.fps, &c.distance, &sc, &ef, &sf, &c.attract, &c.pitCam) == 9
                       : fscanf(f, "perf %d %d %d %d %d %d %d %d %d %d\n", &c.preset, &vs, &c.fps, &c.distance, &sc, &ef, &sf, &c.attract, &c.pitCam, &aq) == 10)
            && fscanf(f, "bind") == 0;
-    int nb = v < 7 ? ACT_DRS : (v < 8 ? ACT_HUD : ACT_COUNT);    // files before v7 have no DRS bind, before v8 no HUD one
-    for (int a = 0; ok && a < nb; a++) ok = fscanf(f, " %d", &c.bind[a]) == 1 && c.bind[a] >= BTN_NONE && c.bind[a] < BTN_COUNT;
+    // files before v7 have no DRS bind; v8 has a 10th, the old HUD-mode button (read and dropped)
+    int nb = v < 7 ? ACT_DRS : (v == 8 ? ACT_COUNT + 1 : ACT_COUNT);
+    for (int a = 0; ok && a < nb; a++) {
+        int bv = 0;
+        ok = fscanf(f, " %d", &bv) == 1 && bv >= BTN_NONE && bv < BTN_COUNT;
+        if (a < ACT_COUNT) c.bind[a] = bv;
+    }
     int sp = 1;
     if (ok && v >= 6) ok = fscanf(f, "\ndrive %d", &sp) == 1;     // (older files: spins on)
     c.spins = sp != 0;
@@ -130,7 +143,12 @@ void Config::load() {
     int sw = 0;
     if (ok && fscanf(f, "\nengineer %d", &sw) == 1) c.swearing = sw != 0;   // (optional line: off in older files)
     int hm = 1;
-    if (ok && fscanf(f, "\nhud %d", &hm) == 1) c.hudMode = hm;                // (optional line: full in older files)
+    // (optional line, files before v9) the old HUD mode -> the custom HUD: light hides the timing, the map
+    // and the car panels; telemetry shows the telemetry strip
+    if (ok && fscanf(f, "\nhud %d", &hm) == 1) {
+        if (hm == 0) for (int id : {HUD_TIMING, HUD_MAP, HUD_STATUS, HUD_GAPS}) c.hud[id].on = 0;
+        if (hm == 2) c.hud[HUD_TELEMETRY].on = 1;
+    }
     int la = 1, ru = 1, rs = 0;
     // (optional line; a third number from an earlier build -- the right stick's use -- is read and ignored)
     if (ok && fscanf(f, "\ncamera %d %d", &la, &ru) == 2) { c.lookApex = la != 0; c.rumble = ru != 0; if (fscanf(f, " %d", &rs) == 1) (void)rs; }
@@ -144,6 +162,18 @@ void Config::load() {
     if (ok && fscanf(f, "\ntrackmusic %d", &tm) == 1) c.trackMusic = tm < 0 ? 0 : (tm > 10 ? 10 : tm);   // (optional line: on, 7, in older files)
     int hp = 1;
     if (ok && fscanf(f, "\nhyperpole %d", &hp) == 1) c.hyperpole = hp != 0;   // (optional line: on in older files)
+    int hn = 0;
+    if (ok && fscanf(f, "\nhudlayout %d", &hn) == 1) {     // (optional line: the default layout in older files)
+        for (int k = 0; k < hn && k < 64; k++) {
+            HudElem e; if (fscanf(f, " %d %d %d %d", &e.on, &e.dx, &e.dy, &e.pct) != 4) break;
+            if (k >= HUD_COUNT) continue;                     // (an element from a newer build)
+            e.on = e.on < 0 ? -1 : (e.on ? 1 : 0);
+            e.pct = e.pct < HUD_MIN_PCT ? HUD_MIN_PCT : (e.pct > HUD_MAX_PCT ? HUD_MAX_PCT : e.pct);
+            e.dx = e.dx < -SCREEN_W ? -SCREEN_W : (e.dx > SCREEN_W ? SCREEN_W : e.dx);
+            e.dy = e.dy < -SCREEN_H ? -SCREEN_H : (e.dy > SCREEN_H ? SCREEN_H : e.dy);
+            c.hud[k] = e;
+        }
+    }
     fclose(f);
     if (!ok) return;
     auto in = [](int x, int lo, int hi) { return x < lo ? lo : (x > hi ? hi : x); };
@@ -151,7 +181,7 @@ void Config::load() {
     c.attract = in(c.attract / 5 * 5, 5, 30);
     c.pitCam = in(c.pitCam, 0, 1);
     c.sessionMin = in((c.sessionMin + 5) / 10 * 10, SESSION_MIN_MIN, SESSION_MIN_MAX);
-    c.cockpitShow = in(c.cockpitShow, 0, 3); c.hudMode = in(c.hudMode, 0, 2);
+    c.cockpitShow = in(c.cockpitShow, 0, 3);
     c.preset = in(c.preset, 0, 4); c.fps = in(c.fps, 0, 1); c.distance = in(c.distance, 0, 2);
     c.vsync = vs != 0; c.scenery = sc != 0; c.effects3d = ef != 0; c.showFps = sf != 0; c.autoQuality = aq != 0;
     // two actions on one button would make one of them unusable

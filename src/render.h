@@ -2,6 +2,7 @@
 // driver's arms and live displays) and the heads-up display.
 #pragma once
 #include "race.h"
+#include "hud.h"
 #include <vector>
 #include <cstdlib>
 
@@ -37,6 +38,12 @@ struct Renderer {
     gfx::Lighting glassLight;                        // the sky the tinted glass reflects (the scene's, the showroom's)
     bool hudLight = false;                           // drawHUD -> drawRaceInfo: the light HUD (no car status panel)
     void drawTelemetry(const Race& r);               // the telemetry HUD's panel (Settings: HUD, or the HUD button)
+    // the custom HUD (hud.cpp): an element's default box (today's layout), where it is now, and drawing
+    // through its place -- hudBegin is false for a hidden element (draw nothing), else hudEnd after it
+    HudBox hudBox(const Race& r, int id) const;
+    HudBox hudScreenBox(const Race& r, int id) const;
+    bool hudBegin(const Race& r, int id);
+    void hudEnd();
     bool hudManage = false;                          // drawHUD: managing (the team panel and the controls take the bottom)
     int hideCar = -1;                                // drawScene: leave this car out (the manager's dashcam is inside it)
     bool sceneLite = false;                          // drawScene: road and cars only (the mirror)

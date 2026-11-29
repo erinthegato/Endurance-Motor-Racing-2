@@ -94,8 +94,14 @@ struct Model {
     uint8_t sharedTex = 0;
     void reshare() { for (int i = 1; i < lodCount; i++) if (sharedTex & (1u << i)) lod[i].tex = lod[0].tex; }
     void* blob = nullptr;
+    int blobBytes = 0;       // (the file's size, as loaded)
     bool load(const char* path);
     void unload();
+    // an AI car drawn as its Blender model (or any AI car on Potato) keeps only what the rest of the game
+    // still reads from this one: one level's vertices (`keep`: 1 for the nose / wing flying off and the
+    // shadows; Potato the plainest) and level 0's picture -- every level then reads the kept one's. Returns
+    // the bytes freed (0: not trimmed -- the PC's lit models, whose normals are attached by address)
+    int trimForMesh(int keep = 1);
     // model matrix that turns the stored -1..1 positions into metres placed by `place`
     M4 matrix(const M4& place) const {
         return place * M4::translate(V3(offset[0], offset[1], offset[2])) * M4::scale(scale[0], scale[1], scale[2]);
@@ -122,6 +128,7 @@ struct CarMesh {
     struct GlassVert { float x, y, z; int8_t nx, ny, nz, pad; };
     std::vector<GlassVert> glassVerts;
     int lodCount = 0;
+    int minLod = 0;          // (Potato) the levels before this one were never sent to the GPU: drawn as this one
     Lod lod[4];
     std::vector<Mat> mats;
     std::vector<Tex> texs;
@@ -136,6 +143,7 @@ struct CarMesh {
     int doorCount = 0;
     Door doors[2];
     int textureKB = 0;
+    static bool smallTex;    // (Potato) the other cars' pictures halved once more: a quarter of the memory
     // your career car: another car's model in your own livery and number board (made by the renderer,
     // Renderer::careerSkin); these replace the model's own pictures, which are then not loaded at all
     int skinLivery = 0, skinBoard = 0;

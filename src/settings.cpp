@@ -38,6 +38,7 @@ void Config::setPreset(int p) {
     if (p == 0) { fps = 0; distance = 0; scenery = true; effects3d = true; }
     if (p == 1) { fps = 0; distance = 1; scenery = true; effects3d = false; }
     if (p == 2) { fps = 1; distance = 2; scenery = false; effects3d = false; }
+    if (p == 4) { fps = 0; distance = 2; scenery = false; effects3d = false; }   // potato: 60 a second, everything else lowest
 }
 
 void Config::apply(int autoLevel) const {
@@ -47,19 +48,24 @@ void Config::apply(int autoLevel) const {
     // the PC edition: 60 % further draw distance (the fog moves out with it), the close-up models kept
     // ~80 % further out (they are the PC set's denser ones: PC/models)
     static const float DIST[3] = {1.6f, 1.2f, 0.8f}, LOD[3] = {1.8f, 1.4f, 1.0f};
+    const float POTATO_DIST = 0.6f;
 #else
     static const float DIST[3] = {1.0f, 0.75f, 0.55f}, LOD[3] = {1.0f, 0.8f, 0.6f};
+    const float POTATO_DIST = 0.42f;
 #endif
     // automatic quality: 1 effects reduced, 2 scenery reduced, 3-4 draw distance one / two steps nearer
     int d = distance + (autoLevel > 2 ? autoLevel - 2 : 0); if (d > 2) d = 2;
     perf.distance = DIST[d]; perf.lodBias = LOD[d];
     perf.scenery = scenery && autoLevel < 2; perf.effects = effects3d && autoLevel < 1;
+    perf.potato = preset == 4;
+    CarMesh::smallTex = perf.potato;   // (takes effect as the cars next load)
+    if (perf.potato) { perf.distance = POTATO_DIST; perf.lodBias = 0.5f; perf.scenery = false; perf.effects = false; }
     gfx::setSync(vsync, fps == 1 ? 2 : 1);
     // the terrain mesh (built when a circuit loads): coarser with the near draw distance (Performance)
 #ifdef PLATFORM_DESKTOP
-    Track::terrainCell = distance >= 2 ? 33.0f : 20.0f;      // the PC: a finer landscape
+    Track::terrainCell = preset == 4 ? 50.0f : (distance >= 2 ? 33.0f : 20.0f);      // the PC: a finer landscape
 #else
-    Track::terrainCell = distance >= 2 ? 50.0f : 33.0f;
+    Track::terrainCell = preset == 4 ? 66.0f : (distance >= 2 ? 50.0f : 33.0f);     // (potato: half the landscape's triangles)
 #endif
 }
 
@@ -137,7 +143,7 @@ void Config::load() {
     c.pitCam = in(c.pitCam, 0, 1);
     c.sessionMin = in((c.sessionMin + 5) / 10 * 10, SESSION_MIN_MIN, SESSION_MIN_MAX);
     c.cockpitShow = in(c.cockpitShow, 0, 3); c.hudMode = in(c.hudMode, 0, 2);
-    c.preset = in(c.preset, 0, 3); c.fps = in(c.fps, 0, 1); c.distance = in(c.distance, 0, 2);
+    c.preset = in(c.preset, 0, 4); c.fps = in(c.fps, 0, 1); c.distance = in(c.distance, 0, 2);
     c.vsync = vs != 0; c.scenery = sc != 0; c.effects3d = ef != 0; c.showFps = sf != 0; c.autoQuality = aq != 0;
     // two actions on one button would make one of them unusable
     for (int a = 0; a < ACT_COUNT; a++) for (int b2 = a + 1; b2 < ACT_COUNT; b2++) if (c.bind[a] != BTN_NONE && c.bind[a] == c.bind[b2]) { c.resetBinds(); }

@@ -21,6 +21,8 @@ void setMaster(float v);
 void setVolumes(float music, float engine, float sfx, float radio);   // each 0..1
 // Menu music: the tracks in DATA/music (listed in playlist.txt) in shuffled order.
 void musicEnable(bool on);     // fades in / out; a new random track starts each time it comes back on
+void musicCut();               // off at once, no fade (loading); musicEnable(true) brings it back
+bool quiet();                  // (tests) no music, engine, effect, radio or loop playing
 void update();                 // call once per frame: reads ahead from the memory stick
 const char* nowPlaying();      // "Artist - Title" of the current track, or ""
 float trackTime();             // seconds since the current track started

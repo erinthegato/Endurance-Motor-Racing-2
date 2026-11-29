@@ -259,7 +259,9 @@ bool Track::load(const TrackDef* d, bool scenery) {
 // allocated for the rest of the session)
 template <class T> static void release(std::vector<T>& v) { std::vector<T>().swap(v); }
 void Track::free() {
-    release(pts); release(gz); release(verts); release(chunks); release(props); release(propCells); release(boards); release(speakers); n = 0;
+    release(pts); release(gz); release(verts); release(chunks); release(props); release(propCells); release(boards); release(speakers);
+    release(blocks); release(groundTz); gtnx = gtny = 0;   // (the terrain heights the trees stand on: ~3 MB left behind in the menus)
+    n = 0;
 }
 
 void Track::frame(float s, V3& pos, V3& tangent, V3& left, float& hw) const {

@@ -108,6 +108,7 @@ int main(int argc, char** argv) {
     g.asyncLoad = mode == "loading";   // (the tests load a session at once; "loading" tries the slideshow)
     if (mode == "swapcheck") return swapCheck(argc, argv);
     if (mode != "intro") { sound::musicFile(nullptr); g.screen = SCR_TITLE; }
+    if (getenv("EMR_TRIM")) g.R.trimAlways = true;   // (the Vita: the AI cars' own models trimmed, see Model::trimForMesh)
     g.walkMenus = mode == "walk";   // (the old menus everywhere else: the scripts below press through the lists)
     if (mode == "intro") {
         // play the intro with the real audio clock and grab frames at the sync points
@@ -674,6 +675,60 @@ int main(int argc, char** argv) {
         }
         printf("doors: %d of %d cars open their doors; %s\n", with, CAR_PICK, bad ? "FAIL" : "ok");
         return bad ? 1 : 0;
+    }
+    if (mode == "memscenes") {
+        // memscenes [preset]: the heap (and the GPU pool, where there is one) in the main menu, the practice
+        // garage on foot and a 40-car race at Le Mans; preset 0..4 (4 = Potato) or -1 for the settings as saved
+        int preset = argc > 2 ? atoi(argv[2]) : -1;
+        if (preset >= 0) { cfg.setPreset(preset); cfg.apply(0); }
+        sound::musicFile(nullptr);
+        auto frames = [&](int n) { for (int i = 0; i < n; i++) { Pad q{}; g.frame(1.0f / 30, q); if (pc::mixFn) { std::vector<int16_t> b(1470 * 2); pc::mixFn(b.data(), 1470); } } };
+        g.era = ERA_HYPER; g.set.car = eraFirstCar(ERA_HYPER); g.hqChosen = true;
+        if (g.raceLoaded) { g.leaveRace(); g.introBlock = -1; }   // (the boot movie's circuit and cars go, as when it ends)
+        g.screen = SCR_TITLE; g.idle = 0; g.t = 0;
+        frames(60);
+        int menuKB = sys::memUsedKB(), menuV = gfx::vramUsedKB();
+        if (argc > 3 && !strcmp(argv[3], "menu")) { printf("memscenes menu %.1f MB\n", menuKB / 1024.0); return 0; }   // (to profile the menu alone)
+        for (int i = 0; i < TRACK_COUNT; i++) if (!strcmp(TRACKS[i].id, "lemans")) g.set.track = i;
+        g.set.opponents = 19; g.set.weather = WX_DRY; g.aiDrivesPlayer = false; g.walkMenus = true;
+        g.startSession(SES_PRACTICE);
+        frames(60);
+        int garKB = sys::memUsedKB(), garV = gfx::vramUsedKB(); long garDraw = pc::drawCalls;
+        g.leaveRace(); g.screen = SCR_TITLE; g.walkMenus = false; frames(30);
+        g.set.opponents = 39; g.set.weekend = false; g.aiDrivesPlayer = true;
+        g.startRace();
+        int peakKB = 0; long draws = 0;
+        for (int i = 0; i < 30 * 8; i++) { Pad q{}; g.screen = SCR_RACE; g.frame(1.0f / 30, q); peakKB = std::max(peakKB, sys::memUsedKB()); draws = std::max(draws, pc::drawCalls); }
+        int raceV = gfx::vramUsedKB();
+        printf("memscenes preset %d (trimmed %d KB): menu %.1f MB (gpu %.1f)  garage %.1f MB (gpu %.1f, %d draws)  40-car race %.1f MB peak (gpu %.1f, %d draws)\n",
+               preset, g.R.trimmedKB, menuKB / 1024.0, menuV / 1024.0, garKB / 1024.0, garV / 1024.0, (int)garDraw, peakKB / 1024.0, raceV / 1024.0, (int)draws);
+        return 0;
+    }
+    if (mode == "potato") {
+        // potato <outdir>: the same 40-car race at Le Mans on Performance, then on Potato: Potato must draw
+        // with fewer calls, keep less in memory (the AI cars' own models trimmed to their plainest level)
+        // and still show the race; a picture of each
+        std::string out = argv[2];
+        sound::musicFile(nullptr);
+        for (int i = 0; i < TRACK_COUNT; i++) if (!strcmp(TRACKS[i].id, "lemans")) g.set.track = i;
+        g.set.car = eraFirstCar(ERA_HYPER); g.set.opponents = 39; g.set.weather = WX_DRY; g.set.weekend = false; g.aiDrivesPlayer = true;
+        if (g.raceLoaded) { g.leaveRace(); g.introBlock = -1; }
+        long draws[2] = {0, 0}; int heap[2] = {0, 0}, verts[2] = {0, 0};
+        const int PRESET[2] = {2, 4};
+        for (int k = 0; k < 2; k++) {
+            cfg.setPreset(PRESET[k]); cfg.apply(0);
+            g.startRace();
+            for (int i = 0; i < 30 * 6; i++) {
+                Pad q{}; g.screen = SCR_RACE; g.frame(1.0f / 30, q);
+                if (i > 30) { draws[k] = std::max(draws[k], pc::drawCalls); verts[k] = std::max(verts[k], (int)pc::vertsSent); heap[k] = std::max(heap[k], sys::memUsedKB()); }
+            }
+            pc::saveShot((out + (k ? "/potato_race.ppm" : "/performance_race.ppm")).c_str());
+            g.leaveRace();
+        }
+        bool ok = draws[1] < draws[0] && verts[1] < verts[0] && heap[1] <= heap[0] && g.R.trimmedKB > 0 && perf.potato;
+        printf("potato: Performance %ld draws %d verts %.1f MB, Potato %ld draws %d verts %.1f MB (cars trimmed %d KB): %s\n",
+               draws[0], verts[0], heap[0] / 1024.0, draws[1], verts[1], heap[1] / 1024.0, g.R.trimmedKB, ok ? "ok" : "FAIL");
+        return ok ? 0 : 1;
     }
     if (mode == "memcycle") {
         // memcycle [rounds]: menu -> attract -> menu -> race -> menu, many times. The heap must come
@@ -1404,9 +1459,12 @@ int main(int argc, char** argv) {
         g.set.track = 0;
         if (argc > 3) for (int i = 0; i < TRACK_COUNT; i++) if (!strcmp(TRACKS[i].id, argv[3])) g.set.track = i;
         g.set.car = 3; g.set.weekend = true; g.set.opponents = 38;
+        // sound going before the load: the menu music, an engine, an effect and a loop -- all must stop
+        // for the slideshow, and the music come back once the session is on screen
+        sound::musicEnable(true); sound::setVoice(0, &CARS[3], 6000, 1, 0, false); sound::play("pit_wheelgun", 1, 0); sound::loop(0, "crowd_stands", 1);
         g.startSession(SES_PRACTICE);
         Pad none{};
-        int shots = 0, frames = 0;
+        int shots = 0, frames = 0, loud = 0;
         double t0 = sys::timeSec();
         while (g.screen == SCR_LOADING && frames < 600) {
             int stepBefore = g.ld.step;
@@ -1414,6 +1472,7 @@ int main(int argc, char** argv) {
             g.ld.t0 = sys::timeSec() - 2.0;              // (keep the slideshow showing for the pictures)
             if (frames % 3 == 0) g.ld.slideT = 1.5f;     // (a picture fully in)
             g.frame(1.0f / 30, none);
+            if (g.screen == SCR_LOADING && !sound::quiet()) loud++;
             fprintf(stderr, "loading: frame %d step %d -> %d  %.0f ms  progress %.2f\n", frames, stepBefore, g.ld.step, (sys::timeSec() - a) * 1000, g.ld.prog);
             if (shots < 6 && (frames == 1 || frames == 2 || stepBefore == 2)) {
                 char b[64]; snprintf(b, sizeof b, "/loading_%d.ppm", shots++);
@@ -1423,7 +1482,10 @@ int main(int argc, char** argv) {
             frames++;
         }
         fprintf(stderr, "loading: done in %d frames, %.2f s, screen %d (walk %d garage %d)\n", frames, sys::timeSec() - t0, g.screen, SCR_WALK, SCR_GARAGE);
-        return g.screen == SCR_WALK || g.screen == SCR_GARAGE ? 0 : 1;
+        for (int i = 0; i < 5; i++) g.frame(1.0f / 30, none);
+        bool back = !sound::quiet();                    // (the garage's music through the trackside speakers)
+        printf("loading: %d loading frames with sound playing (must be 0); sound back after: %s\n", loud, back ? "yes" : "no");
+        return (g.screen == SCR_WALK || g.screen == SCR_GARAGE) && loud == 0 && back ? 0 : 1;
     }
     if (mode == "art") {
         // art <outdir> <car id> <yaw> ...: cars on magenta, to be cut out for the LiveArea pictures

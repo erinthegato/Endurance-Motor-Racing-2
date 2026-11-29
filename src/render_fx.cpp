@@ -545,7 +545,7 @@ void Renderer::drawEffects(const Race& r, const Camera& cam, bool ownLights) {
     };
     int pi = 0;
     for (const Particle& p : r.parts) {
-        if (!perf.effects && p.kind != 2 && (pi++ & 1)) continue;      // reduced effects: every other puff
+        if (!perf.effects && p.kind != 2 && (perf.potato || (pi++ & 1))) continue;      // reduced effects: every other puff (potato: none)
         V3 rel = p.p - cam.eye;
         if (dot(rel, cam.fwd) < 0.5f || dot(rel, rel) > 140.0f * 140.0f) continue;
         u32 col = p.color;
@@ -757,7 +757,7 @@ void Renderer::drawRain(const Race& r, bool cockpit) {
     gfx::setDepthTest(false); gfx::setBlend(true);
     if (r.rain > 0.05f) {
         static gfx::Sprite2D drops[260];
-        int n = (int)(r.rain * (perf.effects ? 240 : 90));
+        int n = (int)(r.rain * (perf.effects ? 240 : (perf.potato ? 50 : 90)));
         float tt = r.time;
         u32 col = RGBA(190, 200, 220, cockpit ? 85 : 100);
         for (int i = 0; i < n; i++) {

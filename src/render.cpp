@@ -172,6 +172,17 @@ void Renderer::loadCar(int idx) {
         // the cockpit camera and cabin go where this model's driver sits
         carModel[idx].cabX = carMesh[idx].head[0] - COCKPIT[CARS[idx].era % ERA_COUNT].eye.x;
     }
+    // the other cars drawn as Blender models: their own models' unused levels go (~140 KB a car)
+    if ((mesh || trimAlways || perf.potato) && !hd && carLoaded[idx] && !CARS[idx].career) {   // (potato: the plain ones too -- they are drawn at their plainest)
+        int keep = perf.potato && !mesh ? carModel[idx].lodCount - 1 : 1;
+        int fr = carModel[idx].trimForMesh(keep);
+        if (fr > 0) {
+            if (keep >= 4) keep = 3;
+            PartSplit k = split[idx][keep];
+            for (int l = 0; l < 4; l++) split[idx][l] = k;
+            screenOf[idx] = Screen(); trimmedKB += fr / 1024;
+        }
+    }
 }
 
 void Renderer::setLivery(int idx, int style, u32 a, u32 b, u32 c) {
@@ -818,7 +829,7 @@ void Renderer::drawGlassQueue() {
 void Renderer::drawSideMirrors(const Race& r, const Car& me, const Camera& view, bool cockpit) {
     mirrorsLive = false;
     int idx = (int)(me.def - CARS);
-    if (!gfx::pcGlass() || !carLoaded[idx]) return;
+    if (!gfx::pcGlass() || !carLoaded[idx] || perf.potato) return;
     const Model& m = carModel[idx];
     if (!m.mirrorCount) return;
     V3 head = cockpit ? view.eye : me.pos + me.up * 1.0f + me.fwd * m.cabX;
@@ -870,14 +881,14 @@ void Renderer::drawScene(const Race& r, const Camera& cam, bool hidePlayer) {
         int hr = (int)((haze & 255) * k * (1 - w * 0.3f) + 120 * w * 0.3f * k), hg = (int)(((haze >> 8) & 255) * k * (1 - w * 0.3f) + 125 * w * 0.3f * k), hb = (int)(((haze >> 16) & 255) * k * (1 - w * 0.3f) + 135 * w * 0.3f * k);
         haze = RGBA(hr, hg, hb);
     }
-    drawHorizon(t, cam, haze);
+    if (!perf.potato) drawHorizon(t, cam, haze);   // (potato: a plain sky)
     gfx::setFog(true, (260 - r.rain * 200) * perf.distance, (FAR_TRACK + 150 - r.rain * 520) * perf.distance, haze);
     gfx::setDepthTest(true); gfx::setDepthWrite(true); gfx::setBlend(false);
     skyNow = skyColour(r);
     glassLight = sceneLight(r);
     gfx::setLighting(glassLight);
     gfx::setEye(cam.eye);
-    if (!sceneLite && !sceneSide) drawShadows(r, cam);      // (the mirrors use the main view's)
+    if (!sceneLite && !sceneSide && !perf.potato) drawShadows(r, cam);      // (the mirrors use the main view's; potato: none)
     glassQueue.clear();
     gfx::setLit(true);
     gfx::setMaterial(0.08f, 12);
@@ -933,6 +944,7 @@ void Renderer::drawScene(const Race& r, const Camera& cam, bool hidePlayer) {
         bool big = p.model == PROP_GRANDSTAND || p.model == PROP_CONTROL || p.model == PROP_BRIDGE || p.model == PROP_HOSPITALITY ||
                    p.model == PROP_GANTRY || p.model == PROP_BLEACHER || p.model == PROP_CRANE;
         float maxD = (tree ? (perf.scenery ? 420 : 170) : (big ? 900 : (perf.scenery ? 300 : 150))) * perf.distance;
+        if (perf.potato) maxD = (tree ? 110.0f : (big ? 600.0f : 120.0f)) * perf.distance;   // (potato: only the near scenery)
         float rad = md.scale[0] > md.scale[1] ? md.scale[0] : md.scale[1];
         rad = (rad > md.scale[2] ? rad : md.scale[2]) * p.scale * 1.2f;
         if (!visible(rel + V3(0, 0, md.scale[2] * p.scale), rad, cam, tanH, tanV, maxD)) continue;
@@ -948,7 +960,7 @@ void Renderer::drawScene(const Race& r, const Camera& cam, bool hidePlayer) {
         else gfx::drawModel(md.lod[lod].verts, md.lod[lod].count, md.matrix(place));
       }
     }
-    if (!sceneLite) { drawBoards(r, cam, tanH, tanV); drawPit(r, cam); drawTrackLife(r, cam); }
+    if (!sceneLite) { drawBoards(r, cam, tanH, tanV); drawPit(r, cam); if (!perf.potato) drawTrackLife(r, cam); }
     // cars
     for (const Car& c : r.cars) {
         if ((hidePlayer && c.player) || (int)(&c - &r.cars[0]) == hideCar) continue;
@@ -1081,6 +1093,7 @@ void Renderer::drawCar(const Car& c, const V3& eye, const V3& fwd, float tanH, f
         // (the PC) the car made in Blender: its own body, interior, driver's helmet, glass and wheels
         const CarMesh& cm = carMesh[idx];
         int ml = inside ? 0 : meshLod(cm, d);
+        if (perf.potato && !c.player && !inside) ml = cm.lodCount - 1;   // (potato: the other cars at their plainest)
         M4 place = M4::basis(c.fwd, c.left, c.up, rel);
         statVerts[3] += cm.lod[ml].tris * 3;
         drawMeshBody(cm, ml, place, c.number, inside, false, d, c.door);
@@ -1090,11 +1103,11 @@ void Renderer::drawCar(const Car& c, const V3& eye, const V3& fwd, float tanH, f
 #else
         const float WHEELS_TO = 200;
 #endif
-        if (d < (sceneLite ? 40 : WHEELS_TO)) drawMeshWheels(cm, ml, place, c.steer, c.wheelSpin, c.tyre, c.number, &c, &eye, false);
+        if (d < (sceneLite || (perf.potato && !c.player) ? 40 : WHEELS_TO)) drawMeshWheels(cm, ml, place, c.steer, c.wheelSpin, c.tyre, c.number, &c, &eye, false);
         return;
     }
     int lod = d < 28 * perf.lodBias ? 0 : (d < 75 * perf.lodBias ? 1 : 2);   // a 5 m car is ~95 px wide at 28 m, ~35 px at 75 m
-    if (sceneLite) lod = 2;                    // the mirror is a few pixels tall: the plainest body
+    if (sceneLite || (perf.potato && !c.player && !inside)) lod = 2;   // the mirror is a few pixels tall (potato: the other cars): the plainest body
     if (lod >= m.lodCount) lod = m.lodCount - 1;
     M4 place = M4::basis(c.fwd, c.left, c.up, rel);
     statVerts[3] += m.lod[lod].count;
@@ -1163,6 +1176,7 @@ void Renderer::drawCar(const Car& c, const V3& eye, const V3& fwd, float tanH, f
 int Renderer::meshLod(const CarMesh& cm, float d) const {
     float b = perf.lodBias;
     int l = sceneLite ? 2 : (d < 20 * b ? 0 : (d < 50 * b ? 1 : (d < 120 * b ? 2 : 3)));
+    if (l < cm.minLod) l = cm.minLod;
     return l < cm.lodCount ? l : cm.lodCount - 1;
 }
 
@@ -1188,6 +1202,7 @@ void Renderer::drawMeshPart(const CarMesh& cm, int lod, int part, const M4& plac
 // the body in its groups, then its doors (turned on their hinges by door 0..1); inside (your own car from
 // the cockpit): no glass, interior or helmet (the game's cabin is drawn there); shadow: everything solid, no glass
 void Renderer::drawMeshBody(const CarMesh& cm, int lod, const M4& place, int number, bool inside, bool shadow, float d, float door) {
+    if (lod < cm.minLod) lod = cm.minLod;
     drawMeshPart(cm, lod, CarMesh::PART_BODY, place, number, inside, shadow, d);
     for (int k = 0; k < cm.doorCount; k++) {
         const CarMesh::Door& dd = cm.doors[k];
@@ -1207,6 +1222,7 @@ void Renderer::drawMeshBody(const CarMesh& cm, int lod, const M4& place, int num
 // the four wheels, each turning on its own hub: the fronts steer, all spin; the tyres in their compound
 void Renderer::drawMeshWheels(const CarMesh& cm, int lod, const M4& place, float steer, float spin, int compound, int number,
                               const Car* car, const V3* eye, bool frontOnly) {
+    if (lod < cm.minLod) lod = cm.minLod;
     for (int k = 0; k < (frontOnly ? 2 : 4); k++) {
         const CarMesh::Part& p = cm.lod[lod].part[CarMesh::PART_FL + k];
         if (!p.mesh) continue;

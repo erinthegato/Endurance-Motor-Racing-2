@@ -16,7 +16,7 @@ struct Config {
     // sound, 0..10
     int master = 8, music = 7, engine = 8, effects = 8, radio = 9;
     // performance
-    int preset = 0;          // 0 quality, 1 balanced, 2 performance, 3 custom
+    int preset = 0;          // 0 quality, 1 balanced, 2 performance, 3 custom, 4 potato (the least memory, the most frames)
     bool vsync = true;
     int fps = 0;             // 0 = 60, 1 = 30 frames a second
     int distance = 0;        // 0 far, 1 medium, 2 near

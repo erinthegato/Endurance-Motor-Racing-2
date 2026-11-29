@@ -7,7 +7,9 @@
 enum CamMode { CAM_CHASE = 0, CAM_FAR, CAM_COCKPIT, CAM_COUNT, CAM_TV = 10 };
 
 // performance options (settings menu)
-struct Perf { float distance = 1; float lodBias = 1; bool scenery = true; bool effects = true; };
+// potato: the lowest of everything (Settings > Optimisation > Potato) -- the other cars at their plainest
+// level, no shadows, no smoke or sparks, no mirror, a plain sky, a short view and only the near scenery
+struct Perf { float distance = 1; float lodBias = 1; bool scenery = true; bool effects = true; bool potato = false; };
 extern Perf perf;
 
 struct Camera { V3 eye, fwd, up; float fov = 60; };
@@ -91,6 +93,8 @@ struct Renderer {
     // memory: the AI cars load their 256 px liveries (car_<id>.emm); your car, the showroom and the menus
     // the 512 px ones (car_<id>_hd.emm)
     int hdCar = -1; bool hdAll = true;
+    bool trimAlways = false;      // (tests) trim the AI cars' own models as if their Blender ones had loaded
+    int trimmedKB = 0;            // (perf) memory given back by Model::trimForMesh since the cars last went
     int carsDrawn = 0;            // (perf) car bodies drawn this frame
     int carsLoadedCount() const { int n = 0; for (int i = 0; i < 48; i++) n += carLoaded[i] ? 1 : 0; return n; }
     void freeCarsExcept(int keep);   // the menus: one car only

@@ -1272,7 +1272,7 @@ void Game::screenTrophies(Panel& P) {
 
 void Game::screenOptions(Panel& P) {
     header(P, "SETTINGS");
-    static const char* PRESET[4] = {"Quality", "Balanced", "Performance", "Custom"};
+    static const char* PRESET[5] = {"Quality", "Balanced", "Performance", "Custom", "Potato"};
     static const char* DISTN[3] = {"Far", "Medium", "Near"};
     char v[25][56];
     auto vol = [](char* o, const char* name, int x) {
@@ -1324,6 +1324,13 @@ void Game::screenOptions(Panel& P) {
         float y = 56 + k * 19 + (i == 16 ? 6 : 0);
         if (k == sel) P.fill(40, y - 2, 400, 17, RGBA(255, 150, 40, 230));
         P.text(52, y, v[i], k == sel ? INK : ((i == 18 && cfg.hideWheel) ? DIM : WHITE), 0.82f);
+    }
+    // Optimisation: what the chosen level means
+    if (n > 0 && sel >= 0 && sel < n && ids[sel] == 5) {
+        static const char* PTIP[5] = {"Everything on: the best looks", "A shorter view, less smoke and spray",
+            "30 frames a second, the near scenery only", "Your own mix of the settings below",
+            "Potato: the plainest cars, no shadows, smoke or mirror, a short view. The least memory, the most frames"};
+        P.textC(240, 240, PTIP[cfg.preset < 0 || cfg.preset > 4 ? 0 : cfg.preset], DIM, 0.6f);
     }
     P.textC(240, 255, "LEFT/RIGHT change     X select     O back", DIM, 0.75f);
 }

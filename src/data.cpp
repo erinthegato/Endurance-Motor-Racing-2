@@ -92,6 +92,7 @@ bool Model::load(const char* path) {
     int size = 0;
     blob = sys::loadFile(path, &size);
     if (!blob) return false;
+    blobBytes = size;
 #if EMR_SWAP
     if (!endian::fixEmm(blob, size, true)) { sys::log("bad model %s\n", path); unload(); return false; }
 #endif
@@ -149,7 +150,41 @@ bool Model::load(const char* path) {
         if (lod[i].normals) gfx::attachNormals(lod[i].verts, lod[i].normals, lod[i].count);
     return true;
 }
-void Model::unload() { if (blob) sys::freeFile(blob); blob = nullptr; lodCount = 0; }
+void Model::unload() { if (blob) sys::freeFile(blob); blob = nullptr; blobBytes = 0; lodCount = 0; }
+int Model::trimForMesh(int keep) {
+    if (!blob || lodCount < 2) return 0;
+    if (keep < 1) keep = 1;
+    if (keep >= lodCount) keep = lodCount - 1;
+    for (int i = 0; i < lodCount; i++) if (lod[i].normals) return 0;
+    int old = blobBytes;
+    auto texBytes = [](const Texture& t) { return t.pixels ? 1024 + (size_t)t.w * t.h : 0; };
+    bool ownK = !(sharedTex & (1u << keep)) && lod[keep].tex.pixels && lod[keep].tex.pixels != lod[0].tex.pixels;
+    size_t t0 = texBytes(lod[0].tex), tk = ownK ? texBytes(lod[keep].tex) : 0, vk = (size_t)lod[keep].count * sizeof(ModelVertex);
+    size_t need = t0 + tk + vk;
+    if (need + 4096 >= (size_t)old) return 0;            // (nothing worth the copy)
+    u8* nb = (u8*)malloc(need + 64);
+    if (!nb) return 0;
+    u8* q = nb;
+    auto copyTex = [&](Texture& t) {
+        if (!t.pixels) return;
+        memcpy(q, t.palette, 1024); t.palette = (const u32*)q; q += 1024;
+        memcpy(q, t.pixels, (size_t)t.w * t.h); t.pixels = q; q += (size_t)t.w * t.h;
+    };
+    Texture tex0 = lod[0].tex, texK = lod[keep].tex;
+    copyTex(tex0);
+    if (ownK) copyTex(texK); else texK = tex0;
+    memcpy(q, lod[keep].verts, vk);
+    ModelLod lk = lod[keep];
+    lk.verts = (const ModelVertex*)q; lk.tex = texK; lk.normals = nullptr;
+    for (int i = 0; i < 4; i++) lod[i] = lk;              // every level reads the kept one's vertices
+    lod[0].tex = tex0;                                    // (level 0 with its own, larger picture)
+    lodCount = 2; sharedTex = ownK ? 0 : 2;
+    sys::freeFile(blob);                                  // (forgets the GPU's copies made from the old memory)
+    blob = nb;
+    gfx::flushCache(nb, (int)need);
+    blobBytes = (int)need;
+    return old - (int)need;
+}
 
 // ---------------------------------------------------------------- the PC edition's Blender cars
 // 'ECM1' u32 lodCount, matCount, texCount; f32 size[3], head[3], wheel[4][4] (x, y, z, radius)
@@ -175,6 +210,7 @@ uint64_t texKey(const void* p, int n, bool hd) {
     return h;
 }
 }
+bool CarMesh::smallTex = false;
 bool CarMesh::load(const char* id, bool hd, bool ownSkin) {
     unload();
     if (!gfx::meshesSupported()) return false;
@@ -202,7 +238,7 @@ bool CarMesh::load(const char* id, bool hd, bool ownSkin) {
             char tp[300]; snprintf(tp, sizeof tp, "DATA/cars/%s/%.*s", id, (int)n, (const char*)name);
             int ts = 0; void* tb = sys::loadFile(tp, &ts);
             // the same picture twice (the liveries' per-level copies, a class's tyres on every car): one texture
-            uint64_t key = tb ? texKey(tb, ts, hd) : 0;
+            uint64_t key = tb ? texKey(tb, ts, hd) ^ (!hd && smallTex ? 0x5bd1e995ull : 0) : 0;
             if (tb) { auto it = texCache().find(key); if (it != texCache().end()) { it->second.refs++; t.id = it->second.id; sys::freeFile(tb); continue; } }
             // (the PC) compressed on an earlier run and kept on disk: no decoding, no compressing
             if (tb && (t.id = gfx::loadCachedTexture(key)) != 0) {
@@ -221,6 +257,7 @@ bool CarMesh::load(const char* id, bool hd, bool ownSkin) {
                 const int HALVE_FROM = 2048;
 #endif
                 if (!hd && w >= HALVE_FROM && h >= HALVE_FROM) png::halve(px, w, h);
+                if (!hd && smallTex && w >= 256 && h >= 256) png::halve(px, w, h);
                 t.id = gfx::createTextureRGBA(px.data(), w, h);
                 t.kb = gfx::textureKB(t.id); textureKB += t.kb;
                 if (t.id) { texCache()[key] = SharedTex{t.id, 1}; gfx::saveCachedTexture(t.id, key); }
@@ -266,12 +303,15 @@ bool CarMesh::load(const char* id, bool hd, bool ownSkin) {
                     glassVerts.push_back(GlassVert{q.x, q.y, q.z, q.nx, q.ny, q.nz, 0});
                 }
             }
-            pt.mesh = gfx::createMesh(verts.data(), (int)vc, idx.data(), (int)ic);
+            // (Potato) the other cars only ever show their plainest level: the others stay off the GPU
+            bool skip = !hd && smallTex && l + 1 < nl;
+            pt.mesh = skip ? 0 : gfx::createMesh(verts.data(), (int)vc, idx.data(), (int)ic);
             pt.tris = (int)ic / 3; lod[l].tris += pt.tris;
-            if (!pt.mesh) good = false;
+            if (!pt.mesh && !skip) good = false;
         }
         if (good) lodCount = (int)l + 1;
     }
+    minLod = !hd && smallTex && lodCount > 0 ? lodCount - 1 : 0;
     // (optional) the doors: 'DOR1', count, then per door: kind, pivot xyz, axis xyz, the opening angle
     if (good && lodCount == (int)nl && r.end - r.p >= 8 && !memcmp(r.p, "DOR1", 4)) {
         r.p += 4;
@@ -302,7 +342,7 @@ void CarMesh::unload() {
     setSkin(0, 0);
     texs.clear(); mats.clear(); draws.clear(); glassVerts.clear();
     for (Lod& l : lod) l.cabin = false;
-    lodCount = 0; textureKB = 0; doorCount = 0;
+    lodCount = 0; minLod = 0; textureKB = 0; doorCount = 0;
 }
 void CarMesh::setSkin(int livery, int board) {
     if (skinLivery && skinLivery != livery) gfx::freeTextureRGBA(skinLivery);

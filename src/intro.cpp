@@ -102,7 +102,7 @@ void Game::introBegin(int script) {
     screen = SCR_INTRO; t = 0; introLastPos = 0;
     // the movie on the Vita: reduced scenery and effects, draw distance a step nearer (automatic quality
     // level 3) -- it is a show reel, it must hold 60 fps; the player's settings come back at the end
-    if (introLite) cfg.apply(autoLevel > 3 ? autoLevel : 3);
+    if (introLite || cfg.preset == 4) cfg.apply(autoLevel > 3 ? autoLevel : 3);   // (Potato: the lite movie everywhere)
     introShot = -1; introBlock = -1; introPendingBlock = -1; introCardFrames = 0;
     introWarmBlock = -1;
     introLoadBlock(sc.shots[0].block);           // the first circuit loads before the music starts
@@ -125,7 +125,7 @@ void Game::introLoadBlock(int b) {
     RaceSettings s;
     for (int i = 0; i < TRACK_COUNT; i++) if (!strcmp(TRACKS[i].id, B.track)) s.track = i;
     s.car = eraFirstCar(B.era);
-    s.laps = 50; s.opponents = introLite ? 5 : 7; s.difficulty = 2;   // (the Vita: six cars are enough for the shots, at 60 fps) s.startPos = 0;
+    s.laps = 50; s.opponents = introLite || cfg.preset == 4 ? 5 : 7; s.difficulty = 2;   // (the Vita: six cars are enough for the shots, at 60 fps) s.startPos = 0;
     s.startType = START_STANDING; s.weather = B.weather; s.sessionMin = 600; s.rubber = 0.5f;
     if (raceLoaded) leaveRace();
     R.freeCars(); menuCarShown = -1;              // the menu's car (and the last block's field) go before the next circuit loads

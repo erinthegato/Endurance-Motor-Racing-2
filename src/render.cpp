@@ -156,7 +156,7 @@ void Renderer::loadCar(int idx) {
     // your career car: the model of the Blender car it is based on (CAREER_BASE), in your own livery
     const char* mid = CARS[idx].career ? CAREER_BASE[CARS[idx].era % ERA_COUNT] : CARS[idx].id;
     bool own = CARS[idx].career;
-    if (carLoaded[idx]) {
+    if (carLoaded[idx] && !plainOnly) {
 #if defined(__cpp_exceptions)
         try { mesh = carMesh[idx].load(mid, hd, own); }
         catch (const std::bad_alloc&) { carMesh[idx].unload(); mesh = false; sys::log("car %s: out of memory for its Blender model, the plain one is used\n", mid); }

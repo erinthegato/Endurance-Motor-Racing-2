@@ -42,6 +42,7 @@ struct Renderer {
     // (the PC) the cars made in Blender (DATA/cars/<id>/<id>.ecm): drawn instead of carModel's body,
     // wheels, cabin and driver when present; carModel stays loaded for everything else (the ghost, etc.)
     CarMesh carMesh[48];
+    bool plainOnly = false;      // (tests) the plain models only, as when the Blender cars can't be loaded
     int meshLod(const CarMesh& cm, float d) const;
     void drawMeshBody(const CarMesh& cm, int lod, const M4& place, int number, bool inside, bool shadow, float d, float door = 0);
     void drawMeshPart(const CarMesh& cm, int lod, int part, const M4& place, int number, bool inside, bool shadow, float d);

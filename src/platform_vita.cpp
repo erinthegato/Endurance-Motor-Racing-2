@@ -1521,20 +1521,13 @@ static MixFn mixFn = nullptr;
 static int port = -1;
 static volatile bool audioRun = false;
 static SceUID audioThread = -1;
-static const int FRAMES = 1024;                  // ~23 ms a buffer at 44.1 kHz
-// The mixer runs on its own core (user core 1), well above the game's priority: a thread created with
-// affinity 0 inherits the main thread's, so it competed with the game's frame (and the system threads
-// serving it) on the same core, with only one ~23 ms buffer queued to cover any delay: a dropout.
-// (On core 1 it also no longer takes its few % of CPU from the game's 60 fps.)
-static const int AUDIO_CPU = 0x20000;            // SCE_KERNEL_CPU_MASK_USER_1
-static const int AUDIO_PRIORITY = 0x10000100 - 40;
+// ~46 ms a buffer at 44.1 kHz: twice EMR 2.0's, so a slow frame no longer empties it (a dropout).
+// (EMR HD's first audio fix also moved this thread to core 1 at a higher priority and set the flush-to-
+// zero flag: on the console that build played no sound at all, so the thread is back exactly as in
+// EMR 2.0 -- the game's core and priority -- and only the buffer is longer.)
+static const int FRAMES = 2048;
 static int audioMain(SceSize, void*) {
     static int16_t buf[2][FRAMES * 2] __attribute__((aligned(64)));
-    // flush denormals to zero: the mixer's filters decay towards zero while a sound is silent
-    unsigned fpscr;
-    asm volatile("vmrs %0, fpscr" : "=r"(fpscr));
-    fpscr |= 1u << 24;
-    asm volatile("vmsr fpscr, %0" : : "r"(fpscr));
     int k = 0;
     while (audioRun) {
         MixFn f = mixFn;
@@ -1552,8 +1545,7 @@ void start(MixFn fn) {
     int vol[2] = {SCE_AUDIO_VOLUME_0DB, SCE_AUDIO_VOLUME_0DB};
     sceAudioOutSetVolume(port, (SceAudioOutChannelFlag)(SCE_AUDIO_VOLUME_FLAG_L_CH | SCE_AUDIO_VOLUME_FLAG_R_CH), vol);
     audioRun = true;
-    audioThread = sceKernelCreateThread("audio", audioMain, AUDIO_PRIORITY, 0x10000, 0, AUDIO_CPU, nullptr);
-    if (audioThread < 0) audioThread = sceKernelCreateThread("audio", audioMain, AUDIO_PRIORITY, 0x10000, 0, 0, nullptr);
+    audioThread = sceKernelCreateThread("audio", audioMain, 0x10000100 - 20, 0x10000, 0, 0, nullptr);
     if (audioThread >= 0) sceKernelStartThread(audioThread, 0, nullptr);
     else { sys::log("audio thread failed %08x\n", audioThread); audioRun = false; sceAudioOutReleasePort(port); port = -1; }
 }

@@ -182,8 +182,11 @@ struct Renderer {
     // its palette built from the three chosen colours
     void setLivery(int carIdx, int style, u32 a, u32 b, u32 c);
     void applyLivery(int carIdx);
+    void careerSkin(int carIdx);     // the career car's Blender model: your livery and number on it
     void* lvyBlob[ERA_COUNT] = {};
     int lvyStyle[ERA_COUNT] = {-1, -1}; u32 lvyCol[ERA_COUNT][3] = {};
+    int skinNumber[ERA_COUNT] = {-1, -1};          // the number on the career car's board now
+    static const char* const CAREER_BASE[ERA_COUNT];
     void drawDamage(const Car& c, float cx, float cy, float time);
 
     // 3D text and coloured quads in some local space (used on the wheel display and dash)

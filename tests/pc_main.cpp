@@ -1468,6 +1468,11 @@ int main(int argc, char** argv) {
             {"d100", V3(0.0f, 100.0f, 1.0f), 2 * atanf(1.7f / 100) * 57.2958f},
         };
         for (int idx : cars) {
+            if (CARS[idx].career) {          // your car: a livery and number of your own (EMR_STYLE, default 0)
+                int st = getenv("EMR_STYLE") ? atoi(getenv("EMR_STYLE")) : 0;
+                CARS[idx].numbers[0] = CARS[idx].era == ERA_HYPER ? 7 : 42;
+                g.R.setLivery(idx, st, LIVERY_COLOURS[3], LIVERY_COLOURS[0], LIVERY_COLOURS[5]);
+            }
             g.R.loadCar(idx);
             for (int v = 0; v < 4; v++) {
                 gfx::beginFrame(RGBA(70, 80, 95));

@@ -135,8 +135,13 @@ struct CarMesh {
     int doorCount = 0;
     Door doors[2];
     int textureKB = 0;
-    // hd: full-size textures (your car, the showroom); else halved once when 2048 px or more
-    bool load(const char* carId, bool hd);
+    // your career car: another car's model in your own livery and number board (made by the renderer,
+    // Renderer::careerSkin); these replace the model's own pictures, which are then not loaded at all
+    int skinLivery = 0, skinBoard = 0;
+    void setSkin(int livery, int board);
+    // hd: full-size textures (your car, the showroom); else halved once when 2048 px or more.
+    // ownSkin: the livery and number board pictures are left out (the career car brings its own)
+    bool load(const char* carId, bool hd, bool ownSkin = false);
     void unload();
     bool loaded() const { return lodCount > 0; }
     // the texture to draw a material with: the livery / number board of this car number, the tyres

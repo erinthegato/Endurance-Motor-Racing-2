@@ -289,7 +289,6 @@ int menuStands(V3* pos, V3* facing, int max) {
 // ------------------------------------------------------------------ drawing the garage and its screens
 // [walk] a desk monitor in our garage at the track (walk.cpp): the setup computer, the session screen
 // (weather / timing), the pit plans' title; `live`: the whole screen, else just its title (far off)
-static const char* PLAN_CORNER[4] = {"top left", "top right", "bottom left", "bottom right"};
 void Game::drawGarageDesk(int which, const V3& pos, const V3& facing, const V3& eye, bool live) {
     // (a landscape screen laid out at the setup computer's own size -- it runs to x ~296 and y ~224 -- so
     // nothing hangs off its edges: 306 x 228 units on 0.98 x 0.73 m of glass)
@@ -311,7 +310,7 @@ void Game::drawGarageDesk(int which, const V3& pos, const V3& facing, const V3& 
         }
         const PitPlan& q = pitPlans[planEdit];
         char v[8][64];
-        snprintf(v[0], 64, "Plan %d  (the %s corner)", planEdit + 1, PLAN_CORNER[planEdit]);
+        snprintf(v[0], 64, "Plan %d", planEdit + 1);
         snprintf(v[1], 64, "Tyres  < %s >", q.tyres ? TYRE_NAME[q.tyre] : "stay on");
         if (raceLoaded && !race.ep().refuel) snprintf(v[2], 64, "Fuel  (no refuelling)");
         else snprintf(v[2], 64, "Fuel  < fill to %.0f%% >", q.fuel * 100);
@@ -335,7 +334,7 @@ void Game::drawGarageDesk(int which, const V3& pos, const V3& facing, const V3& 
             char l2[150]; snprintf(l2, sizeof l2, "%s  |  %s", st.line[1], st.line[2]);
             p.textC(p.vw / 2, 193, l2, RGBA(150, 210, 255), 0.46f);
         }
-        p.textC(p.vw / 2, 205, "In the race: touch a corner to call that plan, again to call it off", DIM, 0.44f);
+        p.textC(p.vw / 2, 205, "In the race: the PIT RADIO (tap the rear pad, or hold SELECT) calls a plan", DIM, 0.44f);
         p.textC(p.vw / 2, 216, "UP/DOWN  row   LEFT/RIGHT  change   X  select   O  back", DIM, 0.5f);
     } else if (!live || which == 2) {
         p.textC(p.vw / 2, p.vh / 2 - 34, TITLE[which], WHITE, 1.3f);
@@ -1429,7 +1428,8 @@ void Game::screenControls(Panel& P) {
     }
     // one line about what the selected option does
     int id = ids[sel];
-    const char* tip = id < ACT_COUNT ? "X: press a new button     SQUARE: no button" :
+    const char* tip = id == ACT_PIT ? (input::hasTouch() ? "Press: box this lap. Hold, or tap the rear pad: the pit radio" : "Press: box this lap. Hold: the pit radio") :
+        id < ACT_COUNT ? "X: press a new button     SQUARE: no button" :
         id == CR_HELP ? "Light: catches small slides, overdriving can still spin. Strong: no slides" :
         id == CR_PADSTEER ? "D-pad: smooth turns in and out gently, so taps make small corrections" :
         id == CR_TILT ? "Turn the Vita like a wheel (the stick still works)" :

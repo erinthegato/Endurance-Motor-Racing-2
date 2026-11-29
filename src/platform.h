@@ -133,8 +133,10 @@ struct Pad {
     float rstickX = 0, rstickY = 0;     // right stick, -1..1 (dead zone applied)
     bool hasTilt = false; float tilt = 0;   // motion sensor: roll of the console in radians (+ = turned right)
     int touches = 0; float tx[2] = {0, 0}, ty[2] = {0, 0};   // front touch screen, in 480 x 272 screen units
-    bool backTouch = false;             // rear touch pad held
-    float backX = 0;                    // where on it (0..480, left to right as seen from the front)
+    // rear touch pad (the PS Vita): the fingers on it now, each with the id it keeps while it stays down
+    // and where it is, 0..1 (x left to right as seen from the front, y top to bottom) -- the pit radio's taps
+    // and swipes (Game::pitRadioTouch); resting fingers and palms are told apart there, not here
+    int backN = 0; int backId[4] = {0, 0, 0, 0}; float bx[4] = {0, 0, 0, 0}, by[4] = {0, 0, 0, 0};
     // PC game controllers: analogue triggers, 0..1 (left = brake, right = throttle)
     float trigL = 0, trigR = 0;
     bool hudKey = false;                // the PC keyboard's H: step through the HUD modes

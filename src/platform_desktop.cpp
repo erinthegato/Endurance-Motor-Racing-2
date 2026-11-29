@@ -1350,8 +1350,7 @@ void poll(Pad& p) {
     if (k[SDL_SCANCODE_S]) p.trigL = 1;
     p.hasTilt = false; p.touches = 0;
     // [walk] the mouse's left button as a touch on the screen, in the game's 480 x 272 layout: Moonlight
-    // brings the Vita's touch screen to the PC as the mouse (and SDL turns real touches into it too), so
-    // the touch corners (the pit plans) work here as on the Vita
+    // brings the Vita's touch screen to the PC as the mouse (and SDL turns real touches into it too)
     {
         int mx = 0, my = 0, ww = 1, wh = 1;
         Uint32 mb = SDL_GetMouseState(&mx, &my);

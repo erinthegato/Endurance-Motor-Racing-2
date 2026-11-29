@@ -1011,12 +1011,14 @@ int main(int argc, char** argv) {
         printf("dryline: %s\n", bad ? "FAIL" : "ok");
         return bad ? 1 : 0;
     }
-    if (mode == "askradio") {
-        // askradio <shots dir>: the radio menu (hold the pit button, up / down, let go) and its answers;
-        // a quick press still boxes; the engine map / DRS don't move while it's open; the touch corners
-        // (the pit plans) still work and don't touch the menu
+    if (mode == "pitradio") {
+        // pitradio <shots dir>: the PIT RADIO -- the rear touch pad (a tap opens, a rest doesn't, two fingers
+        // landing together don't, a resting palm doesn't block a tap; swipes move the highlight; a tap
+        // chooses), the pit plans and Cancel plan through it, the questions, O and the idle close, the
+        // steering untouched while it's open, the pit button's hold and quick press
         std::string out = argc > 2 ? argv[2] : "/tmp";
         int bad = 0;
+        auto check = [&](bool ok, const char* what) { printf("pitradio: %s  %s\n", ok ? "ok  " : "FAIL", what); if (!ok) bad++; };
         for (int i = 0; i < TRACK_COUNT; i++) if (!strcmp(TRACKS[i].id, "imola")) g.set.track = i;
         g.set.car = 3; g.set.opponents = 11; g.set.weather = WX_DRY; g.set.weekend = false; g.set.laps = 10; g.set.raceMin = 0;
         g.aiDrivesPlayer = true; g.cam = CAM_CHASE; g.mgrMode = false;
@@ -1026,66 +1028,124 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 60 * 90; i++) { g.race.update(1.0f / 60, 0, 0, 0, 0, true); g.race.sfxEvents.clear(); }   // past the start, a lap or so in
         for (int i = 0; i < 5; i++) { Pad q{}; frame(q); }
         Car& me = g.race.player();
-        if (g.screen != SCR_RACE) { printf("askradio FAIL: not racing (screen %d)\n", (int)g.screen); return 1; }
+        if (g.screen != SCR_RACE) { printf("pitradio FAIL: not racing (screen %d)\n", (int)g.screen); return 1; }
+        g.pitPlansLoad(g.race.era);
+        for (int i = 0; i < Game::PLANS; i++) g.pitPlanSet[i] = true;
+        g.pitPlans[1] = PitPlan(); g.pitPlans[1].tyres = true; g.pitPlans[1].tyre = TY_HARD; g.pitPlans[1].fuel = 0.5f;
+        g.pitPlanSel = -1; me.wantPit = false;
+        // the rear pad: fingers as (id, x, y), 0..1
+        struct F { int id; float x, y; };
+        auto touch = [&](std::initializer_list<F> fs, Pad base = Pad{}) {
+            Pad q = base; q.backN = 0;
+            for (const F& f : fs) { q.backId[q.backN] = f.id; q.bx[q.backN] = f.x; q.by[q.backN] = f.y; q.backN++; }
+            frame(q);
+        };
+        auto tap = [&](int id, float x = 0.5f, float y = 0.5f) { touch({{id, x, y}}); touch({{id, x, y}}); touch({{id, x + 0.01f, y}}); touch({}); };   // 3 frames: 0.1 s
+        auto swipe = [&](int id, float y0, float y1) {     // a finger put down, slid from y0 to y1 over 0.4 s, lifted
+            for (int i = 0; i <= 12; i++) touch({{id, 0.5f, y0 + (y1 - y0) * i / 12.0f}});
+            touch({});
+        };
+        auto said = [&](const char* w) { for (auto& m : g.race.msgs) if (strstr(m.text, w)) return true; return false; };
+        int rows[Game::PR_COUNT]; int nRows = g.pitRadioRows(rows);
+        check(nRows == Game::PR_COUNT && rows[0] == Game::PR_PLAN1, "the race: plans 1-4, Cancel, then the five questions");
+        // 1. a resting finger (a second down) opens nothing
+        for (int i = 0; i < 30; i++) touch({{1, 0.4f, 0.6f}});
+        touch({});
+        check(!g.radioOpen, "a finger resting 1 s: nothing");
+        // 2. a tap opens it (from the rear pad: the d-pad isn't the menu's)
+        tap(2);
+        check(g.radioOpen && !g.radioByButton && g.radioSel == Game::PR_PLAN1, "a tap: open, on Plan 1");
+        touch({}); frame(Pad{});
+        pc::saveShot((out + "/pitradio_menu.ppm").c_str());
+        // 3. O closes it
+        { Pad o{}; o.circle = true; frame(o); frame(Pad{}); }
+        check(!g.radioOpen, "O closes it");
+        // 4. two fingers landing together: not a tap; a palm resting all along doesn't stop another finger's tap
+        touch({{3, 0.3f, 0.5f}, {4, 0.7f, 0.5f}}); touch({{3, 0.3f, 0.5f}, {4, 0.7f, 0.5f}}); touch({});
+        check(!g.radioOpen, "two fingers landing together: ignored");
+        for (int i = 0; i < 20; i++) touch({{5, 0.2f, 0.8f}});                    // the palm settles
+        touch({{5, 0.2f, 0.8f}, {6, 0.6f, 0.4f}}); touch({{5, 0.2f, 0.8f}, {6, 0.6f, 0.4f}}); touch({{5, 0.2f, 0.8f}});
+        check(g.radioOpen, "a palm resting, another finger taps: open");
+        // 5. the palm (down since before it opened) slides: no drift; a new finger swipes: two rows down, one up
+        for (int i = 0; i <= 10; i++) touch({{5, 0.2f, 0.8f - 0.05f * i}});
+        check(g.radioSel == Game::PR_PLAN1, "the resting palm sliding doesn't move the highlight");
+        touch({});
+        swipe(7, 0.2f, 0.52f);
+        check(g.radioSel == Game::PR_PLAN3 && g.radioOpen, "a swipe down 0.32: two rows (Plan 3), still open");
+        swipe(8, 0.6f, 0.44f);
+        check(g.radioSel == Game::PR_PLAN2 && g.radioOpen, "a swipe up 0.16: one row (Plan 2)");
+        // 6. steering while it's open: the stick and the d-pad still steer
+        g.aiDrivesPlayer = false;
+        { Pad q{}; q.stickX = 1; for (int i = 0; i < 8; i++) frame(q); }
+        float stStick = me.steer;
+        { Pad q{}; q.right = true; for (int i = 0; i < 20; i++) frame(q); }
+        float stPad = me.steer;
+        printf("pitradio: steering with the menu open: stick %.2f, d-pad %.2f (menu %d, sel %d)\n", stStick, stPad, (int)g.radioOpen, g.radioSel);
+        check(fabsf(stStick) > 0.2f && fabsf(stPad) > 0.2f && g.radioOpen && g.radioSel == Game::PR_PLAN2, "the stick and d-pad steer; the menu stays as it was");
+        g.aiDrivesPlayer = true; frame(Pad{});
+        // 7. a tap chooses: Plan 2 called, read back, box this lap
+        tap(9);
+        printf("pitradio: plan picked %d, box %d, radio %s (%d clips)\n", g.pitPlanSel, (int)me.wantPit, g.radioQ.empty() ? "-" : g.radioQ[0].c_str(), (int)g.radioQ.size());
+        check(!g.radioOpen && g.pitPlanSel == 1 && me.wantPit && !g.radioQ.empty() && g.radioQ[0] == "16_plan_2" && said("Plan 2"), "a tap: Plan 2 called, read back, box this lap");
+        // 8. Cancel plan: opens on the called plan; Cancel is three rows down
+        tap(10);
+        check(g.radioOpen && g.radioSel == Game::PR_PLAN2, "opens on the plan that's called");
+        swipe(11, 0.1f, 0.58f);
+        check(g.radioSel == Game::PR_CANCEL, "three rows down: Cancel plan");
+        tap(12);
+        check(!g.radioOpen && g.pitPlanSel == -1 && !me.wantPit && !g.radioQ.empty() && g.radioQ[0] == "16_cancel", "Cancel plan: called off, no box call");
+        // 9. a question through it: Weather (open on Plan 1; seven rows down)
+        tap(13);
+        swipe(14, 0.0f, 0.62f); swipe(15, 0.0f, 0.46f);
+        check(g.radioSel == Game::PR_WEATHER, "seven rows down: Weather");
+        tap(16);
+        bool wx = said("orecast") || said("Dry") || said("dry") || said("ain");
+        check(!g.radioOpen && wx, "Weather: the forecast answered");
+        // 10. the idle close
+        tap(17);
+        for (int i = 0; i < 30 * 6 + 10; i++) frame(Pad{});
+        check(!g.radioOpen, "left alone 6 s: closed");
+        // 11. the pit button (SELECT): held, up / down, let go; the map doesn't move
         int map0 = me.su.map;
         Pad sel{}; sel.select = true;
-        for (int i = 0; i < 15; i++) frame(sel);                          // held half a second: the menu
-        bool opened = g.askOpen;
-        Pad up = sel; up.up = true;
-        frame(up); frame(sel);                                            // up while it's open: not the engine map
+        for (int i = 0; i < 15; i++) frame(sel);
+        check(g.radioOpen && g.radioByButton, "the pit button held: open (button mode)");
+        g.radioSel = Game::PR_GAPS;
         Pad dn = sel; dn.down = true;
-        frame(dn); frame(sel); frame(dn); frame(sel); frame(dn); frame(sel);   // weather (up once, down three times: 0 -> 4 -> 0 -> 1 -> 2)
-        int picked = g.askSel;
-        if (opened) { frame(sel); pc::saveShot((out + "/askradio_menu.ppm").c_str()); }   // (still held: the menu on screen)
-        { Pad q{}; frame(q); }                                            // let go: asked
-        std::string said = g.race.msgs.empty() ? "" : g.race.msgs.back().text;
-        printf("askradio: menu opened %d, picked %d (%s), map %d -> %d, the answer \"%s\", %d clips queued (%s)\n", (int)opened, picked,
-               picked == Game::ASK_WEATHER ? "weather" : "?", map0, me.su.map, said.c_str(), (int)g.radioQ.size(), g.radioQ.empty() ? "-" : g.radioQ[0].c_str());
-        if (!opened || picked != Game::ASK_WEATHER || me.su.map != map0 || g.askOpen) { bad++; printf("askradio FAIL: the menu\n"); }
-        if (said.find("orecast") == std::string::npos && said.find("Dry") == std::string::npos && said.find("dry") == std::string::npos && said.find("ain") == std::string::npos) { bad++; printf("askradio FAIL: the weather answer\n"); }
-        // a quick press: box this lap, another: stay out
+        frame(dn); frame(sel); frame(dn); frame(sel);
+        check(g.radioSel == Game::PR_WEATHER && me.su.map == map0, "down twice while held: Weather, the engine map unchanged");
+        Pad up = sel; up.up = true; frame(up); frame(sel);
+        check(g.radioSel == Game::PR_FUEL, "up once: Fuel");
+        { Pad q{}; frame(q); }
+        check(!g.radioOpen && said("laps left"), "let go: Fuel answered");
+        // 12. a quick press: box this lap, another: stay out
         bool w0 = me.wantPit;
         for (int i = 0; i < 3; i++) frame(sel);
         { Pad q{}; frame(q); }
         bool w1 = me.wantPit;
         for (int i = 0; i < 3; i++) frame(sel);
         { Pad q{}; frame(q); }
-        printf("askradio: quick press: box %d -> %d -> %d, menu %d\n", (int)w0, (int)w1, (int)me.wantPit, (int)g.askOpen);
-        if (w1 == w0 || me.wantPit != w0 || g.askOpen) { bad++; printf("askradio FAIL: the quick press\n"); }
-        // the answers against the race
+        check(w1 != w0 && me.wantPit == w0 && !g.radioOpen, "a quick press boxes, another stays out, no menu");
+        // 14. the answers against the race
         char b[96]; std::vector<std::string> clips;
         g.askAnswer(Game::ASK_FUEL, b, sizeof b, clips);
         float laps = me.fuel / g.race.lapFuel(me); char want[24]; snprintf(want, sizeof want, "%.1f laps", laps);
-        printf("askradio: fuel \"%s\" (%s)\n", b, clips.empty() ? "-" : clips[0].c_str());
-        if (!strstr(b, want)) { bad++; printf("askradio FAIL: fuel (want %s)\n", want); }
+        check(strstr(b, want) != nullptr, "fuel: the laps left");
         g.askAnswer(Game::ASK_GAPS, b, sizeof b, clips);
         const Car* ahead = nullptr;
         for (const Car& c : g.race.cars) if (&c != &me && c.def->cls == me.def->cls && !c.finished && c.total > me.total && (!ahead || c.total < ahead->total)) ahead = &c;
         char num[12]; snprintf(num, sizeof num, "#%d", ahead ? ahead->number : -1);
-        printf("askradio: gaps \"%s\"\n", b);
-        if (ahead ? !strstr(b, num) : !strstr(b, "lead")) { bad++; printf("askradio FAIL: gaps\n"); }
+        check(ahead ? strstr(b, num) != nullptr : strstr(b, "lead") != nullptr, "gaps: the car ahead");
         g.askAnswer(Game::ASK_TYRES, b, sizeof b, clips);
-        printf("askradio: tyres \"%s\"\n", b);
-        if (!strstr(b, TYRE_NAME[me.tyre])) { bad++; printf("askradio FAIL: tyres\n"); }
+        check(strstr(b, TYRE_NAME[me.tyre]) != nullptr, "tyres: the compound");
         g.pitPlanSel = -1; g.askAnswer(Game::ASK_PLAN, b, sizeof b, clips);
-        printf("askradio: plan (none) \"%s\"\n", b);
-        if (!strstr(b, "No plan")) { bad++; printf("askradio FAIL: plan none\n"); }
-        g.pitPlanSel = 1; g.pitPlans[1] = PitPlan(); g.pitPlans[1].tyre = TY_HARD; g.pitPlans[1].fuel = 0.5f;
-        g.askAnswer(Game::ASK_PLAN, b, sizeof b, clips);
-        printf("askradio: plan 2 \"%s\" (%s)\n", b, clips.empty() ? "-" : clips[0].c_str());
-        if (!strstr(b, "Plan 2") || !strstr(b, TYRE_NAME[TY_HARD]) || clips.empty() || clips[0] != "16_plan_2") { bad++; printf("askradio FAIL: plan 2\n"); }
-        g.pitPlanSel = -1;
-        // the touch corners: a plan corner with the menu open picks the plan, the menu stays as it was
-        for (int i = 0; i < 15; i++) frame(sel);
-        bool open2 = g.askOpen;
+        check(strstr(b, "No plan") != nullptr && strstr(b, "pit radio") != nullptr, "plan status: none called, pick one on the pit radio");
+        // 15. the front touch screen: a tap there is the HUD's (no pit plans in its corners any more)
         int hud0 = cfg.hudMode;
-        Pad tc = sel; tc.touches = 1; tc.tx[0] = 8; tc.ty[0] = 8;
-        frame(tc); frame(sel);
-        std::string said2 = g.race.msgs.empty() ? "" : g.race.msgs.back().text;
-        printf("askradio: a corner touched with the menu open: menu %d -> %d, hud %d -> %d, plan %d, \"%s\"\n", (int)open2, (int)g.askOpen, hud0, cfg.hudMode, g.pitPlanSel, said2.c_str());
-        if (!open2 || !g.askOpen || cfg.hudMode != hud0 || (g.pitPlanSel != 0 && said2.find("Plan 1") == std::string::npos)) { bad++; printf("askradio FAIL: the corner\n"); }
-        { Pad q{}; frame(q); }
-        printf("askradio: %s\n", bad ? "FAIL" : "ok");
+        { Pad q{}; q.touches = 1; q.tx[0] = 8; q.ty[0] = 260; frame(q); frame(Pad{}); }
+        check(g.pitPlanSel == -1 && !g.radioOpen, "a front-screen corner: no pit plan");
+        (void)hud0;
+        printf("pitradio: %s\n", bad ? "FAIL" : "ok");
         return bad ? 1 : 0;
     }
     if (mode == "careereng") {     // a new career, its first round's practice: does the setup engineer get her laps?
@@ -1891,14 +1951,22 @@ int main(int argc, char** argv) {
         }
         settle(5);
         fprintf(stderr, "get in: screen %d (race view %d), car pit %d, door %.2f hold %.1f\n", (int)g.screen, (int)SCR_RACE, g.race.player().pit, g.race.player().door, g.race.player().doorHold);
-        // 4. the race: touch the top-right corner (plan 2); the AI drives in, the stop runs the plan
+        // 4. the race: plan 2 from the pit radio (rear pad); the AI drives in, the stop runs the plan
         g.set.weekend = false;
         g.aiDrivesPlayer = true;
         g.startRace();
         if (g.screen != SCR_RACE) { fprintf(stderr, "race did not start\n"); return 1; }
         for (int i = 0; i < 300; i++) { Pad q{}; g.step(1.0f / 60, q); }
         g.aiDrivesPlayer = false;
-        { Pad q{}; q.touches = 1; q.tx[0] = SCREEN_W - 10; q.ty[0] = 10; g.step(1.0f / 60, q); Pad z{}; g.step(1.0f / 60, z); }
+        {   // the pit radio: a tap on the rear pad, a swipe one row down (Plan 2), a tap
+            auto tp = [&](int id, float y, bool down) { Pad q{}; if (down) { q.backN = 1; q.backId[0] = id; q.bx[0] = 0.5f; q.by[0] = y; } g.step(1.0f / 60, q); };
+            for (int i = 0; i < 4; i++) tp(1, 0.5f, true);
+            tp(1, 0, false);
+            for (int i = 0; i <= 10; i++) tp(2, 0.3f + 0.018f * i, true);
+            tp(2, 0, false);
+            for (int i = 0; i < 4; i++) tp(3, 0.5f, true);
+            tp(3, 0, false);
+        }
         fprintf(stderr, "race: plan called %d, wantPit %d, radio queue %d, screen %d\n", g.pitPlanSel, g.race.player().wantPit, (int)g.radioQ.size(), (int)g.screen);
         for (auto& m : g.race.msgs) fprintf(stderr, "   msg: %s\n", m.text);
         shot(g, out + "/walk_race_called.ppm");

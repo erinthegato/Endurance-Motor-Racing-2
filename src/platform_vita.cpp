@@ -1150,6 +1150,7 @@ void fastRelease(int) {}
 
 // ---------------------------------------------------------------- input
 namespace input {
+static int backX0 = 0, backX1 = 1919, backY0 = 108, backY1 = 889;   // the rear pad's active area (sceTouchGetPanelInfo at start)
 static float tiltRoll() {
     SceMotionState m;
     if (sceMotionGetState(&m) < 0) return 0;
@@ -1180,6 +1181,15 @@ void poll(Pad& p) {
     if (sceTouchPeek(SCE_TOUCH_PORT_FRONT, &t, 1) > 0)
         for (int i = 0; i < (int)t.reportNum && p.touches < 2; i++) {
             p.tx[p.touches] = t.report[i].x / 4.0f; p.ty[p.touches] = t.report[i].y / 4.0f; p.touches++;
+        }
+    // rear touch pad: up to four fingers, scaled to 0..1 over its active area, each with its id
+    p.backN = 0;
+    if (sceTouchPeek(SCE_TOUCH_PORT_BACK, &t, 1) > 0)
+        for (int i = 0; i < (int)t.reportNum && p.backN < 4; i++) {
+            p.backId[p.backN] = t.report[i].id;
+            p.bx[p.backN] = fminf(1.0f, fmaxf(0.0f, (t.report[i].x - backX0) / (float)(backX1 - backX0)));
+            p.by[p.backN] = fminf(1.0f, fmaxf(0.0f, (t.report[i].y - backY0) / (float)(backY1 - backY0)));
+            p.backN++;
         }
     p.hasTilt = true; p.tilt = tiltRoll();
 }
@@ -1290,7 +1300,13 @@ bool init() {
     scePowerSetGpuXbarClockFrequency(166);
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG_WIDE);
     sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, SCE_TOUCH_SAMPLING_STATE_START);
-    sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK, SCE_TOUCH_SAMPLING_STATE_STOP);     // the rear pad isn't used
+    sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK, SCE_TOUCH_SAMPLING_STATE_START);    // the pit radio (taps / swipes)
+    {   // the rear pad's active area, to scale its reports to 0..1 (about 1919 x 108..889 on a PCH-1000)
+        SceTouchPanelInfo pi;
+        if (sceTouchGetPanelInfo(SCE_TOUCH_PORT_BACK, &pi) >= 0 && pi.maxAaX > pi.minAaX && pi.maxAaY > pi.minAaY) {
+            input::backX0 = pi.minAaX; input::backX1 = pi.maxAaX; input::backY0 = pi.minAaY; input::backY1 = pi.maxAaY;
+        }
+    }
     sceMotionStartSampling();
     sceIoMkdir(!strncmp(SAVE_DIR, "uma0", 4) ? "uma0:data" : "ux0:data", 0777);
     sceIoMkdir(SAVE_DIR, 0777);

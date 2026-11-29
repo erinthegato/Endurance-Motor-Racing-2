@@ -820,17 +820,6 @@ void Game::pitPlansSave() const {
     fclose(f);
 }
 
-// the corners of the screen (in the 480 x 272 layout): about 15 % of the width by 20 % of the height
-int Game::touchCorner(float x, float y) {
-    const float CW = SCREEN_W * 0.15f, CH = SCREEN_H * 0.20f;
-    bool l = x < CW, r = x >= SCREEN_W - CW, t = y < CH, b = y >= SCREEN_H - CH;
-    if (t && l) return 0;
-    if (t && r) return 1;
-    if (b && l) return 2;
-    if (b && r) return 3;
-    return -1;
-}
-
 static const char* fuelClip(float f) {
     return f >= 0.9f ? "fuel_full" : f >= 0.65f ? "fuel_three_quarter" : f >= 0.4f ? "fuel_half" : f >= 0.2f ? "fuel_quarter" : f > 0 ? "fuel_splash" : "fuel_none";
 }
@@ -840,28 +829,19 @@ static const char* fuelWords(float f) {
 static const char* TYRE_CLIP[TY_COUNT] = {"tyres_soft", "tyres_medium", "tyres_hard", "tyres_inter", "tyres_wet"};
 static const char* TYRE_WORDS[TY_COUNT] = {"four new softs", "four new mediums", "four new hards", "four new inters", "four new wets"};
 
-bool Game::pitPlanTouch(const Pad& p, bool manage) {
-    if (!(p.touches > 0 && prev.touches == 0)) return false;
-    int c = touchCorner(p.tx[0], p.ty[0]);
-    if (c < 0) return false;
-    if (!raceLoaded || race.session != SES_RACE || manage || race.qte.on || race.set.timeTrial) return true;   // (a corner: never the HUD)
+// the pit radio's "Plan n" (game.cpp): called for the stop, read back by the engineer, box this lap
+void Game::callPitPlan(int c) {
+    if (c < 0 || c >= PLANS || !raceLoaded || race.session != SES_RACE || race.set.timeTrial) return;
     Car& me = race.player();
-    if (me.finished || (me.pit == PIT_STOP && me.pitPhase >= 0)) return true;
+    if (me.finished || (me.pit == PIT_STOP && me.pitPhase >= 0)) { race.message("Not now - the stop's under way", RGBA(255, 160, 60)); return; }
     pitPlansLoad(race.era);
     radioQ.clear();
     char b[64];
-    if (c == pitPlanSel) {                      // the chosen plan's corner again: called off
-        pitPlanSel = -1; pitPlanArm = false;
-        if (me.pit == PIT_NONE) me.wantPit = false;
-        radioQ.push_back("16_cancel");
-        race.message("Copy, stop cancelled", RGBA(255, 220, 60));
-        return true;
-    }
     if (!pitPlanSet[c]) {
         snprintf(b, sizeof b, "Plan %d is empty - set it up in practice", c + 1);
         radioQ.push_back("16_plan_empty");
         race.message(b, RGBA(255, 160, 60));
-        return true;
+        return;
     }
     pitPlanSel = c;
     // (behind the pace car the box call waits for the green: no pit entry on the formation lap)
@@ -876,13 +856,25 @@ bool Game::pitPlanTouch(const Pad& p, bool manage) {
     if (fix) radioQ.push_back("16_repair");
     radioQ.push_back(q.swapDriver ? "16_swap" : "16_no_swap");
     radioQ.push_back("16_box_plan");
-    // the same as words on the screen (two lines: the messages hold 64 characters)
+    // the same as words on the screen (two lines: one line each in the message queue)
     char l1[64], l2[64];
     snprintf(l1, sizeof l1, "Plan %d: %s%s%s", c + 1, q.tyres ? TYRE_WORDS[q.tyre] : "tyres stay on", fuel ? ", " : "", fuel ? fuelWords(q.fuel) : "");
     snprintf(l2, sizeof l2, "%s%s - box this lap", fix ? "Fix the damage, " : "", q.swapDriver ? "driver change" : "you're staying in");
-    race.message(l2, RGBA(255, 220, 60));
     race.message(l1, RGBA(255, 220, 60));
-    return true;
+    race.message(l2, RGBA(255, 220, 60));
+}
+
+// the pit radio's "Cancel plan": the called plan (and its box call) off
+void Game::cancelPitPlan() {
+    if (!raceLoaded) return;
+    Car& me = race.player();
+    radioQ.clear();
+    if (pitPlanSel < 0) { race.message("No plan called", RGBA(255, 160, 60)); return; }
+    if (me.pit == PIT_STOP && me.pitPhase >= 0) { race.message("Too late - the stop's under way", RGBA(255, 160, 60)); return; }
+    pitPlanSel = -1; pitPlanArm = false;
+    if (me.pit == PIT_NONE) me.wantPit = false;
+    radioQ.push_back("16_cancel");
+    race.message("Copy, stop cancelled", RGBA(255, 220, 60));
 }
 
 void Game::pitPlanApply() {
@@ -915,9 +907,8 @@ void Game::radioTick() {
     sound::radio(n.c_str());          // (a clip not made yet: skipped, the words are on the screen)
 }
 
-// the plan editor at the engineer's place: which plan (1-4, the touch corner it's on), its tyres, fuel,
+// the plan editor at the engineer's place: which plan (1-4, as the pit radio lists them), its tyres, fuel,
 // repairs and the driver for the next stint
-static const char* CORNER_NAME[4] = {"top left", "top right", "bottom left", "bottom right"};
 void Game::updatePlans(int dx, int dy, bool ok, bool back) {
     const int ROWS = 8;          // plan, tyres, fuel, repair, driver, in use, let the engineer decide, done
     planRow = (planRow + dy + ROWS) % ROWS;
@@ -957,7 +948,7 @@ void Game::drawPlans() {
     gfx::drawFill2D(x0, y0, w, h, RGBA(8, 12, 20, 225));
     gfx::drawFill2D(x0, y0, w, 2, W_ACC);
     R.font.drawCentre(SCREEN_W / 2, y0 + 6, "PIT PLANS", W_WHITE, 1.1f);
-    // the four plans as the corners they're called with
+    // the four plans (the pit radio's Plan 1-4)
     for (int i = 0; i < PLANS; i++) {
         float bx = x0 + 18 + i * 68, by = y0 + 28;
         u32 c = i == planEdit ? W_ACC : (pitPlanSet[i] ? RGBA(60, 70, 90) : RGBA(30, 34, 44));
@@ -967,7 +958,7 @@ void Game::drawPlans() {
     }
     const PitPlan& q = pitPlans[planEdit];
     char v[8][64];
-    snprintf(v[0], 64, "Plan %d  (touch the %s corner)", planEdit + 1, CORNER_NAME[planEdit]);
+    snprintf(v[0], 64, "Plan %d", planEdit + 1);
     snprintf(v[1], 64, "Tyres  < %s >", q.tyres ? TYRE_NAME[q.tyre] : "stay on");
     if (raceLoaded && !race.ep().refuel) snprintf(v[2], 64, "Fuel  (no refuelling)");
     else snprintf(v[2], 64, "Fuel  < fill to %.0f%% >", q.fuel * 100);
@@ -991,7 +982,7 @@ void Game::drawPlans() {
         char l2[150]; snprintf(l2, sizeof l2, "%s  |  %s", st.line[1], st.line[2]);
         R.font.drawCentre(SCREEN_W / 2, y0 + 196, l2, RGBA(150, 210, 255), 0.5f);
     }
-    R.font.drawCentre(SCREEN_W / 2, y0 + h - 10, "In the race: touch a corner to call that plan, again to call it off", W_DIM, 0.5f);
+    R.font.drawCentre(SCREEN_W / 2, y0 + h - 10, "In the race: the PIT RADIO (tap the rear pad, or hold SELECT) calls a plan", W_DIM, 0.5f);
     gfx::drawFill2D(0, SCREEN_H - 18, SCREEN_W, 18, RGBA(0, 0, 0, 140));
     R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 15, "UP/DOWN  row     LEFT/RIGHT  change     X  select     O  back to the pits", W_DIM, 0.6f);
     gfx::setBlend(false); gfx::setDepthTest(true);

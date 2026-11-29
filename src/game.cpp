@@ -583,11 +583,9 @@ void Game::updateRace(float dt, const Pad& p) {
     radioTick();      // [walk] the engineer reading out a called pit plan, clip by clip
     // the race camera: look to apex and the cockpit rumble (Settings); the right stick does nothing in the car
     R.lookApex = cfg.lookApex; R.rumble = cfg.rumble;
-    // [walk] in a race the screen's four corners belong to the pit plans (not the pause / map taps)
-    bool inCorner = race.session == SES_RACE && p.touches > 0 && touchCorner(p.tx[0], p.ty[0]) >= 0;
-    if (pressed(p, &Pad::start) || (tapIn(p, SCREEN_W - 130, 0, SCREEN_W, 50) && !inCorner)) { screen = SCR_PAUSE; sel = 0; raceAudio(); return; }
+    if (pressed(p, &Pad::start) || tapIn(p, SCREEN_W - 130, 0, SCREEN_W, 50)) { radioOpen = false; screen = SCR_PAUSE; sel = 0; raceAudio(); return; }
     if (manage && race.session == SES_RACE) updateManager(p);
-    if (tapIn(p, 0, SCREEN_H - 90, 92, SCREEN_H) && !race.qte.on && !manage && !inCorner) race.cycleMap();      // tap the track map
+    if (tapIn(p, 0, SCREEN_H - 90, 92, SCREEN_H) && !race.qte.on && !manage) race.cycleMap();      // tap the track map
     if (manage) {
         // managing: the team's driver races; Triangle changes the speed of time
         if (pressed(p, &Pad::triangle)) {
@@ -609,41 +607,48 @@ void Game::updateRace(float dt, const Pad& p) {
                 if (input::hasTouch() && tapIn(p, SCREEN_W / 2 - 130 + b * 65, 240, SCREEN_W / 2 - 130 + b * 65 + 60, 272)) race.qtePress(b);
         } else if (bindPressed(p, ACT_CAMERA)) cam = (cam + 1) % CAM_COUNT;
     }
-    // the pit button: a quick press asks to box (on letting go); held a moment, the radio menu opens
-    // (up / down pick while it's held, letting go asks the engineer). Up and down don't change the
-    // engine map or the DRS while it's open
+    // the PIT RADIO (see game.h): the pit button -- a quick press asks to box (on letting go); held a
+    // moment, the radio opens (up / down pick while it's held, letting go chooses) -- and the rear touch
+    // pad / the PC mouse (pitRadioTouch). Up and down don't change the engine map or the DRS while the
+    // button holds it open; opened from the rear pad, the d-pad and sticks drive as ever
     {
-        bool pitHeld = held(p, ACT_PIT) && !manage && !race.qte.on;
+        bool allowed = !manage && !race.qte.on;
+        bool pitHeld = held(p, ACT_PIT) && allowed;
         if (pitHeld) {
             askHold += dt;
-            if (!askOpen && askHold >= 0.35f) askOpen = true;
-            if (askOpen) {
-                if (pressed(p, &Pad::up)) askSel = (askSel + ASK_COUNT - 1) % ASK_COUNT;
-                if (pressed(p, &Pad::down)) askSel = (askSel + 1) % ASK_COUNT;
+            if (!radioOpen && askHold >= 0.35f) pitRadioOpen(true);
+            if (radioOpen && radioByButton) {
+                if (pressed(p, &Pad::up)) pitRadioMove(-1);
+                if (pressed(p, &Pad::down)) pitRadioMove(1);
             }
         } else if (askPitHeld) {
-            if (askOpen) askEngineer(askSel);
-            else if (me.pit == PIT_NONE && !me.finished && !manage) {       // a quick press: box this lap (again: stay out)
+            if (radioOpen && radioByButton) pitRadioPick();
+            else if (askHold < 0.35f && me.pit == PIT_NONE && !me.finished && !manage) {      // a quick press: box this lap (again: stay out)
                 me.wantPit = !me.wantPit;
                 race.message(me.wantPit ? (race.session == SES_RACE ? "Box this lap - copy" : "Come in - to the garage") : "Stay out", RGBA(255, 220, 60), me.wantPit ? RADIO_BOX_ACK : -1);
             }
-            askOpen = false; askHold = 0;
         }
         if (!pitHeld) askHold = 0;
         askPitHeld = pitHeld;
+        pitRadioTouch(p, dt, allowed);
+        if (radioOpen) {
+            radioIdle += dt;
+            bool close = !allowed || pressed(p, &Pad::circle) || (radioIdle >= RADIO_IDLE && !(radioByButton && pitHeld));
+            if (close) radioOpen = false;
+        }
     }
-    if (bindPressed(p, ACT_MAP) && !manage && !race.qte.on && !askOpen) race.cycleMap();
+    bool buttonRadio = radioOpen && radioByButton;
+    if (bindPressed(p, ACT_MAP) && !manage && !race.qte.on && !buttonRadio) race.cycleMap();
     // the HUD: light -> full -> telemetry (its button, the PC's H, or a tap on the Vita's screen)
     {
-        bool corner = pitPlanTouch(p, manage);      // [walk] the screen's corners call the pit plans (walk.cpp)
-        bool tap = input::hasTouch() && p.touches > 0 && prev.touches == 0 && !race.qte.on && !manage && !corner;
+        bool tap = input::hasTouch() && p.touches > 0 && prev.touches == 0 && !race.qte.on && !manage;
         if (bindPressed(p, ACT_HUD) || (p.hudKey && !prev.hudKey) || tap) {
             static const char* HN[3] = {"HUD: light", "HUD: full", "HUD: telemetry"};
             cfg.hudMode = (cfg.hudMode + 1) % 3; cfg.save();
             race.message(HN[cfg.hudMode], RGBA(150, 200, 255));
         }
     }
-    if (bindPressed(p, ACT_DRS) && !manage && !race.qte.on && !askOpen) race.drsPress = true;
+    if (bindPressed(p, ACT_DRS) && !manage && !race.qte.on && !buttonRadio) race.drsPress = true;
     // (the pit request -- box this lap, press again to cancel -- is a quick press of the pit button, above)
     // steering: analogue stick, or the d-pad with a little smoothing
     float target = 0;
@@ -1567,7 +1572,7 @@ void Game::draw() {
         if (screen == SCR_RACE) {
             if (dashNow) { int w = race.teamCar(mgrSel); drawDashOverlay(w >= 0 ? w : race.playerIdx); }
             else if (!wallNow) { R.hudManage = manage; R.drawHUD(race, manage ? CAM_TV : (cineNow ? CAM_COCKPIT : this->cam)); R.hudManage = false; }   // the pit wall has its own screens
-            if (askOpen && !manage) drawAskMenu();
+            if (radioOpen && !manage) drawPitRadio();
             if (manage) drawManage(wallNow || dashNow);
             if (cfg.showFps) drawFps();
         }
@@ -2045,7 +2050,6 @@ void Game::updateRealism(int dx, int dy, bool ok, bool back) {
 }
 
 // ------------------------------------------------------------------ asking the engineer on the radio
-static const char* ASK_NAME[Game::ASK_COUNT] = {"Gaps", "Fuel", "Weather", "Tyres", "Pit plan"};
 
 void Game::askAnswer(int item, char* text, int n, std::vector<std::string>& clips) const {
     clips.clear();
@@ -2106,7 +2110,7 @@ void Game::askAnswer(int item, char* text, int n, std::vector<std::string>& clip
             snprintf(text, n, "Plan %d at the stop: %s, fuel %.0f %%%s", pitPlanSel + 1, q.tyres ? TYRE_NAME[q.tyre] : "no tyres", q.fuel * 100, q.swapDriver ? ", driver change" : "");
             char b[24]; snprintf(b, sizeof b, "16_plan_%d", pitPlanSel + 1); clips.push_back(b);
         } else {
-            snprintf(text, n, "No plan called - touch a corner to pick one");
+            snprintf(text, n, "No plan called - pick one on the pit radio");
             clips.push_back("16_plan_empty");
         }
         break;
@@ -2123,16 +2127,121 @@ void Game::askEngineer(int item) {
     for (auto& c : clips) radioQ.push_back(c);
 }
 
-void Game::drawAskMenu() {
-    gfx::setDepthTest(false); gfx::setBlend(true);
-    float w = 150, h = 18.0f * ASK_COUNT + 38, x = SCREEN_W - w - 12, y = 76;   // (between the lap timer and the speed panel)
-    gfx::drawFill2D(x, y, w, h, RGBA(8, 12, 20, 210));
-    gfx::drawFill2D(x, y, w, 2, RGBA(80, 180, 255));
-    R.font.draw(x + 8, y + 5, "RADIO - ASK", RGBA(140, 200, 255), 0.66f);
-    for (int k = 0; k < ASK_COUNT; k++) {
-        float ry = y + 22 + k * 18.0f;
-        if (k == askSel) gfx::drawFill2D(x + 4, ry - 1, w - 8, 16, RGBA(80, 180, 255, 220));
-        R.font.draw(x + 10, ry, ASK_NAME[k], k == askSel ? RGBA(10, 14, 20) : WHITE, 0.72f);
+// ------------------------------------------------------------------ the pit radio menu
+int Game::pitRadioRows(int* rows) const {
+    int n = 0;
+    // the plans only in a race (they're for the stop); time trial has none
+    if (raceLoaded && race.session == SES_RACE && !race.set.timeTrial)
+        for (int r = PR_PLAN1; r <= PR_CANCEL; r++) rows[n++] = r;
+    for (int r = PR_GAPS; r <= PR_STATUS; r++) {
+        if (r == PR_STATUS && !(raceLoaded && race.session == SES_RACE && !race.set.timeTrial)) continue;
+        rows[n++] = r;
     }
-    R.font.draw(x + 8, y + h - 13, "up / down, let go to ask", DIM, 0.52f);
+    return n;
+}
+
+void Game::pitRadioOpen(bool byButton) {
+    if (raceLoaded) pitPlansLoad(race.era);
+    // it always opens at the top (Plan 1; Gaps outside a race) -- or on the plan that's called -- so the
+    // swipes to a row are the same every time, without looking
+    int rows[PR_COUNT];
+    pitRadioRows(rows);
+    radioSel = rows[0];
+    if (pitPlanSel >= 0 && rows[0] == PR_PLAN1) radioSel = PR_PLAN1 + pitPlanSel;
+    radioOpen = true; radioByButton = byButton; radioIdle = 0;
+}
+
+void Game::pitRadioMove(int d) {
+    int rows[PR_COUNT], n = pitRadioRows(rows), k = 0;
+    for (int i = 0; i < n; i++) if (rows[i] == radioSel) k = i;
+    k = (k + (d < 0 ? n - 1 : 1)) % n;          // (wraps round)
+    radioSel = rows[k]; radioIdle = 0;
+}
+
+void Game::pitRadioPick() {
+    int row = radioSel;
+    radioOpen = false; radioIdle = 0;
+    if (row >= PR_PLAN1 && row <= PR_PLAN4) callPitPlan(row - PR_PLAN1);
+    else if (row == PR_CANCEL) cancelPitPlan();
+    else askEngineer(row == PR_STATUS ? ASK_PLAN : row - PR_GAPS);
+}
+
+// The rear touch pad (Vita). The pad is where the hands rest, so only a TAP counts:
+// a finger down and up again within TAP_TIME, moving less than TAP_MOVE, with no other finger landing
+// at the same moment (two fingers together: a grip shifting, not a tap). A finger that stays down longer
+// -- a resting palm or fingertip -- is ignored for as long as it stays, and doesn't stop another finger's
+// tap. While the menu is open, a finger that landed after it opened SWIPES: every SWIPE_STEP of travel
+// up or down the pad from where it last stepped moves the highlight one row (fingers already resting
+// when it opened can't drift it)
+void Game::pitRadioTouch(const Pad& p, float dt, bool allowed) {
+    backClock += dt;
+    bool seen[4] = {false, false, false, false};
+    for (int i = 0; i < p.backN && i < 4; i++) {
+        int f = -1;
+        for (int k = 0; k < backFN; k++) if (backF[k].id == p.backId[i]) f = k;
+        if (f < 0 && backFN < 4) {
+            // a finger landing: crowded if another one landed within a tap's time of it (both ways)
+            f = backFN++;
+            BackFinger& n = backF[f];
+            n = BackFinger(); n.id = p.backId[i]; n.t0 = backClock; n.x0 = n.x = p.bx[i]; n.y0 = n.y = n.stepY = p.by[i];
+            n.forMenu = radioOpen;
+            for (int k = 0; k < backFN; k++)
+                if (k != f && backClock - backF[k].t0 < TAP_TIME) { backF[k].crowded = true; n.crowded = true; }
+        }
+        if (f < 0) continue;
+        seen[f] = true;
+        BackFinger& b = backF[f];
+        b.x = p.bx[i]; b.y = p.by[i];
+        // swiping (the menu open, a finger put down since): a row per step, up the pad = up the list
+        if (radioOpen && b.forMenu && allowed) {
+            float d = b.y - b.stepY;
+            while (d >= SWIPE_STEP) { pitRadioMove(1); b.stepY += SWIPE_STEP; d -= SWIPE_STEP; }
+            while (d <= -SWIPE_STEP) { pitRadioMove(-1); b.stepY -= SWIPE_STEP; d += SWIPE_STEP; }
+        }
+    }
+    // fingers lifted: a tap opens the menu, or (open) chooses the highlighted row
+    for (int k = 0; k < backFN; k++) {
+        if (seen[k]) continue;
+        BackFinger b = backF[k];
+        backF[k] = backF[--backFN]; seen[k] = seen[backFN]; k--;
+        bool tap = backClock - b.t0 <= TAP_TIME + 1e-4f && fabsf(b.x - b.x0) < TAP_MOVE && fabsf(b.y - b.y0) < TAP_MOVE && !b.crowded;
+        if (!tap || !allowed) continue;
+        if (!radioOpen) pitRadioOpen(false);
+        else if (b.forMenu) pitRadioPick();        // (the tap that opened it can't also choose)
+    }
+}
+
+void Game::drawPitRadio() {
+    static const char* TY_SHORT[TY_COUNT] = {"Soft", "Med", "Hard", "Inter", "Wet"};
+    int rows[PR_COUNT], n = pitRadioRows(rows);
+    // (right side, between the lap timer and the speed panel: 16 + 12 a row + 12 high)
+    const float RH = 12.0f, w = 176, x = SCREEN_W - w - 8, y = 52, h = 16 + n * RH + 12;   // (ends at y 200: clear of the hybrid bar)
+    gfx::setDepthTest(false); gfx::setBlend(true);
+    gfx::drawFill2D(x, y, w, h, RGBA(8, 12, 20, 215));
+    gfx::drawFill2D(x, y, w, 2, RGBA(80, 180, 255));
+    R.font.draw(x + 7, y + 4, "PIT RADIO", RGBA(140, 200, 255), 0.6f);
+    bool fuel = raceLoaded && race.ep().refuel;
+    for (int i = 0; i < n; i++) {
+        int r = rows[i];
+        float ry = y + 17 + i * RH;
+        char b[64]; u32 col = WHITE;
+        if (r <= PR_PLAN4) {
+            int c = r - PR_PLAN1;
+            const PitPlan& q = pitPlans[c];
+            if (!pitPlanSet[c]) { snprintf(b, sizeof b, "Plan %d  (empty)", c + 1); col = DIM; }
+            else {
+                char f[16] = "";
+                if (fuel && q.fuel >= 0.9f) snprintf(f, sizeof f, ", full");
+                else if (fuel && q.fuel <= 0) snprintf(f, sizeof f, ", no fuel");
+                else if (fuel) snprintf(f, sizeof f, ", %.0f%%", q.fuel * 100);
+                snprintf(b, sizeof b, "Plan %d  %s%s%s", c + 1, q.tyres ? TY_SHORT[q.tyre] : "no tyres", f, q.swapDriver ? ", swap" : "");
+                if (c == pitPlanSel) col = RGBA(255, 220, 60);      // (the one called)
+            }
+        } else if (r == PR_CANCEL) { snprintf(b, sizeof b, "Cancel plan"); col = pitPlanSel >= 0 ? RGBA(255, 140, 110) : DIM; }
+        else { static const char* N[5] = {"Gaps", "Fuel", "Weather", "Tyres", "Plan status"}; snprintf(b, sizeof b, "%s", N[r - PR_GAPS]); }
+        if (i > 0 && r == PR_GAPS) gfx::drawFill2D(x + 6, ry - 1.5f, w - 12, 1, RGBA(60, 70, 90));   // (plans | questions)
+        if (r == radioSel) gfx::drawFill2D(x + 3, ry - 1, w - 6, RH, RGBA(80, 180, 255, 225));
+        R.font.draw(x + 8, ry, b, r == radioSel ? RGBA(10, 14, 20) : col, 0.56f);
+    }
+    R.font.draw(x + 7, y + h - 11, radioByButton ? "up / down, let go to choose" : "swipe up / down, tap: choose   O: close", DIM, 0.44f);
 }

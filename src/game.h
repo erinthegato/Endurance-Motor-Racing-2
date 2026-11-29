@@ -206,8 +206,8 @@ struct Game {
     int walkDoor = 0; float walkDoorT = 0;   // [walk] getting in (1) / out (2) of the car in the garage, its clock
     int walkFocus = -1; float walkFocusK = 0; int sessionTab = 1;   // sessionTab: the session desk's WEATHER (1) / TIMING (2)
     // the pit plans (walk.cpp): up to four, made at the engineer's place during practice / qualifying and
-    // called in the race by touching a corner of the screen (1 top left, 2 top right, 3 bottom left,
-    // 4 bottom right); the engineer reads the plan out and the stop runs it with no team screen
+    // called in the race from the PIT RADIO (below); the engineer reads the plan out and the stop runs it
+    // with no team screen
     static const int PLANS = 4;
     PitPlan pitPlans[PLANS]; bool pitPlanSet[PLANS] = {}; int pitPlansEra = -1;
     int pitPlanSel = -1;         // the plan called in this race (-1 none: the team screen at the stop)
@@ -216,18 +216,40 @@ struct Game {
     std::vector<std::string> radioQ;               // engineer clips waiting their turn ("16_plan_1" ...)
     void pitPlansLoad(int e);
     void pitPlansSave() const;
-    static int touchCorner(float x, float y);      // 0..3 for a point in a corner zone, else -1
-    bool pitPlanTouch(const Pad& p, bool manage);  // a new touch in a corner (in a race): true if it was taken
+    void callPitPlan(int c);                       // the radio's "Plan n": armed, read back, box this lap
+    void cancelPitPlan();                          // the radio's "Cancel plan"
     void pitPlanApply();                           // at the box: the chosen plan, the car released
     void radioTick();
-    // Ask the engineer (on the radio, while driving): hold the pit button (SELECT) for a moment, pick with
-    // up / down, let go to ask; a quick press of it is still "box this lap". He answers in words on the
-    // screen and in his voice where he has the clip (tools/radio: the "ask" group; none yet: just the words)
+    // The PIT RADIO (game.cpp): one menu for calling a pit plan and asking the engineer, while driving.
+    //   Vita: TAP the rear touch pad to open it (a resting hand never does: a tap is a quick touch that
+    //   hardly moves, with no second finger landing with it), SWIPE up / down on the rear pad to pick, TAP
+    //   again to choose; O closes it, and it closes by itself after 6 s untouched. The sticks / d-pad
+    //   keep driving.
+    //   Buttons: hold the pit button (SELECT; the PC's Tab or a controller's Back, as before) a moment,
+    //   up / down while holding, let go to choose. A quick press of it is still "box this lap".
+    // The rows: Plan 1-4 and Cancel plan (the race only), then Gaps, Fuel, Weather, Tyres, Plan status.
+    // He answers in words on the screen and in his voice where he has the clip (missing: just the words)
     enum AskItem { ASK_GAPS = 0, ASK_FUEL, ASK_WEATHER, ASK_TYRES, ASK_PLAN, ASK_COUNT };
-    float askHold = 0; bool askOpen = false; int askSel = 0; bool askPitHeld = false;
+    enum RadioRow { PR_PLAN1 = 0, PR_PLAN2, PR_PLAN3, PR_PLAN4, PR_CANCEL, PR_GAPS, PR_FUEL, PR_WEATHER, PR_TYRES, PR_STATUS, PR_COUNT };
+    bool radioOpen = false, radioByButton = false;  // open; opened by holding the pit button (up / down pick)
+    int radioSel = 0;                               // the highlighted row (a RadioRow)
+    float radioIdle = 0;                            // seconds since the menu was last touched (closes at 6)
+    float askHold = 0; bool askPitHeld = false;     // the pit button: held how long, held last frame
+    // the rear pad's fingers being followed (by id): when each landed and where, how far it has slid
+    struct BackFinger { int id = -1; float t0 = 0, x0 = 0, y0 = 0, x = 0, y = 0, stepY = 0; bool forMenu = false, crowded = false; };
+    BackFinger backF[4]; int backFN = 0; float backClock = 0;
+    static constexpr float TAP_TIME = 0.25f;        // a tap: down and up within this (longer: resting, ignored)
+    static constexpr float TAP_MOVE = 0.05f;        // ...moving less than this (of the pad's width / height)
+    static constexpr float SWIPE_STEP = 0.15f;      // one row per this much finger travel up / down the pad
+    static constexpr float RADIO_IDLE = 6.0f;
+    int pitRadioRows(int* rows) const;              // the rows shown now, in order; returns how many
+    void pitRadioOpen(bool byButton);
+    void pitRadioMove(int d);                       // -1 up, +1 down (among the rows shown)
+    void pitRadioPick();                            // the highlighted row: call the plan / ask; closes
+    void pitRadioTouch(const Pad& p, float dt, bool allowed);   // the rear pad
     void askAnswer(int item, char* text, int n, std::vector<std::string>& clips) const;
     void askEngineer(int item);
-    void drawAskMenu();
+    void drawPitRadio();
     void walkPitBegin(bool climbOut);    // [walk] on foot in our garage (public for the tests)
     int walkSightBlocked() const;        // (tests) sight lines to our garage's monitors through furniture
     void leaveRace();                    // back to the menus: the race and its cars go (public for the tests)

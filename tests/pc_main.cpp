@@ -1759,12 +1759,18 @@ int main(int argc, char** argv) {
         if (g.R.plainOnly) g.R.freeCars();
         const float ASPECT = (float)SCREEN_W / SCREEN_H;
         struct View { const char* name; V3 eye; float fovy; };
-        const View views[4] = {
+        View views[4] = {
             {"close", V3(2.6f, 2.4f, 1.15f), 62},
             {"d10", V3(0.0f, 10.0f, 1.0f), 2 * atanf(1.7f / 10) * 57.2958f},
             {"d40", V3(0.0f, 40.0f, 1.0f), 2 * atanf(1.7f / 40) * 57.2958f},
             {"d100", V3(0.0f, 100.0f, 1.0f), 2 * atanf(1.7f / 100) * 57.2958f},
         };
+        int nViews = 4;
+        if (getenv("EMR_NOSE")) {            // (the nose from ahead and from above: the number roundel and the stickers near it)
+            views[0] = {"nose", V3(5.5f, 0.0f, 2.4f), 30};
+            views[1] = {"top", V3(1.4f, 0.02f, 9.0f), 34};
+            nViews = 2;
+        }
         for (int idx : cars) {
             if (CARS[idx].career) {          // your car: a livery and number of your own (EMR_STYLE, default 0)
                 int st = getenv("EMR_STYLE") ? atoi(getenv("EMR_STYLE")) : 0;
@@ -1772,12 +1778,12 @@ int main(int argc, char** argv) {
                 g.R.setLivery(idx, st, LIVERY_COLOURS[3], LIVERY_COLOURS[0], LIVERY_COLOURS[5]);
             }
             g.R.loadCar(idx);
-            for (int v = 0; v < 4; v++) {
+            for (int v = 0; v < nViews; v++) {
                 gfx::beginFrame(RGBA(70, 80, 95));
                 const View& vw = views[v];
                 V3 at(0, 0, 0.6f), fwd = norm(at - vw.eye);
                 gfx::setProjection(M4::perspective(vw.fovy, ASPECT, 0.3f, 400));
-                gfx::setView(M4::lookDir(V3(0, 0, 0), fwd, V3(0, 0, 1)));   // (camera-relative, as the game draws)
+                gfx::setView(M4::lookDir(V3(0, 0, 0), fwd, fabsf(fwd.z) > 0.9f ? V3(1, 0, 0) : V3(0, 0, 1)));   // (camera-relative, as the game draws)
                 gfx::setFog(false, 0, 1, 0);
                 gfx::setDepthTest(true); gfx::setDepthWrite(true); gfx::setBlend(false);
                 gfx::Lighting L;
@@ -1788,7 +1794,7 @@ int main(int argc, char** argv) {
                 L.zenith[0] = 0.92f; L.zenith[1] = 0.93f; L.zenith[2] = 0.96f;
                 L.shadows = false;
                 gfx::setEye(V3(0, 0, 0)); gfx::setLighting(L); gfx::setLit(true);
-                g.R.camRight = norm(cross(fwd, V3(0, 0, 1))); g.R.camUp = cross(g.R.camRight, fwd);
+                g.R.camRight = norm(cross(fwd, fabsf(fwd.z) > 0.9f ? V3(1, 0, 0) : V3(0, 0, 1))); g.R.camUp = cross(g.R.camRight, fwd);
                 Car c; c.def = &CARS[idx]; c.number = CARS[idx].numbers[0];
                 c.fwd = V3(1, 0, 0); c.left = V3(0, 1, 0); c.up = V3(0, 0, 1); c.pos = V3(0, 0, 0);
                 float tv = tanf(vw.fovy * 3.14159f / 360.0f);

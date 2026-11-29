@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <cstdarg>
+#include <cerrno>
 #include <malloc.h>
 #include <vector>
 #include <unordered_map>
@@ -116,24 +117,62 @@ static FILE* openApp(const char* p, const char* mode) {
     return __real_fopen(q, mode);
 }
 
+// A DATA/ file not in the app is looked for in the data packs installed beside the saves (the music
+// pack puts the race music in uma0:data/EnduranceMotorRacing2/DATA/music/, so the VPK stays small).
+// Each failed open on the memory card costs milliseconds, so where such a file was found (or that it
+// is nowhere) is remembered: a song, an effect or a radio call is only searched for once, and its
+// folder is tried first for the next file from the same folder. (Main thread only, like every fopen.)
+enum { LOC_SAVE, LOC_SAVE_UX0, LOC_EMR2_UMA0, LOC_EMR2_UX0, LOC_COUNT };
+static const char* packRoot(int loc) {
+    bool uma = strcmp(SAVE_DIR, SAVE_UX0) != 0;      // (no uma0 drive: skip the uma0 folders)
+    switch (loc) {
+    case LOC_SAVE: return SAVE_DIR;
+    case LOC_SAVE_UX0: return uma ? SAVE_UX0 : nullptr;   // (a music pack installed on ux0 before)
+    case LOC_EMR2_UMA0: return uma ? EMR2_UMA0 : nullptr; // (the music pack installed for EMR 2.0)
+    case LOC_EMR2_UX0: return EMR2_UX0;
+    }
+    return nullptr;
+}
+static std::unordered_map<std::string, signed char> packFound;   // DATA/ path -> LOC_*, or -1: nowhere
+static std::unordered_map<std::string, signed char> packDirHint; // its folder -> where the last one was
+static FILE* openPack(int loc, const char* path, const char* mode) {
+    const char* root = packRoot(loc);
+    if (!root) return nullptr;
+    char p[512]; snprintf(p, sizeof p, "%s/%s", root, path);
+    return __real_fopen(p, mode);
+}
+
 extern "C" FILE* __wrap_fopen(const char* path, const char* mode) {
     char p[512];
     bool reading = mode && mode[0] == 'r';
     if (reading && !strncmp(path, "DATA/", 5)) {
+        std::string key(path);
+        auto it = packFound.find(key);
+        if (it != packFound.end()) {
+            if (it->second < 0) { errno = ENOENT; return nullptr; }      // looked for before: not there
+            if (FILE* f = openPack(it->second, path, mode)) return f;
+            packFound.erase(it);                                        // (moved: look again)
+        }
         mapPath(path, p, sizeof p, true);
         if (FILE* f = openApp(p, mode)) return f;
         mapPath(path, p, sizeof p, false);
         if (FILE* f = openApp(p, mode)) return f;
-        // not in the app: the data packs installed beside the saves (the music pack puts the
-        // race music in uma0:data/EnduranceMotorRacing2/DATA/music/, so the VPK stays small)
-        snprintf(p, sizeof p, "%s/%s", SAVE_DIR, path);
-        if (FILE* f = __real_fopen(p, mode)) return f;
-        snprintf(p, sizeof p, SAVE_UX0 "/%s", path);           // (a music pack installed on ux0 before)
-        if (FILE* f = __real_fopen(p, mode)) return f;
-        snprintf(p, sizeof p, EMR2_UMA0 "/%s", path);          // (the music pack installed for EMR 2.0)
-        if (FILE* f = __real_fopen(p, mode)) return f;
-        snprintf(p, sizeof p, EMR2_UX0 "/%s", path);
-        return __real_fopen(p, mode);
+        size_t slash = key.rfind('/');
+        std::string dir = key.substr(0, slash);
+        auto h = packDirHint.find(dir);
+        int hint = h != packDirHint.end() ? h->second : -1;
+        for (int k = -1; k < LOC_COUNT; k++) {
+            int loc = k < 0 ? hint : k;
+            if (loc < 0 || (k >= 0 && loc == hint)) continue;
+            if (FILE* f = openPack(loc, path, mode)) {
+                packFound[key] = (signed char)loc;
+                packDirHint[dir] = (signed char)loc;
+                return f;
+            }
+        }
+        packFound[key] = -1;
+        errno = ENOENT;
+        return nullptr;
     }
     mapPath(path, p, sizeof p, false);
     FILE* f = __real_fopen(p, mode);
@@ -1299,9 +1338,20 @@ static MixFn mixFn = nullptr;
 static int port = -1;
 static volatile bool audioRun = false;
 static SceUID audioThread = -1;
-static const int FRAMES = 1024;
+static const int FRAMES = 1024;                  // ~23 ms a buffer at 44.1 kHz
+// The mixer runs on its own core (user core 1), well above the game's priority: a thread created with
+// affinity 0 inherits the main thread's, so it competed with the game's frame (and the system threads
+// serving it) on the same core, with only one ~23 ms buffer queued to cover any delay: a dropout.
+// (On core 1 it also no longer takes its few % of CPU from the game's 60 fps.)
+static const int AUDIO_CPU = 0x20000;            // SCE_KERNEL_CPU_MASK_USER_1
+static const int AUDIO_PRIORITY = 0x10000100 - 40;
 static int audioMain(SceSize, void*) {
     static int16_t buf[2][FRAMES * 2] __attribute__((aligned(64)));
+    // flush denormals to zero: the mixer's filters decay towards zero while a sound is silent
+    unsigned fpscr;
+    asm volatile("vmrs %0, fpscr" : "=r"(fpscr));
+    fpscr |= 1u << 24;
+    asm volatile("vmsr fpscr, %0" : : "r"(fpscr));
     int k = 0;
     while (audioRun) {
         MixFn f = mixFn;
@@ -1319,8 +1369,10 @@ void start(MixFn fn) {
     int vol[2] = {SCE_AUDIO_VOLUME_0DB, SCE_AUDIO_VOLUME_0DB};
     sceAudioOutSetVolume(port, (SceAudioOutChannelFlag)(SCE_AUDIO_VOLUME_FLAG_L_CH | SCE_AUDIO_VOLUME_FLAG_R_CH), vol);
     audioRun = true;
-    audioThread = sceKernelCreateThread("audio", audioMain, 0x10000100 - 20, 0x10000, 0, 0, nullptr);
+    audioThread = sceKernelCreateThread("audio", audioMain, AUDIO_PRIORITY, 0x10000, 0, AUDIO_CPU, nullptr);
+    if (audioThread < 0) audioThread = sceKernelCreateThread("audio", audioMain, AUDIO_PRIORITY, 0x10000, 0, 0, nullptr);
     if (audioThread >= 0) sceKernelStartThread(audioThread, 0, nullptr);
+    else { sys::log("audio thread failed %08x\n", audioThread); audioRun = false; sceAudioOutReleasePort(port); port = -1; }
 }
 void stop() {
     if (!audioRun) return;

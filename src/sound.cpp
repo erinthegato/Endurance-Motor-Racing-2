@@ -35,6 +35,7 @@ struct Voice {
     volatile int clipOff = -1;    // the off-throttle (overrun) loop, if the car has one
     volatile float offMix = 0;    // 0 on the throttle .. 1 off it
     float posOff = 0, curOff = 0;
+    int mixClip = -1, mixOff = -1;  // (audio thread) the clips pos / posOff belong to: a new clip starts at 0
 };
 Voice voices[1 + sound::OPPONENT_VOICES];
 volatile float master = 0.9f;
@@ -45,6 +46,12 @@ const int RING = 65536;                 // frames (about 3 s)
 int16_t ring[RING * 2];
 volatile int ringW = 0, ringR = 0;      // writer: main thread, reader: audio thread
 float ringFrac = 0;
+// emptying the ring (a new song): the main thread can't move ringR (the audio thread owns it), so it
+// asks: the audio thread skips to flushPos (the end of the old song) before its next buffer
+volatile int flushPos = 0;
+volatile unsigned flushReq = 0, flushSeen = 0;
+void ringFlush() { flushPos = ringW; __sync_synchronize(); flushReq = flushReq + 1; }
+int ringReadPos() { return flushReq != flushSeen ? flushPos : ringR; }   // (main thread) where playback is
 volatile float musicGain = 0, musicTarget = 0;
 #define MUSIC_VOL (volMusic * 1.07f)
 // PA speakers: the music (mono, speaker-tone) goes into a 1 s history; each speaker reads it back delayed
@@ -73,12 +80,23 @@ volatile float mFullT = 0; float mFullG = 0;   // time skip: plain mono music at
 const int MAX_SFX = 160;
 Clip sfx[MAX_SFX]; int sfxCount = 0;
 struct Shot { volatile int clip = -1; volatile float vol = 0, pan = 0; volatile bool loop = false; float pos = 0, g = 0;
-              int decAt = -1, decClip = -1, dec[2] = {0, 0}, cur = 0; };   // ADPCM: decoded up to sample decAt (audio thread)
+              int decAt = -1, decClip = -1, dec[2] = {0, 0}, cur = 0;    // ADPCM: decoded up to sample decAt (audio thread)
+              // a start (or stop) asked by the main thread, taken up by the audio thread before its next
+              // buffer: only the audio thread moves pos / g / the decoder, so a new sound never inherits
+              // the position of the one it replaces (and is cut off at once, or read past its end)
+              volatile int reqClip = -1; volatile float reqG = 0; volatile bool reqLoop = false;
+              volatile unsigned req = 0, seen = 0; };
 Shot shots[8];                          // 0..3 effects, 4 radio, 5 rain loop, 6 crowd loop, 7 a voice in the garage (the setup engineer)
 // freeing the effects while the audio thread mixes: it skips them while sfxHold is set, and
 // mixBusy says it is in the middle of reading them
 volatile bool sfxHold = false;
 volatile int mixBusy = 0;
+void startShot(Shot& s, int clip, float g, float vol, float pan, bool loop) {
+    s.reqClip = clip; s.reqG = g; s.reqLoop = loop; s.vol = vol; s.pan = pan;
+    __sync_synchronize();
+    s.req = s.req + 1;
+}
+int shotClip(const Shot& s) { return s.req != s.seen ? s.reqClip : s.clip; }   // (main thread) playing or about to
 
 const int STEP[89] = {7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767};
 const int IDXT[16] = {-1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8};
@@ -190,6 +208,7 @@ int sfxFor(const char* name) {
         (adp ? c.adp : c.ulaw) = (const uint8_t*)p + 12; c.len = (int)n; c.step = rate / 44100.0f;
         if (mu && ULAW[0] == 0) ulawTable();
     }
+    __sync_synchronize();           // (the clip is complete before the audio thread can see it)
     return sfxCount++;
 }
 
@@ -205,6 +224,7 @@ int clipFor(const char* name) {
     endian::fixRaw(p, size, true);
 #endif
     clips[clipCount].name = name; clips[clipCount].data = (int16_t*)p; clips[clipCount].len = size / 2;
+    __sync_synchronize();           // (the clip is complete before the audio thread can see it)
     return clipCount++;
 }
 
@@ -222,6 +242,10 @@ void mix(int16_t* out, int frames) {
         int ci = v.clip;
         if (ci < 0 || ci >= clipCount) continue;
         const Clip& c = clips[ci];
+        if (ci != v.mixClip) { v.mixClip = ci; v.pos = 0; }
+        int co = v.clipOff;
+        if (co < 0 || co >= clipCount) co = -1;
+        if (co != v.mixOff) { v.mixOff = co; v.posOff = 0; }
         float rate = v.rate, target = v.vol, pan = v.pan;
         if (target < 0.0005f && v.curVol < 0.0005f) { v.curVol = 0; continue; }   // silent: skip the work
         bool muff = v.muffled;
@@ -247,8 +271,7 @@ void mix(int16_t* out, int frames) {
 #else
             float s = (c.data[a] * (1 - t) + c.data[b] * t) * (1.0f / 32768.0f);
 #endif
-            int co = v.clipOff;
-            if (co >= 0 && co < clipCount) {
+            if (co >= 0) {
                 // the overrun layer, crossfaded in as the throttle closes (equal power)
                 v.curOff += (v.offMix - v.curOff) * 0.0015f;
                 const Clip& o = clips[co];
@@ -274,8 +297,15 @@ void mix(int16_t* out, int frames) {
     }
     // one-shots and loops (DATA/sfx: ADP1 files, packed in memory -- radio 11025 Hz, the rest 22050 Hz)
     mixBusy = 1;
+    __sync_synchronize();               // (mixBusy is seen before sfxHold is read: see freeEffects)
     for (int si = 0; si < 8 && !sfxHold; si++) {
         Shot& sh = shots[si];
+        unsigned rq = sh.req;
+        if (rq != sh.seen) {
+            __sync_synchronize();
+            sh.clip = sh.reqClip; sh.pos = 0; sh.g = sh.reqG; sh.loop = sh.reqLoop; sh.decClip = -1; sh.decAt = -1;
+            sh.seen = rq;
+        }
         int ci = sh.clip;
         if (ci < 0 || ci >= sfxCount) continue;
         const Clip& c = sfx[ci];
@@ -305,13 +335,17 @@ void mix(int16_t* out, int frames) {
     // menu / session music: 22050 Hz ring -> 44100 Hz, made mono and speaker-toned, then played back
     // through up to 4 PA speakers, each with its own delay (distance), level and direction
     {
+        unsigned fr = flushReq;
+        if (fr != flushSeen) { __sync_synchronize(); ringR = flushPos; ringFrac = 0; flushSeen = fr; }
+        int wSnap = ringW;              // what the main thread has decoded so far ...
+        __sync_synchronize();           // ... and its samples (written before ringW) are seen
         float tgt = musicTarget;
         bool live = !(musicGain < 0.001f && tgt == 0);
         for (int i = 0; i < frames && live; i++) {
             musicGain += (tgt - musicGain) * 0.00005f;
             float mono = 0;
             int r = ringR;
-            int avail = (ringW - r + RING) % RING;
+            int avail = (wSnap - r + RING) % RING;
             if (avail >= 2) {
                 int r2 = (r + 1) % RING;
                 float l = ring[r * 2] * (1 - ringFrac) + ring[r2 * 2] * ringFrac;
@@ -397,7 +431,7 @@ void setVoice(int i, const CarDef* car, float rpm, float volume, float pan, bool
     Voice& v = voices[i];
     if (!car) { v.vol = 0; return; }
     int c = clipFor(car->sound);
-    if (c != v.clip) { v.pos = 0; v.clip = c; }
+    v.clip = c;                     // (a new clip starts from its beginning: the audio thread sees to it)
     // "<sound>_off": the overrun loop (kept names: the clip table holds the pointer)
     {
         static char offNames[8][40]; static const char* offOf[8]; static int nOff = 0;
@@ -408,7 +442,7 @@ void setVoice(int i, const CarDef* car, float rpm, float volume, float pan, bool
         bool known = false; for (int k = 0; k < nMiss; k++) if (missing[k] == key) known = true;
         int co = -1;
         if (key && !known) { co = clipFor(key); if (co < 0 && nMiss < 8) missing[nMiss++] = key; }
-        if (co != v.clipOff) { v.posOff = 0; v.clipOff = co; }
+        v.clipOff = co;
         v.offMix = clampf(1 - throttle * 1.6f, 0, 1);
     }
     float ref = car->idleRpm + (car->maxRpm - car->idleRpm) * 0.72f;
@@ -421,7 +455,7 @@ void musicCut() { mOn = false; musicTarget = 0; musicGain = 0; }
 bool quiet() {
     if (mOn || musicGain > 0.001f) return false;
     for (auto& v : voices) if (v.vol > 0.001f) return false;
-    for (auto& s : shots) if (s.clip >= 0 && s.vol > 0.001f) return false;
+    for (auto& s : shots) if (shotClip(s) >= 0 && s.vol > 0.001f) return false;
     return true;
 }
 
@@ -429,7 +463,7 @@ void musicEnable(bool on) {
     if (!mLoaded) loadPlaylist();
     if (on && !mOn) {
         // back on: empty the buffer and start a fresh random track
-        ringW = ringR;
+        ringFlush();
         openNext();
         musicGain = 0;
     }
@@ -462,6 +496,7 @@ void update() {
             if (ch == 1) ring[w * 2 + 1] = ring[w * 2];      // mono: same sample both sides
             w = (w + 1) % RING;
         }
+        __sync_synchronize();          // the samples before the new end (the audio thread reads them on another core)
         ringW = w;
         mDone += n;
     }
@@ -504,13 +539,14 @@ void play(const char* name, float vol, float pan) {
     // the free slot, or the one closest to its end
     int best = 0; float most = -1;
     for (int i = 0; i < 4; i++) {
-        if (shots[i].clip < 0) { best = i; break; }
-        float done = shots[i].pos / (float)sfx[shots[i].clip].len;
+        const Shot& sh = shots[i];
+        if (sh.req != sh.seen) continue;                  // (started this frame)
+        int cur = sh.clip;
+        if (cur < 0 || cur >= sfxCount) { best = i; most = 2; break; }
+        float done = sh.pos / (float)sfx[cur].len;
         if (done > most) { most = done; best = i; }
     }
-    Shot& s = shots[best];
-    s.clip = -1; s.pos = 0; s.g = vol; s.vol = vol; s.pan = clampf(pan, -1, 1); s.loop = false;
-    s.clip = c;
+    startShot(shots[best], c, vol, vol, clampf(pan, -1, 1), false);
 }
 bool radio(const char* name) {
     char full[48]; snprintf(full, sizeof full, "radio_%s", name);
@@ -522,12 +558,10 @@ bool radio(const char* name) {
     if (!key) return false;
     int c = sfxFor(key);
     if (c < 0) return false;
-    Shot& s = shots[4];
-    s.clip = -1; s.pos = 0; s.g = 1; s.vol = 1.0f; s.pan = 0; s.loop = false;
-    s.clip = c;
+    startShot(shots[4], c, 1, 1, 0, false);
     return true;
 }
-bool radioBusy() { return shots[4].clip >= 0; }
+bool radioBusy() { return shotClip(shots[4]) >= 0; }
 // a voice in the garage (DATA/sfx/<name>.raw, not radio-filtered): its own channel, so it never cuts the radio off
 bool voice(const char* name) {
     static char keep[64][48]; static int nk = 0;
@@ -537,19 +571,21 @@ bool voice(const char* name) {
     if (!key) return false;
     int c = sfxFor(key);
     if (c < 0) return false;
-    Shot& s = shots[7];
-    s.clip = -1; s.pos = 0; s.g = 1; s.vol = 1.0f; s.pan = 0; s.loop = false;
-    s.clip = c;
+    startShot(shots[7], c, 1, 1, 0, false);
     return true;
 }
-bool voiceBusy() { return shots[7].clip >= 0; }
+bool voiceBusy() { return shotClip(shots[7]) >= 0; }
 void loop(int slot, const char* name, float vol) {
     Shot& s = shots[slot == 0 ? 5 : 6];
-    if (!name || vol <= 0.001f) { s.vol = 0; if (s.g < 0.001f) s.clip = -1; return; }
+    if (!name || vol <= 0.001f) {
+        s.vol = 0;
+        if (s.g < 0.001f && shotClip(s) >= 0) startShot(s, -1, 0, 0, 0, false);   // faded out: free it
+        return;
+    }
     int c = sfxFor(name);
     if (c < 0) return;
-    if (s.clip != c) { s.clip = -1; s.pos = 0; s.g = 0; s.loop = true; s.clip = c; }
-    s.vol = vol; s.pan = 0;
+    if (shotClip(s) != c) startShot(s, c, 0, vol, 0, true);
+    else { s.vol = vol; s.pan = 0; }
 }
 void musicDirect(bool on) { mDirect = on; }
 void musicFull(float target) { mFullT = target < 0 ? 0 : (target > 1 ? 1 : target); }
@@ -558,13 +594,13 @@ void musicFile(const char* file, bool once) {
     // a fixed piece (intro / podium) instead of the playlist; nullptr = back to the playlist
     if (!mLoaded) loadPlaylist();
     mForce = file ? file : "";
-    ringW = ringR;
+    ringFlush();
     mOn = false;
     musicEnable(true);
     if (file) musicGain = 1;        // no fade-in: the intro is timed to the music
 }
 float musicPos() {
-    int avail = (ringW - ringR + RING) % RING;
+    int avail = (ringW - ringReadPos() + RING) % RING;
     return ((float)mDone - avail) / 22050.0f;
 }
 void musicEra(int era) {
@@ -575,16 +611,17 @@ void musicEra(int era) {
 // (the test build only: step the playlist to sample which songs come up; the game itself never skips)
 void testNextSong() {
     if (!mOn || mFiles.empty() || !mForce.empty()) return;
-    ringW = ringR;
+    ringFlush();
     openNext();
 }
-void stopEffects() { for (auto& s : shots) { s.vol = 0; s.clip = -1; } }
+void stopEffects() { for (auto& s : shots) if (shotClip(s) >= 0) startShot(s, -1, 0, 0, 0, false); }
 int freeEffects() {
     sfxHold = true;
+    __sync_synchronize();
     double t0 = sys::timeSec();
     while (mixBusy && sys::timeSec() - t0 < 0.25) {}        // let a mix in progress finish (one buffer, ~10 ms)
     int kb = 0;
-    for (auto& s : shots) { s.vol = 0; s.g = 0; s.clip = -1; }
+    for (auto& s : shots) { s.vol = 0; s.g = 0; s.clip = -1; s.reqClip = -1; s.req = s.seen; }   // (nothing pending either)
     for (int i = 0; i < sfxCount; i++) { kb += (sfx[i].adp ? sfx[i].len / 2 : (sfx[i].ulaw ? sfx[i].len : sfx[i].len * 2)) / 1024; sys::freeFile(sfx[i].data); sfx[i] = Clip(); }
     for (auto& s : shots) { s.decClip = -1; s.decAt = -1; }
     sfxCount = 0;
@@ -596,7 +633,7 @@ void musicPodium(bool on) {
     mForce = on ? "podium.emu" : "";
     mOnce = false;
     mDirect = on;
-    ringW = ringR;
+    ringFlush();
     mOn = false;
     musicEnable(true);
 }

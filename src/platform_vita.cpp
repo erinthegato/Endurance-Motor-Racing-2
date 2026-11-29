@@ -447,38 +447,93 @@ float fogCol[4] = {0.72f, 0.78f, 0.86f, 1};             // (also the haze the li
 int insetRef = 0;                                       // stencil value of the current inset (0: none)
 
 // RGBA copies of the game's palette textures
-struct GpuTex { const u8* pix; const u32* pal; int w, h; void* mem; SceGxmTexture tex; bool opaque = true; };
+struct GpuTex { const u8* pix; const u32* pal; int w, h; void* mem; SceGxmTexture tex; bool opaque = true; bool low = false; };
 std::vector<GpuTex*> texCache;                          // (pointers: a bound texture never moves)
-int lastHit = -1;
+// found by a hash of (pixels, palette, size): one lookup per bind instead of a walk through the cache
+std::unordered_map<uint64_t, GpuTex*> texIndex;
+std::vector<GpuTex*> texPending;                        // drawn from an 8 x 8 stand-in until uploaded in full
+gfx::TexStats tsNow, tsLast;
+long upBudget = 0;                                      // texels per frame (0: no limit)
+inline uint64_t tkey(const u8* pix, const u32* pal, int w, int h) {
+    return ((uint64_t)(uintptr_t)pix * 0x9E3779B97F4A7C15ull) ^ ((uint64_t)(uintptr_t)pal * 0xC2B2AE3D27D4EB4Full) ^ ((uint64_t)w << 48) ^ ((uint64_t)h << 32);
+}
 const Texture* curTex = nullptr;
 const SceGxmTexture* curGxmTex = nullptr;
 
 inline bool isPow2(int v) { return v > 0 && !(v & (v - 1)); }
 
 bool buildTexture(std::vector<u32>& rgba, int w, int h, bool opaque, bool wantMip, void*& memOut, SceGxmTexture& texOut);
-int upload(const Texture* t) {
-    for (int i = (lastHit >= 0 ? lastHit : 0), k = 0; k < (int)texCache.size(); k++, i = (i + 1) % (int)texCache.size()) {
-        const GpuTex& g = *texCache[i];
-        if (g.pix == t->pixels && g.pal == t->palette && g.w == t->w && g.h == t->h) { lastHit = i; return i; }
-    }
-    // unswizzle (16 x 8 blocks) and look up the palette
-    int w = t->w, h = t->h, bw = w / 16 > 0 ? w / 16 : 1;
+// the texel at (x, y) of a swizzled palette texture (16 x 8 blocks)
+inline u32 texelAt(const u8* pix, const u32* pal, int w, int x, int y) {
+    int bw = w / 16 > 0 ? w / 16 : 1;
+    return pal[pix[((y >> 3) * bw + (x >> 4)) * 128 + (y & 7) * 16 + (x & 15)]];
+}
+// the whole texture: unswizzle, look up the palette. Fully opaque textures go to the GPU as 16-bit colour
+// (half the memory and bandwidth); anything with see-through parts stays 32-bit. Big opaque
+// power-of-two ones get mipmaps (no shimmering in the distance); HUD, font and cut-out ones don't.
+static bool buildFull(GpuTex* gp) {
+    int w = gp->w, h = gp->h;
     std::vector<u32> rgba((size_t)w * h);
     for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++) {
-            int off = ((y >> 3) * bw + (x >> 4)) * 128 + (y & 7) * 16 + (x & 15);
-            rgba[(size_t)y * w + x] = t->palette[t->pixels[off]];
-        }
-    // fully opaque textures go to the GPU as 16-bit colour (half the memory and bandwidth); anything
-    // with see-through parts stays 32-bit. Big opaque power-of-two ones get mipmaps (no shimmering in
-    // the distance); HUD, font and cut-out ones don't.
+        for (int x = 0; x < w; x++) rgba[(size_t)y * w + x] = texelAt(gp->pix, gp->pal, w, x, y);
     bool opaque = true;
     for (size_t i = 0; i < rgba.size() && opaque; i++) opaque = (rgba[i] >> 24) == 0xFF;
-    GpuTex* gp = new GpuTex{t->pixels, t->palette, w, h, nullptr, {}, opaque};
-    if (!buildTexture(rgba, w, h, opaque, opaque && w >= 64 && h >= 64, gp->mem, gp->tex)) { delete gp; return -1; }
+    void* mem = nullptr; SceGxmTexture tex;
+    if (!buildTexture(rgba, w, h, opaque, opaque && w >= 64 && h >= 64, mem, tex)) return false;
+    if (gp->mem) gpuFree(gp->mem);                      // (a stand-in's: freed once the GPU is done with it)
+    gp->mem = mem; gp->tex = tex; gp->opaque = opaque; gp->low = false;
+    return true;
+}
+// the stand-in: 8 x 8 texels sampled from the middle of each cell (the colours in the right places)
+static bool buildLow(GpuTex* gp) {
+    int sw = gp->w < 8 ? gp->w : 8, sh = gp->h < 8 ? gp->h : 8;
+    std::vector<u32> rgba((size_t)sw * sh);
+    bool opaque = true;
+    for (int y = 0; y < sh; y++)
+        for (int x = 0; x < sw; x++) {
+            u32 c = texelAt(gp->pix, gp->pal, gp->w, (x * 2 + 1) * gp->w / (sw * 2), (y * 2 + 1) * gp->h / (sh * 2));
+            rgba[(size_t)y * sw + x] = c; if ((c >> 24) != 0xFF) opaque = false;
+        }
+    void* mem = nullptr; SceGxmTexture tex;
+    if (!buildTexture(rgba, sw, sh, opaque, false, mem, tex)) return false;
+    gp->mem = mem; gp->tex = tex; gp->opaque = opaque; gp->low = true;
+    return true;
+}
+// the GPU copy of t: made now if it fits this frame's budget (or force), else a stand-in for now
+GpuTex* upload(const Texture* t, bool force) {
+    uint64_t k = tkey(t->pixels, t->palette, t->w, t->h);
+    auto it = texIndex.find(k);
+    tsNow.scans++;
+    if (it != texIndex.end()) {
+        GpuTex* g = it->second;
+        if (g->pix == t->pixels && g->pal == t->palette && g->w == t->w && g->h == t->h) {
+            if (force && g->low) {
+                for (size_t i = 0; i < texPending.size(); i++) if (texPending[i] == g) { texPending.erase(texPending.begin() + i); break; }
+                buildFull(g);                         // (loading: not this frame's budget)
+            }
+            return g;
+        }
+    }
+    long texels = (long)t->w * t->h;
+    GpuTex* gp = new GpuTex{t->pixels, t->palette, t->w, t->h, nullptr, {}, true, false};
+    bool defer = !force && upBudget > 0 && texels > 64 * 64 && tsNow.texels + texels > upBudget;
+    bool ok = defer ? buildLow(gp) : buildFull(gp);
+    if (!ok) { delete gp; return nullptr; }
+    if (defer) { texPending.push_back(gp); tsNow.deferred++; }
+    else if (!force) { tsNow.uploads++; tsNow.texels += texels; if (texels > 64 * 64) { tsNow.bigTexels += texels; tsNow.bigCount++; } }
     texCache.push_back(gp);
-    lastHit = (int)texCache.size() - 1;
-    return lastHit;
+    texIndex[k] = gp;
+    return gp;
+}
+// at the start of a frame: the waiting textures in full, oldest first, within the budget (one at least)
+static void upgradePending() {
+    while (!texPending.empty()) {
+        GpuTex* g = texPending.front();
+        long tx = (long)g->w * g->h;
+        if (upBudget > 0 && tsNow.texels > 0 && tsNow.texels + tx > upBudget) break;
+        texPending.erase(texPending.begin());
+        if (buildFull(g)) { tsNow.upgraded++; tsNow.texels += tx; tsNow.bigTexels += tx; tsNow.bigCount++; }
+    }
 }
 
 // RGBA pixels (A B G R words) -> a GPU texture: 16-bit colour when opaque, else 32-bit; mipmaps (2 x 2
@@ -552,10 +607,12 @@ void forget(const void* p, int n) {
         GpuTex* g = texCache[i];
         if (overlaps(p, n, g->pix, g->w * g->h) || overlaps(p, n, g->pal, 1024)) {
             if (curGxmTex == &g->tex) { curTex = nullptr; curGxmTex = &whiteTex; curOpaque = true; }   // (it was the bound one)
+            auto it = texIndex.find(tkey(g->pix, g->pal, g->w, g->h));
+            if (it != texIndex.end() && it->second == g) texIndex.erase(it);
+            for (size_t j = 0; j < texPending.size(); j++) if (texPending[j] == g) { texPending.erase(texPending.begin() + j); break; }
             gpuFree(g->mem);
             delete g;
             texCache[i] = texCache.back(); texCache.pop_back();
-            lastHit = -1;
         }
     }
 }
@@ -583,6 +640,7 @@ const void* gpuVerts(const void* src, int count, bool model) {
     if (void* mem = gpuAlloc((unsigned)bytes, 16)) {
         memcpy(mem, src, bytes);
         vbos[k] = Vbo{(const u8*)src, bytes, mem};
+        tsNow.vbos++; tsNow.vboBytes += bytes;
         return mem;
     }
     void* tmp = gfx::frameAlloc(bytes);                 // (out of GPU memory: this frame only)
@@ -918,6 +976,8 @@ void beginFrame(u32 clear) {
     gpuWaitSec = (sceKernelGetProcessTimeWide() - t0) / 1000000.0f;
     arenaUsed = 0;
     collect();
+    tsLast = tsNow; tsLast.pending = (int)texPending.size(); tsLast.cached = (int)texCache.size(); tsNow = gfx::TexStats();
+    upgradePending();
     sceGxmBeginScene(ctx, 0, target, nullptr, nullptr, syncObj[backBuf], &surface[backBuf], &depthSurface);
     inScene = true;
     sceGxmSetCullMode(ctx, SCE_GXM_CULL_NONE);           // the AI models are not consistently wound
@@ -976,8 +1036,11 @@ void bindTexture(const Texture* t) {
     if (want == curTex && curGxmTex) return;
     curTex = want;
     curGxmTex = &whiteTex; curOpaque = true;
-    if (want) { int i = upload(want); if (i >= 0) { curGxmTex = &texCache[i]->tex; curOpaque = texCache[i]->opaque; } else curTex = nullptr; }
+    if (want) { tsNow.binds++; GpuTex* g = upload(want, false); if (g) { curGxmTex = &g->tex; curOpaque = g->opaque; } else curTex = nullptr; }
 }
+TexStats texStats() { return tsLast; }
+void setUploadBudget(long texelsPerFrame) { upBudget = texelsPerFrame > 0 ? texelsPerFrame : 0; }
+void prepareTexture(const Texture* t) { if (gpuReady && t && t->pixels && t->palette) upload(t, true); }
 void setBlend(bool on) { blendOn = on; }
 void setDepthTest(bool on) { depthWanted = on; if (inScene) applyDepth(); }
 void setDepthWrite(bool on) { depthWriteWanted = on; if (inScene) applyDepth(); }
@@ -1318,6 +1381,7 @@ bool running() { return runningFlag; }
 void quit() { runningFlag = false; }
 int memUsedKB() { struct mallinfo mi = mallinfo(); return (int)(mi.uordblks / 1024); }
 double timeSec() { return sceKernelGetProcessTimeWide() / 1000000.0; }
+long filesRead = 0, bytesRead = 0;
 void* loadFile(const char* path, int* size) {
     FILE* f = fopen(path, "rb");    // wrapped: DATA/ -> app0:HD/ then app0:DATA/
     if (!f) return nullptr;
@@ -1326,6 +1390,7 @@ void* loadFile(const char* path, int* size) {
     if (!p) { fclose(f); return nullptr; }
     if (fread(p, 1, n, f) != (size_t)n) { fclose(f); free(p); return nullptr; }
     fclose(f);
+    filesRead++; bytesRead += n;
     // 'FLZ1' u32 size, then a zlib stream: packed on the memory card (tools/pack_files.py), unpacked here
     if (n >= 8 && !memcmp(p, "FLZ1", 4)) {
         uint32_t raw; memcpy(&raw, (char*)p + 4, 4);

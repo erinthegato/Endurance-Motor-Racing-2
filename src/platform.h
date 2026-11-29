@@ -46,6 +46,16 @@ void setProjection(const M4& p);
 void setView(const M4& v);
 void setFog(bool on, float nearDist, float farDist, u32 color);
 void bindTexture(const Texture* t);          // nullptr = vertex colour only
+// Texture streaming. A palette texture goes to the GPU the first time it is bound; during play that
+// can cost a big upload (and its mipmaps) in the middle of a frame. With a budget set (texels per
+// frame, 0 = no limit) a texture past the budget is drawn from a tiny 8 x 8 stand-in this frame and
+// uploaded in full at the start of a later frame, one at a time within the budget. prepareTexture
+// uploads at once, ignoring the budget (loading screens, title cards).
+// (bigTexels: of pictures over 64 x 64 -- the small ones always go up at once, they cost next to nothing)
+struct TexStats { int binds = 0, uploads = 0, deferred = 0, upgraded = 0, pending = 0, cached = 0, scans = 0; long texels = 0, bigTexels = 0; int bigCount = 0, vbos = 0; long vboBytes = 0; };   // (vbos: vertex arrays copied to the GPU on first draw)
+TexStats texStats();                          // the last finished frame's counts (pending/cached: now)
+void setUploadBudget(long texelsPerFrame);
+void prepareTexture(const Texture* t);
 void setBlend(bool on);
 void setDepthTest(bool on);
 void setDepthWrite(bool on);
@@ -157,6 +167,7 @@ bool running();
 double timeSec();
 // whole file into memory (malloc'd, 16-byte aligned); nullptr if missing
 void* loadFile(const char* path, int* size);
+extern long filesRead, bytesRead;   // files loaded so far and their bytes on disk (the stream/hitch tests read them)
 void freeFile(void* p);
 void log(const char* fmt, ...);
 void quit();                 // leave the game (the benchmark ends this way)

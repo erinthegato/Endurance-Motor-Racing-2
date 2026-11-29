@@ -2172,6 +2172,79 @@ int main(int argc, char** argv) {
         printf("help %d: from %.0f km/h  spun %s  max slide %.2f rad  now %.0f km/h\n", help, v0, spun ? "YES" : "no", maxDrift, me.v * 3.6f);
         return 0;
     }
+    if (mode == "trackmusic") {
+        // trackmusic <csv> [track ...]: the race's soundtrack through the circuit's PA speakers. The player's
+        // car (driven by the AI, chase camera) does a lap; each frame logs where it is and what the four
+        // nearest PA taps are asked for. Checks: music on in the race; loudest at the start / finish
+        // cluster, faint far from any speaker; a speaker on the car's right panned right (and left, left);
+        // in the cockpit quieter and duller than outside; Trackside music Off: no music on track.
+        FILE* csv = fopen(argv[2], "w");
+        if (csv) fprintf(csv, "track,s,gain,pan0,dull0,nearest\n");
+        std::vector<std::string> tracks;
+        for (int k = 3; k < argc; k++) tracks.push_back(argv[k]);
+        if (tracks.empty()) { tracks.push_back("imola"); tracks.push_back("spa"); }
+        int bad = 0;
+        for (auto& tid : tracks) {
+            g.set.track = 0;
+            for (int i = 0; i < TRACK_COUNT; i++) if (tid == TRACKS[i].id) g.set.track = i;
+            g.set.car = 0; g.set.laps = 3; g.set.opponents = 0; g.set.weather = WX_DRY; g.set.raceMin = 0; g.set.weekend = false;
+            cfg.trackMusic = 7; g.cam = CAM_CHASE; g.aiDrivesPlayer = true;
+            g.startRace();
+            const auto& sp = g.race.track.speakers;
+            float L = g.race.track.length;
+            double nearSum = 0, farSum = 0; int nearN = 0, farN = 0, panOk = 0, panN = 0, wanted = 0, frames = 0;
+            int lap0 = -1;
+            for (int f = 0; f < 30 * 400; f++) {
+                // (three steps without drawing to each drawn frame: the speakers follow the camera, set when drawn)
+                Pad z{};
+                if (f % 4) { g.step(1.0f / 30, z); g.race.sfxEvents.clear(); continue; }
+                g.frame(1.0f / 30, z); g.race.sfxEvents.clear();
+                const Car& me = g.race.player();
+                if (g.race.countdown > 0 || me.lap < 1) continue;     // (from the first flying lap)
+                if (lap0 < 0) lap0 = me.lap;
+                if (me.lap > lap0) break;
+                frames++;
+                if (sound::musicWanted()) wanted++;
+                float gsum = 0, g0, p0, d0;
+                for (int k = 0; k < 4; k++) { float gg, pp, dd; sound::speakerState(k, &gg, &pp, &dd); gsum += gg; }
+                sound::speakerState(0, &g0, &p0, &d0);
+                // the nearest speaker to the ear (the chase camera), and which side of the car it is on
+                V3 ear = g.R.camPos; int ni = -1; float nd = 1e9f;
+                for (int i = 0; i < (int)sp.size(); i++) { float d = len(sp[i] - ear); if (d < nd) { nd = d; ni = i; } }
+                float sOn = fmodf(me.s + L, L); float fromLine = fminf(sOn, L - sOn);
+                if (csv) fprintf(csv, "%s,%.1f,%.4f,%.3f,%.3f,%.1f\n", tid.c_str(), sOn, gsum, p0, d0, nd);
+                if (fromLine < 60) { nearSum += gsum; nearN++; }
+                if (fromLine > 400 && nd > 120) { farSum += gsum; farN++; }
+                if (ni >= 0 && nd < 45) {
+                    V3 rel = sp[ni] - ear; rel.z = 0;
+                    V3 fw = g.R.camFwd; fw.z = 0;
+                    float side = len(fw) > 0.1f ? dot(rel, V3(fw.y, -fw.x, 0) * (1.0f / len(fw))) : 0;
+                    if (fabsf(side) > 8 && len(rel) > 12) { panN++; if ((side > 0) == (p0 > 0)) panOk++; }
+                }
+            }
+            float nearG = nearN ? (float)(nearSum / nearN) : 0, farG = farN ? (float)(farSum / farN) : 0;
+            printf("trackmusic %-8s %zu speakers  lap frames %d  music on %d%%  level at the line %.3f, far from any speaker %.3f  pan right side %d/%d\n",
+                   tid.c_str(), sp.size(), frames, frames ? wanted * 100 / frames : 0, nearG, farG, panOk, panN);
+            if (frames < 100 || wanted < frames) { bad++; printf("trackmusic FAIL %s: the music wasn't on for the whole lap\n", tid.c_str()); }
+            if (!(nearG > 0.25f && nearG > 3 * farG)) { bad++; printf("trackmusic FAIL %s: not loudest at the start / finish\n", tid.c_str()); }
+            if (panN < 5 || panOk < panN * 9 / 10) { bad++; printf("trackmusic FAIL %s: panned the wrong way\n", tid.c_str()); }
+            // the cockpit against the chase camera, at the start / finish cluster
+            g.cam = CAM_CHASE; for (int f = 0; f < 3; f++) { Pad z{}; g.frame(1.0f / 30, z); }
+            float cg, cp, cd; sound::speakerState(0, &cg, &cp, &cd);
+            g.cam = CAM_COCKPIT; for (int f = 0; f < 3; f++) { Pad z{}; g.frame(1.0f / 30, z); }
+            float kg, kp, kd; sound::speakerState(0, &kg, &kp, &kd);
+            printf("trackmusic %-8s nearest speaker: chase gain %.3f dull %.2f, cockpit gain %.3f dull %.2f\n", tid.c_str(), cg, cd, kg, kd);
+            if (!(kg < cg && kd > cd)) { bad++; printf("trackmusic FAIL %s: the cockpit isn't quieter and duller\n", tid.c_str()); }
+            g.cam = CAM_CHASE;
+            // Trackside music Off: no music on track
+            cfg.trackMusic = 0; for (int f = 0; f < 3; f++) { Pad z{}; g.frame(1.0f / 30, z); }
+            if (sound::musicWanted()) { bad++; printf("trackmusic FAIL %s: music on with Trackside music Off\n", tid.c_str()); }
+            cfg.trackMusic = 7;
+        }
+        if (csv) fclose(csv);
+        printf("trackmusic: %s\n", bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
+    }
     if (mode == "difflap") {
         // difflap <track> <car>: 5 AI opponents, 4 laps, at every AI level; the AI's best lap per level
         // and the spread. Each level up to Normal must be faster than the one below it.

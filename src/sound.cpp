@@ -481,6 +481,11 @@ void setSpeaker(int i, float gain, float pan, float delaySec, float dull) {
 }
 
 float musicLevel() { return musicGain; }
+bool musicWanted() { return musicTarget > 0; }
+void speakerState(int i, float* gain, float* pan, float* dull) {
+    if (i < 0 || i > 3) { *gain = *pan = *dull = 0; return; }
+    *gain = taps[i].gain; *pan = taps[i].pan; *dull = taps[i].dull;
+}
 
 void paddockSpeakers() {
     // standing in the paddock: a speaker close on the left, one further away on the right,

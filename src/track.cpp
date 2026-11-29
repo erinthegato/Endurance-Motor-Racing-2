@@ -244,7 +244,7 @@ bool Track::load(const TrackDef* d, bool scenery) {
     for (auto& q : pts) { mnx = fminf(mnx, q.p.x); mny = fminf(mny, q.p.y); mxx = fmaxf(mxx, q.p.x); mxy = fmaxf(mxy, q.p.y); }
     mapMinX = mnx; mapMinY = mny; mapScale = 1.0f / fmaxf(mxx - mnx, mxy - mny);
 
-    if (!scenery) return true;
+    if (!scenery) { placeSpeakers(); return true; }    // (the PA needs no scenery: its poles and the start/finish cluster)
     buildMesh();
     buildProps();
     buildBoards();
@@ -752,6 +752,17 @@ void Track::placeSpeakers() {
     speakers.clear();
     // on the grandstands (8 m up)
     for (auto& p : props) if (p.model == PROP_GRANDSTAND) speakers.push_back(p.p + V3(0, 0, 8));
+    // the start / finish straight: the main PA, a cluster on both sides of the line and 100 m either way
+    // (the pit building and the main grandstand side, 6 m up)
+    for (int k = -1; k <= 1; k++) {
+        int i = ((int)roundf(k * 100.0f / step) % n + n) % n;
+        const TrackPoint& q = pts[i];
+        for (int side = -1; side <= 1; side += 2) {
+            V3 at = q.p + q.n * (side * (q.hw + (side > 0 ? q.outL : q.outR) + 3));
+            at.z = q.p.z + 6;
+            speakers.push_back(at);
+        }
+    }
     // on poles every ~300 m on the outside of the run-off (4 m up)
     for (int i = 0; i < n; i += (int)(300 / step)) {
         const TrackPoint& q = pts[i];

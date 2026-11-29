@@ -118,6 +118,10 @@ struct Renderer {
     int scModel = -1;
     Texture puff;                    // soft round blob for smoke, spray and lights
     alignas(16) u8 puffPix[16 * 16]; alignas(16) u32 puffPal[256];
+    // EMR HD: a soft-edged dark rectangle, the shadow under each car where there is no shadow map (the Vita)
+    Texture carShadow;
+    alignas(16) u8 carShadowPix[16 * 16]; alignas(16) u32 carShadowPal[256];
+    void drawCarShadows(const Race& r, const Camera& cam, float tanH, float tanV);
     // TV camera
     V3 tvPos; float tvS = 0; bool tvInit = false; int tvFocus = -1, tvCut = 0, tvBlocked = 0; float tvCheck = 0;
     bool sightBlocked(const Track& t, const V3& a, const V3& b) const;

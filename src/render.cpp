@@ -108,6 +108,16 @@ bool Renderer::loadCommon() {
     }
     puff.w = 16; puff.h = 16; puff.palette = puffPal; puff.pixels = puffPix;
     gfx::flushCache(puffPix, sizeof puffPix); gfx::flushCache(puffPal, sizeof puffPal);
+    // (EMR HD) the cars' shadow: solid in the middle, fading out over the outer part of each side
+    for (int i = 0; i < 256; i++) carShadowPal[i] = RGBA(0, 0, 0, i);
+    for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+        float dx = fabsf((x + 0.5f) / 8 - 1), dy = fabsf((y + 0.5f) / 8 - 1);
+        float ex = clampf((dx - 0.45f) / 0.55f, 0, 1), ey = clampf((dy - 0.45f) / 0.55f, 0, 1);
+        float a = clampf(1 - sqrtf(ex * ex + ey * ey), 0, 1);
+        carShadowPix[y * 16 + x] = (u8)(a * a * (3 - 2 * a) * 255);
+    }
+    carShadow.w = 16; carShadow.h = 16; carShadow.palette = carShadowPal; carShadow.pixels = carShadowPix;
+    gfx::flushCache(carShadowPix, sizeof carShadowPix); gfx::flushCache(carShadowPal, sizeof carShadowPal);
     // the textures used every frame go to video memory (fastest for the PSP's GPU)
     for (auto& t : tex) gfx::moveToFastMemory(t.tex);
     gfx::moveToFastMemory(font.tex);
@@ -757,6 +767,43 @@ void Renderer::drawSkyDome(const Race& r, u32 haze) {
     gfx::drawWorld(skyV.data(), (int)skyV.size(), PRIM_TRIANGLES, M4::identity());
 }
 
+// The cars' shadows where there is no shadow map (the Vita), as F1 2011 grounds its cars: a soft dark
+// patch on the road a little bigger than the car, pushed away from the sun (longer when it's low) and
+// darker in sunshine; under cloud, in the rain and at night only the faint patch right under the car.
+// Every car within 80 m in one draw.
+void Renderer::drawCarShadows(const Race& r, const Camera& cam, float tanH, float tanV) {
+    const gfx::Lighting& L = glassLight;           // (this scene's light, set by drawScene)
+    float sunAmt = clampf((L.sunCol[0] + L.sunCol[1] + L.sunCol[2]) / 2.4f, 0, 1);
+    float sz = fmaxf(L.sun.z, 0.3f);
+    V3 shift = V3(-L.sun.x / sz, -L.sun.y / sz, 0) * (0.45f * sunAmt);   // half the car's height along the light
+    float sl = len(shift);
+    if (sl > 1.6f) shift = shift * (1.6f / sl);
+    int alpha = (int)(255 * (0.38f + 0.34f * sunAmt));
+    WorldVertex* v = (WorldVertex*)gfx::frameAlloc((int)r.cars.size() * 6 * (int)sizeof(WorldVertex));
+    if (!v) return;
+    int o = 0;
+    for (const Car& c : r.cars) {
+        if ((int)(&c - &r.cars[0]) == hideCar) continue;
+        V3 rel = c.pos - cam.eye;
+        if (dot(rel, rel) > 80.0f * 80.0f) continue;
+        if (!visible(rel, c.def->lengthM, cam, tanH, tanV, 80)) continue;
+        V3 off = shift - c.up * dot(shift, c.up);     // along the ground under the car
+        float hl = c.def->lengthM * 0.54f + fabsf(dot(off, c.fwd)) * 0.5f;
+        float hw = 1.12f + fabsf(dot(off, c.left)) * 0.5f;
+        V3 m = rel + off + c.up * 0.05f;
+        V3 a = m + c.fwd * hl + c.left * hw, b = m + c.fwd * hl - c.left * hw, cc = m - c.fwd * hl - c.left * hw, d = m - c.fwd * hl + c.left * hw;
+        u32 col = RGBA(255, 255, 255, alpha);
+        WorldVertex A{0, 0, col, a.x, a.y, a.z}, B{1, 0, col, b.x, b.y, b.z}, C{1, 1, col, cc.x, cc.y, cc.z}, D{0, 1, col, d.x, d.y, d.z};
+        v[o++] = A; v[o++] = B; v[o++] = C; v[o++] = A; v[o++] = C; v[o++] = D;
+    }
+    if (!o) return;
+    gfx::frameTrim(v, o * (int)sizeof(WorldVertex));
+    gfx::bindTexture(&carShadow);
+    gfx::setBlend(true); gfx::setDepthWrite(false);
+    gfx::drawWorld(v, o, PRIM_TRIANGLES, M4::identity());
+    gfx::setDepthWrite(true); gfx::setBlend(false);
+}
+
 // The sun in the lens, as F1 2011 shows it: a bright disc with a wide halo, a line of coloured ghosts
 // through the middle of the screen and a warm wash, while the sun is on (or just off) the screen and no
 // grandstand, tree or building stands in front of it (checked a few times a second). Fades in and out.
@@ -1111,6 +1158,7 @@ void Renderer::drawScene(const Race& r, const Camera& cam, bool hidePlayer) {
       }
     }
     if (!sceneLite) { drawBoards(r, cam, tanH, tanV); drawPit(r, cam); if (!perf.potato) drawTrackLife(r, cam); }
+    if (!shadowsLive && !sceneLite && !perf.potato) drawCarShadows(r, cam, tanH, tanV);   // (EMR HD: the Vita)
     // cars
     for (const Car& c : r.cars) {
         if ((hidePlayer && c.player) || (int)(&c - &r.cars[0]) == hideCar) continue;

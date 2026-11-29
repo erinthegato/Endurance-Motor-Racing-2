@@ -95,6 +95,7 @@ void Career::begin(int nm, int cl, int diff, int mins) {
     base.manualPits = true; base.weekend = true;
     champ.begin(base);
     lastValid = false;
+    startSeasonStats();
 }
 
 void Career::apply() const {
@@ -133,6 +134,7 @@ RaceSettings Career::roundSettings() const {
     // (older careers were saved with race-only rounds)
     s.weekend = true;
     s.sessionMin = cfg.sessionMin;      // the player's session length (race settings), 30..60 min
+    g_careerRival = cur.rivalNum;       // (Race::start sharpens the rival's drivers)
     return s;
 }
 
@@ -164,6 +166,7 @@ bool Career::hire(int m, int seat) {
     Hire old = crew[seat];
     crew[seat] = market[m];
     market[m] = old;                      // the released driver goes back on the market
+    cur.hired++;
     return true;
 }
 
@@ -172,6 +175,7 @@ bool Career::sign(int o) {
     int slot = offers[o].title ? 0 : 1;
     sponsor[slot] = offers[o];
     offers[o].name = -1;
+    cur.signedUp++;
     return true;
 }
 
@@ -183,6 +187,8 @@ int Career::classPos() const {
 
 void Career::afterRace(const Race& r, const std::vector<int>& qualiOrder) {
     int rd = champ.round;
+    const ChampEntry* mine = champ.find(number);
+    int polesBefore = mine ? mine->poles : 0;
     champ.award(r, qualiOrder);
     // where we finished in class
     const Car& me = r.player();
@@ -191,6 +197,19 @@ void Career::afterRace(const Race& r, const std::vector<int>& qualiOrder) {
     float mult = CHAMP_ROUNDS[std::min(rd, CHAMP_ROUND_COUNT - 1)].mult;
     static const int PRIZE[10] = {250, 180, 140, 110, 90, 70, 55, 40, 30, 20};
     lastPos = pos;
+    // the season's numbers: the result, the pole, the rival
+    cur.races++;
+    if (pos == 1) cur.wins++;
+    if (pos <= 3) cur.podiums++;
+    if (me.rel.retired) cur.dnfs++;
+    mine = champ.find(number);
+    if (mine && mine->poles > polesBefore) cur.poles++;
+    for (auto& c : r.cars)
+        if (!c.player && cur.rivalNum && c.number == cur.rivalNum) {
+            int rp = 1;
+            for (auto& o : r.cars) if (o.def->cls == c.def->cls && o.position < c.position) rp++;
+            if (pos < rp) cur.rivalAhead++; else cur.rivalBehind++;
+        }
     inPrize = pos <= 10 ? (int)(PRIZE[pos - 1] * mult * (hyper(*this) ? 2.4f : 1.0f)) : 0;
     inSponsor = 0; inBonus = 0;
     for (auto& s : sponsor) if (s.name >= 0) { inSponsor += s.perRace; if (pos <= s.goal) inBonus += s.bonus; }
@@ -210,8 +229,91 @@ void Career::afterRace(const Race& r, const std::vector<int>& qualiOrder) {
         seasonEndBonus = cp >= 1 && cp <= 6 ? (int)(SEASON[cp - 1] * (hyper(*this) ? 2.0f : 1.0f)) : 0;
         money += seasonEndBonus;
         reputation += cp == 1 ? 6 : (cp <= 3 ? 3 : 1);
+        // the rival: ahead of them in the final standings pays a bonus and a little reputation;
+        // behind them costs nothing but the bragging rights
+        int rp = rivalClassPos();
+        cur.rivalPos = rp; cur.rivalBonus = 0; cur.rivalResult = 0;
+        if (rp > 0 && cp > 0) {
+            cur.rivalResult = cp < rp ? 1 : -1;
+            if (cp < rp) { cur.rivalBonus = hyper(*this) ? 600 : 250; money += cur.rivalBonus; reputation += 2; }
+        }
     }
     debtAfterRace();
+    if (champ.over()) endSeasonStats(classPos());
+}
+
+int g_careerRival = 0;
+
+int Career::rivalClassPos() const {
+    if (!cur.rivalNum) return 0;
+    int idx[48]; int n = champ.standings((CarClass)cls, idx, 48);
+    for (int k = 0; k < n; k++) if (champ.e[idx[k]].number == cur.rivalNum) return k + 1;
+    return 0;
+}
+
+const char* Career::rivalName() const {
+    return cur.rivalCar >= 0 && cur.rivalCar < CAR_COUNT ? CARS[cur.rivalCar].make : "";
+}
+
+// the rival: a team in our class of about our pace. After a season, the team that finished just ahead
+// of us (or just behind, for the champions); in the first season, picked by our reputation (a new team
+// starts against the midfield). Never our own second car, and a different team from last year's.
+void Career::pickRival(int lastPos, const int* lastOrder, int lastN) {
+    int prevNum = cur.rivalNum;
+    // the class's other teams (each by its first car): not ours, not the entry we took over, not last year's
+    int candNum[48], candCar[48], n = 0;
+    for (int i = 0; i < CAR_PICK && n < 48; i++) {
+        const CarDef& d = CARS[i];
+        if (d.era != cls || d.career || i == skipCar || i == carIndex()) continue;
+        int num = d.numbers[0];
+        if (num == number || num == prevNum) continue;
+        candNum[n] = num; candCar[n] = i; n++;
+    }
+    cur.rivalNum = 0; cur.rivalCar = -1;
+    if (!n) return;
+    auto take = [&](int num) { for (int k = 0; k < n; k++) if (candNum[k] == num) { cur.rivalNum = num; cur.rivalCar = candCar[k]; return true; } return false; };
+    if (lastOrder && lastN > 0 && lastPos > 0) {
+        // last year's standings (car numbers, in order): the team just ahead of us, else just behind
+        for (int d : {-1, 1, -2, 2, -3, 3}) {
+            int k = lastPos - 1 + d;
+            if (k >= 0 && k < lastN && take(lastOrder[k])) return;
+        }
+    }
+    // no standings yet: the grid order of the class stands in for pace; more reputation, a rival further up
+    float frontness = std::min(1.0f, reputation / 30.0f);
+    int target = (int)((0.55f - 0.45f * frontness) * (n - 1) + 0.5f) + irnd(3) - 1;
+    target = std::max(0, std::min(n - 1, target));
+    cur.rivalNum = candNum[target]; cur.rivalCar = candCar[target];
+}
+
+void Career::startSeasonStats() {
+    SeasonStat fresh;
+    fresh.season = season; fresh.cls = cls; fresh.moneyStart = money;
+    fresh.rivalNum = cur.rivalNum;            // (so pickRival skips the last one)
+    cur = fresh;
+    pickRival();
+}
+
+void Career::endSeasonStats(int cp) {
+    if (cur.done) return;
+    cur.classPos = cp; cur.moneyEnd = money; cur.done = 1;
+    if (histN < CAREER_HIST) hist[histN++] = cur;
+    else { for (int i = 1; i < CAREER_HIST; i++) hist[i - 1] = hist[i]; hist[CAREER_HIST - 1] = cur; }
+    life.seasons++; life.races += cur.races; life.wins += cur.wins; life.poles += cur.poles; life.podiums += cur.podiums;
+    life.dnfs += cur.dnfs; life.hired += cur.hired; life.signedUp += cur.signedUp;
+    if (cp == 1) life.titles++;
+    if (cur.rivalResult > 0) life.rivalsBeaten++;
+    if (cur.rivalResult < 0) life.rivalsLost++;
+    if (cp > 0 && (life.bestPos == 0 || cp < life.bestPos)) life.bestPos = cp;
+}
+
+CareerLife Career::lifetime() const {
+    CareerLife t = life;
+    if (!cur.done) {
+        t.races += cur.races; t.wins += cur.wins; t.poles += cur.poles; t.podiums += cur.podiums; t.dnfs += cur.dnfs;
+        t.hired += cur.hired; t.signedUp += cur.signedUp;
+    }
+    return t;
 }
 
 float g_debtLeaveP = DEBT_LEAVE_P;      // (tests can force the odds)
@@ -246,12 +348,21 @@ void Career::debtAfterRace() {
 }
 
 void Career::newSeason() {
+    // last season's final class order (car numbers), for picking the next rival
+    int idx[48], order[48]; int n = champ.standings((CarClass)cls, idx, 48);
+    for (int k = 0; k < n; k++) order[k] = champ.e[idx[k]].number;
+    int lastPos = classPos();
+    if (!cur.done && champ.over()) endSeasonStats(lastPos);
     season++;
     RaceSettings base = champ.base;
     champ.begin(base);
     for (auto& s : sponsor) s = Sponsor();          // contracts run for one season
     newOffers(); newMarket();
     lastValid = false;
+    int prevRival = cur.rivalNum;
+    SeasonStat fresh; fresh.season = season; fresh.cls = cls; fresh.moneyStart = money; fresh.rivalNum = prevRival;
+    cur = fresh;
+    pickRival(lastPos, order, n);
 }
 
 bool Career::save(const char* path) const {
@@ -269,10 +380,21 @@ bool Career::load(const char* path) {
     Career c;
     bool ok = n > 0 && n <= (long)sizeof c && fread(&c, 1, (size_t)n, f) == (size_t)n && c.magic == 0x52414343 && c.active;
     fclose(f);
-    // version 1 (before the debt rules) is this layout without the debt fields at the end: whatever its
-    // padding wrote over them is reset
-    if (ok && c.version == 1 && n >= (long)offsetof(Career, debt)) { c.debt = CareerDebt(); c.version = CAREER_VERSION; }
+    // older versions are this layout cut short: version 1 stops before the debt fields, version 2 before
+    // the rival and history. Whatever their padding wrote over the newer fields is reset, and the season
+    // being run gets what can be read back (the standings' wins and poles) and a rival.
+    bool old = false;
+    if (ok && c.version == 1 && n >= (long)offsetof(Career, debt)) { c.debt = CareerDebt(); old = true; }
+    else if (ok && c.version == 2 && n >= (long)offsetof(Career, cur)) old = true;
     else if (!(ok && c.version == CAREER_VERSION && n == (long)sizeof c)) return false;
+    if (old) {
+        c.cur = SeasonStat(); c.histN = 0; c.life = CareerLife();
+        for (auto& h : c.hist) h = SeasonStat();
+        c.version = CAREER_VERSION;
+        c.cur.season = c.season; c.cur.cls = c.cls; c.cur.moneyStart = c.money; c.cur.races = c.champ.round;
+        if (const ChampEntry* e = c.champ.find(c.number)) { c.cur.wins = e->wins; c.cur.poles = e->poles; }
+        c.pickRival();
+    }
     *this = c;
     return true;
 }

@@ -26,7 +26,7 @@ struct Hire { Driver d; int salary = 0; bool free = true; };                    
 
 // in debt: a race of grace to get the money back, then unpaid team-mates and sponsors may walk out,
 // and a third race in a row that ends in the red (or debt past the floor) folds the team
-static const int CAREER_VERSION = 2;      // 2: the debt fields (a version 1 save loads as a prefix)
+static const int CAREER_VERSION = 3;      // 2: the debt fields; 3: the rival and the team history (older saves load as a prefix)
 static const int DEBT_RACES_MAX = 3;
 static const float DEBT_LEAVE_P = 0.35f;  // each unpaid team-mate, per race in debt after the first
 struct CareerDebt {
@@ -38,6 +38,22 @@ struct CareerDebt {
     Driver gone[2];             // who left (seats 1, 2)
     int goneSponsor[2] = {-1, -1};
 };
+
+// one season of the team's history (cur: the season being run; done once it went into hist)
+struct SeasonStat {
+    int season = 0, cls = 0, classPos = 0, races = 0, wins = 0, poles = 0, podiums = 0, dnfs = 0;
+    int moneyStart = 0, moneyEnd = 0, hired = 0, signedUp = 0;
+    int rivalCar = -1, rivalNum = 0, rivalAhead = 0, rivalBehind = 0, rivalPos = 0, rivalResult = 0, rivalBonus = 0;
+    int done = 0;
+};
+// lifetime totals (seasons that went into the history)
+struct CareerLife {
+    int seasons = 0, races = 0, wins = 0, poles = 0, podiums = 0, dnfs = 0, titles = 0, hired = 0, signedUp = 0;
+    int rivalsBeaten = 0, rivalsLost = 0, bestPos = 0;
+};
+static const int CAREER_HIST = 12;       // seasons kept in the history (older ones still count in the totals)
+static const float RIVAL_SKILL = 1.012f; // the rival's drivers are a little sharper than the rest
+extern int g_careerRival;                // the rival's race number for the next career race (Race::start reads it)
 
 struct Career {
     int magic = 0x52414343;     // 'CCAR'
@@ -58,7 +74,11 @@ struct Career {
     int lastPos = 0, inPrize = 0, inSponsor = 0, inBonus = 0, outRunning = 0, outSalaries = 0, outRepairs = 0;
     bool lastValid = false;
     int seasonEndBonus = 0;
-    CareerDebt debt;            // (version 2; keep it last: older saves stop just before it)
+    CareerDebt debt;            // (version 2; older saves stop just before it)
+    // version 3: the season's rival and the team's history (keep them last: older saves stop before them)
+    SeasonStat cur;
+    SeasonStat hist[CAREER_HIST]; int histN = 0;
+    CareerLife life;
 
     void begin(int name, int cls, int difficulty, int raceMin);
     void apply() const;                      // our car's name, number, colour and upgrades into CARS
@@ -79,6 +99,12 @@ struct Career {
     int debtFloor() const { return cls == ERA_HYPER ? -8000 : -3000; }     // twice the starting budget
     int racesLeftInDebt() const { return money < 0 ? DEBT_RACES_MAX - debt.races : DEBT_RACES_MAX; }
     void debtAfterRace();                    // the consequences of ending a race in the red
+    void pickRival(int lastPos = 0, const int* lastOrder = nullptr, int lastN = 0);   // this season's rival
+    void startSeasonStats();                 // cur: a fresh season (money, rival)
+    void endSeasonStats(int cp);             // the season into the history and the totals
+    CareerLife lifetime() const;             // the totals with the season being run
+    int rivalClassPos() const;               // the rival's place in the class standings (0: none)
+    const char* rivalName() const;           // its make (the team on the car lists)
     bool save(const char* path) const;
     bool load(const char* path);
 };

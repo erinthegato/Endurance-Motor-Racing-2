@@ -4,6 +4,7 @@
 #include "game.h"
 #include "clip.h"
 #include "setups.h"
+#include "records.h"
 #include <cstdio>
 #include <cstring>
 #include <cmath>
@@ -259,6 +260,7 @@ const HubSpot HUB[] = {
     {-2.6f, 4.86f, -1.5708f, 2.0f, 3, "LOAD RACE"},       // the big screen on the back wall
     {6.93f, 3.4f, 3.14159f, 2.05f, 4, "SETTINGS"},        // the right wall, over the tool chest
     {6.93f, 1.0f, 3.14159f, 1.6f, 8, "SHOWROOM"},
+    {6.93f, 2.2f, 3.14159f, 1.75f, 10, "RECORDS"},        //   (by the tool chest)
     {6.93f, -1.0f, 3.14159f, 2.45f, 7, "TROPHIES"},       //   (over the trophy cabinet)
     {6.93f, -3.0f, 3.14159f, 1.6f, 5, "CREDITS"},
     {5.0f, -4.93f, 1.5708f, 1.9f, 9, "HEADQUARTERS"},     // by the door
@@ -387,6 +389,10 @@ void Game::walkHQLayout() {
     static const float CX[ERA_COUNT] = {-0.6f, 0.6f};         // (menu.cpp HQ_CAR_X: the model cars on the desk)
     for (int e = 0; e < ERA_COUNT; e++) w.stations.push_back({CX[e], 0.15f, 0.7f, e, ERA_SHORT[e], 1.25f});
     if (hqChosen) w.stations.push_back({0.0f, -3.35f, 0.9f, WST_LIST, "MAIN MENU", 2.0f});
+    // the two monitors on the left wall: the lap records, and the team's history (its numbers on the screen)
+    w.stations.push_back({-3.85f, -1.6f, 0.9f, WST_RECORDS, "RECORDS", 1.75f});
+    w.stations.push_back({-3.85f, 1.6f, 0.9f, WST_HISTORY, "TEAM HISTORY", 1.75f});
+    hqHistLoaded = hqHist.load(eraSave("career", era));
     w.place(0.0f, -2.3f, PI_ * 0.5f);
 }
 
@@ -397,6 +403,15 @@ void Game::updateWalkHQ(float dt, const Pad& p) {
     if (walker.nearSt >= 0 && walker.stations[walker.nearSt].id < ERA_COUNT) hqSel = walker.stations[walker.nearSt].id;
     if (use && t > 0.3f) {
         int id = walker.stations[walker.nearSt].id;
+        if (id == WST_RECORDS) { screen = SCR_RECORDS; recFrom = SCR_HQ; recTrack = set.track; recSes = 0; recCls = era; walkList = false; return; }
+        if (id == WST_HISTORY) {
+            // the team screen's history page (the career of this class), if there is one
+            if (career.load(eraSave("career", era))) {
+                careerMode = true; champMode = false; career.apply(); careerLivery();
+                screen = SCR_CAREER; careerPage = 6; sel = 0; t = 0; walker.scene = -1;
+            } else { snprintf(note, sizeof note, "No career in this class yet"); noteT = 2.5f; }
+            return;
+        }
         if (id < ERA_COUNT) chooseEra(id);
         screen = SCR_TITLE; sel = 0; t = 0; walkList = false; walker.scene = -1;   // (the garage: in at the door)
         return;
@@ -407,6 +422,36 @@ void Game::updateWalkHQ(float dt, const Pad& p) {
 
 void Game::drawWalkHQ(const V3& eye, const V3& fwd) {
     gfx::setDepthTest(true); gfx::setDepthWrite(true); gfx::setBlend(false); gfx::bindTexture(nullptr);
+    // the left wall's monitors: RECORDS (the class's best laps at the last track) and TEAM HISTORY
+    {
+        M4 rel = M4::translate(V3(0, 0, 0) - eye);
+        for (int k = 0; k < 2; k++) {
+            float my = k == 0 ? -1.6f : 1.6f;
+            M4 face = rel * M4::basis(V3(0, -1, 0), V3(0, 0, 1), V3(1, 0, 0), V3(-4.95f, my, 1.75f));
+            R.box3D(face, V3(-0.62f, -0.38f, -0.05f), V3(0.62f, 0.38f, 0.0f), RGBA(30, 32, 38));
+            R.quad3D(face * M4::translate(V3(0, 0, 0.003f)), -0.58f, -0.34f, 0.58f, 0.34f, RGBA(14, 20, 34));
+            gfx::setBlend(true); gfx::setDepthWrite(false);
+            char l[4][64]; int nl = 0;
+            if (k == 0) {
+                snprintf(l[nl++], 64, "RECORDS  %s", TRACKS[set.track % TRACK_COUNT].name);
+                for (int s2 = 0; s2 < REC_SESSIONS && nl < 4; s2++) {
+                    const LapRecord* r = records::bestClass(TRACKS[set.track % TRACK_COUNT].id, era, s2);
+                    char t2[16]; if (r) formatTime(t2, r->time);
+                    snprintf(l[nl++], 64, "%s  %s", REC_SESSION_NAME[s2], r ? t2 : "-");
+                }
+            } else if (hqHistLoaded) {
+                CareerLife L = hqHist.lifetime();
+                snprintf(l[nl++], 64, "%s", TEAM_NAMES[hqHist.name % TEAM_NAME_COUNT]);
+                snprintf(l[nl++], 64, "Season %d  %d races", hqHist.season, L.races);
+                snprintf(l[nl++], 64, "Wins %d  Poles %d  Podiums %d", L.wins, L.poles, L.podiums);
+                if (hqHist.cur.rivalNum) snprintf(l[nl++], 64, "Rival %s #%d  %d-%d", hqHist.rivalName(), hqHist.cur.rivalNum, hqHist.cur.rivalAhead, hqHist.cur.rivalBehind);
+                else snprintf(l[nl++], 64, "Titles %d", L.titles);
+            } else { snprintf(l[nl++], 64, "TEAM HISTORY"); snprintf(l[nl++], 64, "No career in this class yet"); }
+            for (int i = 0; i < nl; i++)
+                R.text3D(face * M4::translate(V3(0, 0.22f - i * 0.15f, 0.008f)), l[i], i == 0 ? 0.085f : 0.07f, i == 0 ? W_GOLD : W_WHITE, true);
+            gfx::setBlend(false); gfx::setDepthWrite(true);
+        }
+    }
     for (int i = 0; i < (int)walker.stations.size(); i++) {
         const WalkStation& s = walker.stations[i];
         bool on = i == walker.nearSt;

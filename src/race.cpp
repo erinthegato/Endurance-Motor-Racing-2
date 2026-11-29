@@ -1,5 +1,6 @@
 #include "setupeng.h"
 #include "race.h"
+#include "career.h"
 #include "settings.h"
 #include <algorithm>
 #include <cstdio>
@@ -169,6 +170,7 @@ bool Race::start(const RaceSettings& s0, Session ses, const std::vector<int>* gr
         c.number = entries[order[k]].second;
         c.player = order[k] == 0;
         c.skill = SKILL[dl] * (0.985f + frand() * 0.03f);
+        if (s.career && !c.player && g_careerRival && c.number == g_careerRival) c.skill = fminf(c.skill * RIVAL_SKILL, fmaxf(c.skill, 0.998f));   // (career: the season's rival; never past the limit)
         c.throttleCap = POWER[dl];
         c.lineBias = (frand() - 0.5f) * 0.6f;
         c.gear = 1; c.rpm = c.def->idleRpm;

@@ -982,7 +982,7 @@ void Game::drawPlans() {
         char l2[150]; snprintf(l2, sizeof l2, "%s  |  %s", st.line[1], st.line[2]);
         R.font.drawCentre(SCREEN_W / 2, y0 + 196, l2, RGBA(150, 210, 255), 0.5f);
     }
-    R.font.drawCentre(SCREEN_W / 2, y0 + h - 10, "In the race: the PIT RADIO (tap the rear pad, or hold SELECT) calls a plan", W_DIM, 0.5f);
+    R.font.drawCentre(SCREEN_W / 2, y0 + h - 10, "In the race: the PIT RADIO (right stick left, or hold SELECT) calls a plan", W_DIM, 0.5f);
     gfx::drawFill2D(0, SCREEN_H - 18, SCREEN_W, 18, RGBA(0, 0, 0, 140));
     R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 15, "UP/DOWN  row     LEFT/RIGHT  change     X  select     O  back to the pits", W_DIM, 0.6f);
     gfx::setBlend(false); gfx::setDepthTest(true);

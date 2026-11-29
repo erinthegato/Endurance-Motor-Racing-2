@@ -1234,6 +1234,47 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 3; i++) frame(sel);
         { Pad q{}; frame(q); }
         check(w1 != w0 && me.wantPit == w0 && !g.radioOpen, "a quick press boxes, another stays out, no menu");
+        // 13. the right stick: left opens, up / down pick (one step a push, repeat when held), right chooses,
+        //     left closes; drift and a stick hovering short of the centre do nothing
+        {
+            auto rs = [&](float x, float y, int n = 1) { Pad q{}; q.rstickX = x; q.rstickY = y; for (int i = 0; i < n; i++) frame(q); };
+            g.pitPlanSel = -1; me.wantPit = false;
+            rs(0.35f, -0.4f, 60); rs(-0.45f, 0.3f, 60); rs(0, 0);
+            check(!g.radioOpen, "rstick: drift (under half travel, 4 s) does nothing");
+            rs(-0.7f, 0.1f, 20);
+            check(g.radioOpen && !g.radioByButton && g.radioSel == Game::PR_PLAN1, "rstick: left opens it, on Plan 1 (held: no toggle)");
+            rs(-0.3f, 0, 5); rs(0, 0.7f);
+            check(g.radioSel == Game::PR_PLAN1, "rstick: not back to the centre (0.3): the next push doesn't fire");
+            rs(0.05f, 0.05f); rs(0, 0.7f); rs(0, 0.25f); rs(0, 0.7f);
+            check(g.radioSel == Game::PR_PLAN2, "rstick: back at centre, down: one row; hovering at 0.25 doesn't re-arm");
+            rs(0, 0); rs(0, 0.9f, 3); rs(0, 0);
+            check(g.radioSel == Game::PR_PLAN3, "rstick: a short push down: one row (Plan 3)");
+            rs(0, -0.8f); rs(0, -0.8f, 11);                      // 0.4 s: the first only
+            check(g.radioSel == Game::PR_PLAN2, "rstick: up, held 0.4 s: still one row");
+            rs(0, -0.8f, 4);                                      // past the delay: repeats
+            int held = g.radioSel; rs(0, 0);
+            check(held != Game::PR_PLAN2, "rstick: up held: repeats");
+            printf("pitradio: rstick held up -> row %d\n", held);
+            g.radioSel = Game::PR_PLAN1; rs(0, 0.8f); rs(0, 0);
+            rs(0.9f, 0);
+            check(!g.radioOpen && g.pitPlanSel == 1 && me.wantPit, "rstick: right chooses: Plan 2 called, box this lap");
+            rs(0, 0); rs(0.9f, 0, 10); rs(0, 0);
+            check(!g.radioOpen, "rstick: right with it closed: nothing");
+            rs(-0.8f, 0); rs(0, 0);
+            check(g.radioOpen && g.radioSel == Game::PR_PLAN2, "rstick: left opens on the called plan");
+            rs(-0.8f, 0); rs(0, 0);
+            check(!g.radioOpen && g.pitPlanSel == 1, "rstick: left again closes it, nothing chosen");
+            // the stick doesn't steer: the player driving, only the right stick pushed
+            g.aiDrivesPlayer = false;
+            for (int i = 0; i < 20; i++) frame(Pad{});
+            float s0 = me.steer; rs(1, 0, 20); float s1 = me.steer; rs(0, 0); rs(-0.8f, 0); rs(0, 0);
+            printf("pitradio: steer centre %.3f, right stick right %.3f\n", s0, s1);
+            check(fabsf(s1 - s0) < 0.05f, "rstick: doesn't steer");
+            g.aiDrivesPlayer = true; g.radioOpen = false;
+            printf("pitradio: hint width %d (box 176)\n", g.R.font.width("R stick: up / down, > choose, < close", 0.44f));
+            check(g.R.font.width("R stick: up / down, > choose, < close", 0.44f) <= 162, "the hint fits the box");
+            g.pitPlanSel = -1; me.wantPit = false;
+        }
         // 14. the answers against the race
         char b[96]; std::vector<std::string> clips;
         g.askAnswer(Game::ASK_FUEL, b, sizeof b, clips);

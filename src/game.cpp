@@ -593,7 +593,7 @@ void Game::updateRace(float dt, const Pad& p) {
     Car& me = race.player();
     bool manage = me.plan.aiDrives && !aiDrivesPlayer;
     radioTick();      // [walk] the engineer reading out a called pit plan, clip by clip
-    // the race camera: look to apex and the cockpit rumble (Settings); the right stick does nothing in the car
+    // the race camera: look to apex and the cockpit rumble (Settings); the right stick is the pit radio's (pitRadioStick)
     R.lookApex = cfg.lookApex; R.rumble = cfg.rumble;
     if (pressed(p, &Pad::start) || tapIn(p, SCREEN_W - 130, 0, SCREEN_W, 50)) { radioOpen = false; screen = SCR_PAUSE; sel = 0; raceAudio(); return; }
     if (manage && race.session == SES_RACE) updateManager(p);
@@ -621,7 +621,7 @@ void Game::updateRace(float dt, const Pad& p) {
     }
     // the PIT RADIO (see game.h): the pit button -- a quick press asks to box (on letting go); held a
     // moment, the radio opens (up / down pick while it's held, letting go chooses) -- and the rear touch
-    // pad / the PC mouse (pitRadioTouch). Up and down don't change the engine map or the DRS while the
+    // pad / the PC mouse (pitRadioTouch), and the right stick (pitRadioStick). Up and down don't change the engine map or the DRS while the
     // button holds it open; opened from the rear pad, the d-pad and sticks drive as ever
     {
         bool allowed = !manage && !race.qte.on;
@@ -643,6 +643,7 @@ void Game::updateRace(float dt, const Pad& p) {
         if (!pitHeld) askHold = 0;
         askPitHeld = pitHeld;
         pitRadioTouch(p, dt, allowed);
+        pitRadioStick(p, dt, allowed);
         if (radioOpen) {
             radioIdle += dt;
             bool close = !allowed || pressed(p, &Pad::circle) || (radioIdle >= RADIO_IDLE && !(radioByButton && pitHeld));
@@ -2224,6 +2225,29 @@ void Game::pitRadioTouch(const Pad& p, float dt, bool allowed) {
     }
 }
 
+// The right stick: LEFT opens the radio (open: closes it), UP / DOWN pick, RIGHT chooses. A push fires
+// once it passes RS_FIRE of travel on its main axis, then nothing more until the stick is back inside
+// RS_REARM of the centre -- so a drifting stick (or one let go that springs past centre) does nothing.
+// Up / down held past RS_FIRE repeat (after RS_DELAY, then every RS_RATE)
+void Game::pitRadioStick(const Pad& p, float dt, bool allowed) {
+    float x = p.rstickX, y = p.rstickY, ax = fabsf(x), ay = fabsf(y);
+    if (!rsArmed) {
+        if (ax < RS_REARM && ay < RS_REARM) { rsArmed = true; rsDir = 0; return; }
+        // held: up / down repeat while it stays pushed that way
+        bool still = (rsDir == 1 && y <= -RS_FIRE) || (rsDir == 2 && y >= RS_FIRE);
+        if (still && radioOpen && allowed && (rsRepeat -= dt) <= 0) { pitRadioMove(rsDir == 1 ? -1 : 1); rsRepeat = RS_RATE; }
+        return;
+    }
+    if (ax < RS_FIRE && ay < RS_FIRE) return;
+    rsArmed = false; rsRepeat = RS_DELAY;
+    rsDir = ax >= ay ? (x < 0 ? 3 : 4) : (y < 0 ? 1 : 2);      // 1 up, 2 down, 3 left, 4 right
+    if (!allowed) return;
+    if (rsDir == 3) { if (radioOpen) radioOpen = false; else pitRadioOpen(false); }
+    else if (!radioOpen) return;
+    else if (rsDir == 4) pitRadioPick();
+    else pitRadioMove(rsDir == 1 ? -1 : 1);
+}
+
 void Game::drawPitRadio() {
     static const char* TY_SHORT[TY_COUNT] = {"Soft", "Med", "Hard", "Inter", "Wet"};
     int rows[PR_COUNT], n = pitRadioRows(rows);
@@ -2256,5 +2280,5 @@ void Game::drawPitRadio() {
         if (r == radioSel) gfx::drawFill2D(x + 3, ry - 1, w - 6, RH, RGBA(80, 180, 255, 225));
         R.font.draw(x + 8, ry, b, r == radioSel ? RGBA(10, 14, 20) : col, 0.56f);
     }
-    R.font.draw(x + 7, y + h - 11, radioByButton ? "up / down, let go to choose" : "swipe up / down, tap: choose   O: close", DIM, 0.44f);
+    R.font.draw(x + 7, y + h - 11, radioByButton ? "up / down, let go to choose" : "R stick: up / down, > choose, < close", DIM, 0.44f);
 }

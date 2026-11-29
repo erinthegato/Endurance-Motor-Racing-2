@@ -225,6 +225,9 @@ struct Game {
     //   hardly moves, with no second finger landing with it), SWIPE up / down on the rear pad to pick, TAP
     //   again to choose; O closes it, and it closes by itself after 6 s untouched. The sticks / d-pad
     //   keep driving.
+    //   RIGHT STICK (Vita / pad): push LEFT to open it (open: LEFT closes it), UP / DOWN to pick a row,
+    //   RIGHT to choose. One step per push: past half travel it fires, and it fires again only once the
+    //   stick is back near the centre (drift never fires anything); up / down held repeats.
     //   Buttons: hold the pit button (SELECT; the PC's Tab or a controller's Back, as before) a moment,
     //   up / down while holding, let go to choose. A quick press of it is still "box this lap".
     // The rows: Plan 1-4 and Cancel plan (the race only), then Gaps, Fuel, Weather, Tyres, Plan status.
@@ -247,6 +250,10 @@ struct Game {
     void pitRadioMove(int d);                       // -1 up, +1 down (among the rows shown)
     void pitRadioPick();                            // the highlighted row: call the plan / ask; closes
     void pitRadioTouch(const Pad& p, float dt, bool allowed);   // the rear pad
+    void pitRadioStick(const Pad& p, float dt, bool allowed);   // the right stick
+    bool rsArmed = true; int rsDir = 0; float rsRepeat = 0;     // the right stick: back at centre, its held push, repeat clock
+    static constexpr float RS_FIRE = 0.5f, RS_REARM = 0.15f;    // fires past this much travel, re-arms inside this
+    static constexpr float RS_DELAY = 0.40f, RS_RATE = 0.13f;   // up / down held: first repeat, then every
     void askAnswer(int item, char* text, int n, std::vector<std::string>& clips) const;
     void askEngineer(int item);
     void drawPitRadio();

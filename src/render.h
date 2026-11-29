@@ -3,6 +3,7 @@
 #pragma once
 #include "race.h"
 #include <vector>
+#include <cstdlib>
 
 enum CamMode { CAM_CHASE = 0, CAM_FAR, CAM_COCKPIT, CAM_COUNT, CAM_TV = 10 };
 
@@ -78,7 +79,8 @@ struct Renderer {
     // the crew texture with each team's palette (8 KB on the GPU each; the pixels are shared)
     // (keyed by the pixels too: the crew and the driver have different textures)
     struct CrewPal { const void* pixels; u32 main, second; Texture tex; u32 pal[256] __attribute__((aligned(16))); };
-    CrewPal crewPal[48]; int crewPalCount = 0;      // (emptied with the cars: each race fills its own)
+    static const int CREW_PALS = 192;               // (a 40-car race: ~20 teams' crews, drivers, flaps and the wheels' compounds)
+    CrewPal crewPal[CREW_PALS]; int crewPalCount = 0;      // (emptied with the cars: each race fills its own)
     const Texture* teamTexture(const Texture* tex, u32 main, u32 second);
     // the driver in the car, made in Blender (tools/blender/cockpit_parts.py -> tools/gen_cockpit.py):
     // helmet, HANS, shoulders and arms in the team's colours; not drawn from his own seat
@@ -100,6 +102,18 @@ struct Renderer {
     void freeCarsExcept(int keep);   // the menus: one car only
     bool carHasDoors(int idx) const { return idx >= 0 && idx < 48 && carLoaded[idx] && carMesh[idx].loaded() && carMesh[idx].doorCount > 0; }
     void prewarmCars(const Race& r); // every car's textures up to the GPU now (behind a title card), not on the first frame it is seen
+    // the scene's palette textures up to the GPU behind a loading screen or title card, not on the first
+    // frame each is seen (a race's first frame used to upload ~1.3 M texels at once; the cockpit 0.5 M
+    // more the first time it was chosen): the circuit's ground, every car's own model, the wheels,
+    // cockpits, steering wheels, safety car, fuel rig, crew. prepareBegin lists them; prepareStep
+    // uploads until maxMs is used (true when all are up); prepareScene does it all at once.
+    void prepareBegin(const Race& r);
+    bool prepareStep(double maxMs);
+    void prepareScene(const Race& r) { prepareBegin(r); prepareStep(1e9); }
+    int prepared() const { return prepNext; }
+    int preparing() const { return (int)prepList.size(); }
+    std::vector<const Texture*> prepList; int prepNext = 0;
+    bool prepareOff = getenv("EMR_NOPREPARE") != nullptr;   // (tests: to compare with uploading on first sight)
     std::vector<WorldVertex> pitVerts; V3 pitOrigin;
     int scModel = -1;
     Texture puff;                    // soft round blob for smoke, spray and lights
@@ -122,6 +136,7 @@ struct Renderer {
     void speedShake(const Race& r, const Car& c, float dt, float& sx, float& sy);
     V3 camRight, camUp;             // camera axes for this frame
     std::vector<int> visChunks;     // chunks on screen this frame
+    std::vector<int> mainChunks; Camera mainCam; float mainTanH = 1, mainTanV = 1;   // the main view's (not a mirror's), for the tests
     // the horizon: far hills, mountains and city blocks round the circuit, and a ground skirt out to them
     std::vector<WorldVertex> horizonV;
     const void* horizonTrack = nullptr; u32 horizonHaze = 0; float horizonBase = 0;

@@ -350,11 +350,65 @@ void Renderer::prewarmCars(const Race& r) {
     gfx::bindTexture(nullptr);
 }
 
+void Renderer::prepareBegin(const Race& r) {
+    prepList.clear(); prepNext = 0;
+    auto add = [&](const Texture* t) {
+        if (!t || !t->pixels || !t->palette) return;
+        for (const Texture* o : prepList) if (o->pixels == t->pixels && o->palette == t->palette) return;
+        prepList.push_back(t);
+    };
+    auto addModel = [&](const Model& m) { for (int i = 0; i < m.lodCount; i++) add(&m.lod[i].tex); };
+    for (int i = 0; i < 4; i++) add(&tex[i].tex);    // the circuit's ground: asphalt, grass, gravel, kerb
+    add(&puff);
+    bool era[ERA_COUNT] = {};
+    for (const Car& c : r.cars) {
+        int idx = (int)(c.def - CARS);
+        // (a car drawn from its Blender model uploaded that at load: its plain model's pictures are only
+        // needed for a broken-off nose or the ghost, rare enough for the budget -- but yours is also drawn
+        // in the cockpit and the mirrors)
+        if (idx >= 0 && idx < CAR_COUNT && carLoaded[idx] && (!carMesh[idx].loaded() || idx == hdCar)) addModel(carModel[idx]);
+        era[c.def->era % ERA_COUNT] = true;
+    }
+    for (int e = 0; e < ERA_COUNT; e++) if (era[e]) { addModel(eraWheel[e]); addModel(steering[e]); addModel(flap[e]); addModel(safetyCar[e]); addModel(driverEra[e]); }
+    for (int i = 0; i < PROP_COUNT; i++) addModel(prop[i]);   // the scenery: trees, stands, gantries, buildings
+    addModel(wheel); addModel(cockpit[0]); addModel(cockpit[1]); addModel(driver); addModel(fuelRig); addModel(pitCrew);
+    if (poseCount[0]) addModel(pose[0][0]);
+    if (poseFarCount[0]) addModel(poseFar[0][0]);
+    // the team-coloured ones (the same pixels with each team's palette), as the drawing asks for them:
+    // the wheels' sidewall stripe per compound on track, the flap, the driver (the two near levels),
+    // the pit crew
+    static const u32 STRIPE[TY_COUNT] = {RGBA(225, 30, 30), RGBA(250, 205, 20), RGBA(240, 240, 238), RGBA(40, 190, 60), RGBA(30, 110, 240)};
+    for (const Car& c : r.cars) {
+        int e = c.def->era % ERA_COUNT;
+        const Model& wm = eraWheel[e].lodCount ? eraWheel[e] : wheel;
+        u32 sc0 = STRIPE[c.tyre < 0 || c.tyre >= TY_COUNT ? 0 : c.tyre];
+        for (int l = 0; l < wm.lodCount; l++) add(teamTexture(&wm.lod[l].tex, sc0, sc0));
+        u32 mn, sc; teamColours(c.def, mn, sc);
+        if (flap[e].lodCount) add(teamTexture(&flap[e].lod[0].tex, mn ? mn : RGBA(26, 26, 28), sc));
+        const Model& dr = driverEra[e].lodCount ? driverEra[e] : driver;
+        u32 dm = c.def->career ? (mn ? mn : RGBA(30, 30, 34)) : mn;
+        for (int l = 0; l < dr.lodCount && l < 2; l++) add(teamTexture(&dr.lod[l].tex, dm, sc));
+        if (poseCount[0]) add(teamTexture(&pose[0][0].lod[0].tex, mn, sc));
+        if (pitCrew.lodCount) add(teamTexture(&pitCrew.lod[0].tex, mn, sc));
+    }
+}
+
+bool Renderer::prepareStep(double maxMs) {
+    if (prepareOff) { prepNext = (int)prepList.size(); return true; }
+    double t0 = sys::timeSec();
+    while (prepNext < (int)prepList.size()) {
+        gfx::prepareTexture(prepList[prepNext++]);
+        if ((sys::timeSec() - t0) * 1000 > maxMs) break;
+    }
+    return prepNext >= (int)prepList.size();
+}
+
 void Renderer::freeCars() {
     ghostFor = -1; std::vector<ModelVertex>().swap(ghostVerts);
     crewPalCount = 0;                             // the team / compound palettes are made again as needed
     for (int i = 0; i < CAR_COUNT; i++) if (carLoaded[i]) { carModel[i].unload(); carMesh[i].unload(); carLoaded[i] = false; }
     std::vector<WorldVertex>().swap(pitVerts);   // the pit lane mesh is rebuilt for the next circuit
+    prepList.clear(); prepNext = 0;
     gfx::fastRelease(raceMark);
 }
 
@@ -903,6 +957,7 @@ void Renderer::drawScene(const Race& r, const Camera& cam, bool hidePlayer) {
         if (sceneLite && terrain && ch.count[MAT_ROAD] == 0) continue;            // the mirror: no open country
         if (visible(rel, ch.radius, cam, tanH, tanV, (terrain ? FAR_TERRAIN : FAR_TRACK) * perf.distance)) visChunks.push_back(i);
     }
+    if (!sceneLite && !sceneSide && !sceneMirrorX) { mainCam = cam; mainTanH = tanH; mainTanV = tanV; mainChunks = visChunks; }   // (the tests check what the main view drew)
 
     const Texture* matTex[MAT_COUNT] = {&tex[0].tex, &tex[3].tex, &tex[1].tex, &tex[2].tex, nullptr,
                                         t.desert ? &tex[2].tex : &tex[1].tex, nullptr};
@@ -2038,7 +2093,7 @@ const Texture* Renderer::teamTexture(const Texture* tex, u32 main, u32 second) {
     CrewPal* cp = nullptr;
     for (int i = 0; i < crewPalCount && !cp; i++)
         if (crewPal[i].pixels == tex->pixels && crewPal[i].main == main && crewPal[i].second == second) cp = &crewPal[i];
-    if (!cp && crewPalCount < 48) {
+    if (!cp && crewPalCount < CREW_PALS) {
         cp = &crewPal[crewPalCount++];
         cp->pixels = tex->pixels; cp->main = main; cp->second = second;
         memcpy(cp->pal, tex->palette, sizeof cp->pal);

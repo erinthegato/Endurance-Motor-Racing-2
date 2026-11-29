@@ -69,6 +69,7 @@ void Game::afterLoad() {
     afterLoadBegin();
     for (auto& c : race.cars) R.loadCar((int)(c.def - CARS));
     afterLoadEnd();
+    R.prepareScene(race);                 // (the pictures up to the GPU now, not on the first frames)
 }
 
 void Game::afterLoadBegin() {
@@ -191,6 +192,17 @@ void Game::frame(float dt, const Pad& pad) {
     update(dt, pad);
     trophies.update(dt);
     double tu1 = sys::timeSec();
+    // texture streaming: while a scene plays, a picture first seen mid-frame past this many texels goes
+    // up in full at the start of a later frame (an 8 x 8 stand-in meanwhile) instead of stalling this
+    // one; menus and loading screens upload at once (their pictures are wanted sharp straight away)
+#ifdef PLATFORM_DESKTOP
+    const long UPLOAD_BUDGET = 1024 * 1024;
+#else
+    const long UPLOAD_BUDGET = 512 * 512;      // (the Vita: one 512 x 512 picture's conversion a frame)
+#endif
+    bool streaming = screen == SCR_RACE || screen == SCR_WALK || screen == SCR_INTRO || screen == SCR_REPLAY;
+    static const bool noBudget = getenv("EMR_NOBUDGET") != nullptr;   // (tests: to compare)
+    gfx::setUploadBudget(streaming && !noBudget ? UPLOAD_BUDGET : 0);
     // music: menus, results, podium (its own tune), the highlights reel, and on track -- practice,
     // qualifying and the race -- through the circuit's PA speakers (Trackside music: Off / its level)
     bool pausedOpt = (screen == SCR_OPTIONS || screen == SCR_CONTROLS || screen == SCR_REALISM) && optionsFrom == SCR_PAUSE;

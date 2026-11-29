@@ -230,7 +230,12 @@ static const float GHOST_DT = 0.1f;
 
 enum Session { SES_PRACTICE = 0, SES_QUALI, SES_RACE };
 
-struct RaceMsg { char text[64]; float time; u32 color; };
+// race-control messages: one at a time in the middle of the screen. msgs[0] is the one showing, the
+// rest wait their turn (a short queue: duplicates dropped, the oldest routine one goes when it's full);
+// a message's radio call plays when it comes up, so the voice and the words go together
+struct RaceMsg { char text[64]; float time; u32 color; int radio = -1; int prio = 0; };
+static const int MSG_QUEUE = 4;        // the one showing and three waiting
+static const float MSG_TIME = 4.5f;
 struct Debris { V3 p, v; float yaw, pitch, spin, life, ground; int carIdx, part; };
 struct Particle { V3 p, v; float life, size; u32 color; int kind; };   // 0 smoke / dust, 1 spray, 2 shard, 3 spark, 4 flame
 
@@ -412,6 +417,8 @@ struct Race {
     float boxS(const Car& c) const;
     int bestTyreFor(float wetness) const;
     void message(const char* text, u32 color = 0xFFFFFFFF, int radio = -1);
+    void showingMsg();
+    void tickMessages(float dt);
     bool spinsOn = true;          // the player car can step out and spin (Controls setting)
     bool playerAtBox() const;
     void releasePlayer();                       // start the player's stop with the chosen plan

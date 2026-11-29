@@ -4,6 +4,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <algorithm>
+#include <cstddef>
 
 const char* TEAM_NAMES[] = {"Code 4 Endurance", "Gato Motorsport", "Midnight Racing", "Apex Endurance", "Northlight Racing",
     "Blue Hour Motorsport", "Redline Collective", "Sunrise Racing Team", "Ironclad Endurance", "Velvet Comet Racing",
@@ -210,6 +211,38 @@ void Career::afterRace(const Race& r, const std::vector<int>& qualiOrder) {
         money += seasonEndBonus;
         reputation += cp == 1 ? 6 : (cp <= 3 ? 3 : 1);
     }
+    debtAfterRace();
+}
+
+float g_debtLeaveP = DEBT_LEAVE_P;      // (tests can force the odds)
+float g_debtPullScale = 1.0f;
+
+void Career::debtAfterRace() {
+    debt.lost = 0; debt.goneSponsor[0] = debt.goneSponsor[1] = -1;
+    if (money >= 0) { debt.races = 0; debt.warned = 0; return; }
+    debt.races++;
+    if (debt.races >= 2) {
+        // unpaid: the team-mates may walk (the best paid first); a cheap rookie takes the seat
+        int order[2] = {0, 1};
+        if (crew[1].salary > crew[0].salary) { order[0] = 1; order[1] = 0; }
+        for (int k = 0; k < 2; k++) {
+            int s = order[k];
+            if (rnd() < g_debtLeaveP) {
+                debt.gone[s] = crew[s].d; debt.lost |= 1 << s;
+                Hire rookie = makeDriver(*this, 0.1f);
+                int cap = (int)(12 * (hyper(*this) ? 1.6f : 1.0f));
+                if (rookie.salary > cap) rookie.salary = cap;
+                crew[s] = rookie;
+            }
+        }
+        // sponsors pull out, more likely the deeper the hole: 20% just under zero, 60% at the floor
+        float depth = std::min(1.0f, (float)money / (float)debtFloor());
+        float p = (0.2f + 0.4f * depth) * g_debtPullScale;
+        for (int k = 0; k < 2; k++)
+            if (sponsor[k].name >= 0 && rnd() < p) { debt.goneSponsor[k] = sponsor[k].name; debt.lost |= 4 << k; sponsor[k] = Sponsor(); }
+    }
+    if (debt.races >= DEBT_RACES_MAX) { debt.bankrupt = 1; debt.why = 1; }
+    else if (money < debtFloor()) { debt.bankrupt = 1; debt.why = 2; }
 }
 
 void Career::newSeason() {
@@ -232,10 +265,14 @@ bool Career::save(const char* path) const {
 bool Career::load(const char* path) {
     FILE* f = fopen(path, "rb");
     if (!f) return false;
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
     Career c;
-    bool ok = fread(&c, sizeof c, 1, f) == 1 && c.magic == 0x52414343 && c.version == 1 && c.active;
+    bool ok = n > 0 && n <= (long)sizeof c && fread(&c, 1, (size_t)n, f) == (size_t)n && c.magic == 0x52414343 && c.active;
     fclose(f);
-    if (!ok) return false;
+    // version 1 (before the debt rules) is this layout without the debt fields at the end: whatever its
+    // padding wrote over them is reset
+    if (ok && c.version == 1 && n >= (long)offsetof(Career, debt)) { c.debt = CareerDebt(); c.version = CAREER_VERSION; }
+    else if (!(ok && c.version == CAREER_VERSION && n == (long)sizeof c)) return false;
     *this = c;
     return true;
 }

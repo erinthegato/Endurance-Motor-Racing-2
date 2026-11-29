@@ -222,10 +222,34 @@ static void swapDriver(Car& c) {
 void Race::message(const char* text, u32 color, int radio) {
     RaceMsg m;
     snprintf(m.text, sizeof(m.text), "%s", text);
-    m.time = 4.5f; m.color = color;
-    msgs.insert(msgs.begin(), m);
-    if (msgs.size() > 4) msgs.pop_back();
-    if (radio >= 0) radioPending = radio;
+    m.time = MSG_TIME; m.color = color; m.radio = radio;
+    // the red ones (penalties, retirements, a driving-time breach) matter more than the routine news
+    int cr = (int)(color & 0xFF), cg = (int)((color >> 8) & 0xFF);
+    m.prio = cr >= 240 && cg <= 110 ? 1 : 0;
+    // the same words again: the one showing stays up a little longer, a waiting one isn't queued twice
+    for (size_t i = 0; i < msgs.size(); i++)
+        if (!strcmp(msgs[i].text, m.text)) { if (i == 0) msgs[0].time = fmaxf(msgs[0].time, MSG_TIME); return; }
+    msgs.push_back(m);
+    if ((int)msgs.size() > MSG_QUEUE) {
+        // full: the oldest routine message still waiting makes room (or the oldest waiting at all)
+        size_t drop = 0;
+        for (size_t i = 1; i < msgs.size() - 1 && !drop; i++) if (msgs[i].prio == 0) drop = i;
+        if (!drop) drop = 1;
+        msgs.erase(msgs.begin() + drop);
+    }
+    if (msgs.size() == 1) showingMsg();
+}
+
+// one message at a time: the one showing runs its time, then the next comes up
+void Race::tickMessages(float dt) {
+    if (msgs.empty()) return;
+    msgs[0].time -= dt;
+    if (msgs[0].time <= 0) { msgs.erase(msgs.begin()); showingMsg(); }
+}
+
+// the message at the front has come up: its radio call goes with it
+void Race::showingMsg() {
+    if (!msgs.empty() && msgs[0].radio >= 0) { radioPending = msgs[0].radio; msgs[0].radio = -1; }
 }
 
 // ------------------------------------------------------------------ the engineer's commentary
@@ -861,8 +885,7 @@ void Race::addSlowZone(float s, float seconds) {
 
 // ------------------------------------------------------------------ race control
 void Race::raceControl(float dt) {
-    for (auto& m : msgs) m.time -= dt;
-    while (!msgs.empty() && msgs.back().time <= 0) msgs.pop_back();
+    tickMessages(dt);
     scCooldown -= dt;
     bool wasFormation = formation;
     moveSafetyCar(dt);

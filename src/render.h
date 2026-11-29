@@ -174,6 +174,9 @@ struct Renderer {
     void drawWeather(const Race& r, bool cockpit);
     Camera tvCamera(const Race& r, int focus, float dt);
     Camera cinematicCamera(const Race& r, const Car& c, float t);
+    static constexpr float MSG_MIN_SCALE = 0.55f;
+    float fitMessage(const char* text, char* out, int n, float& scale, float maxW) const;   // one line, smaller or cut short
+    void msgBand(const Race& r, float& L, float& R) const;    // where a race-control message may go
     void drawRaceInfo(const Race& r);
     void drawQte(const Race& r);
     void drawLaunch(const Race& r);   // the standing-start rev bar (launch.cpp)

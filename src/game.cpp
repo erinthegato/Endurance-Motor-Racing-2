@@ -1676,7 +1676,14 @@ void Game::updateCareer(int dx, int dy, bool ok, bool back, bool square) {
     }
     // the team screen
     if (careerPage == 0) {
+        // in debt for the first time this spell: the rules are on screen until X (or O)
+        if (career.money < 0 && !career.debt.warned && !career.broke()) {
+            if (ok || back) { career.debt.warned = 1; saveIt(); }
+            return;
+        }
         sel = (sel + dy + 7) % 7;
+        // a folded team: only a new start (X) or leaving
+        if (career.broke() && ok && sel != 6) { remove(eraSave("career", career.cls)); career.active = false; screen = SCR_CAREER_NEW; sel = 0; return; }
         if (back || (ok && sel == 6)) { saveIt(); screen = SCR_TITLE; sel = 2; t = 0; return; }
         if (dx && sel == 0) {
             // left / right on the next race: the length of the races from here on (laps, timed or the real length)
@@ -1711,13 +1718,13 @@ void Game::updateCareer(int dx, int dy, bool ok, bool back, bool square) {
     if (careerPage == 2 && (ok || square)) {
         int seat = ok ? 0 : 1;
         if (career.hire(sel, seat)) { saveIt(); snprintf(note, sizeof note, "Hired for seat %d", seat + 2); }
-        else snprintf(note, sizeof note, "Not enough money for the signing fee");
+        else snprintf(note, sizeof note, career.money < 0 ? "In debt: no hiring until the budget is back" : "Not enough money for the signing fee");
         noteT = 2.5f;
     }
     if (careerPage == 3 && ok) {
         int cost = career.upgradeCost(sel);
         if (career.buyUpgrade(sel)) { career.apply(); saveIt(); snprintf(note, sizeof note, "%s upgraded to level %d", UPGRADE_NAMES[sel], career.up[sel]); }
-        else snprintf(note, sizeof note, cost ? "Not enough money" : "Already at the top level");
+        else snprintf(note, sizeof note, !cost ? "Already at the top level" : career.money < 0 ? "In debt: no upgrades until the budget is back" : "Not enough money");
         noteT = 2.5f;
     }
 }

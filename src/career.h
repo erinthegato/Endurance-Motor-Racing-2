@@ -24,9 +24,24 @@ extern const char* UPGRADE_NAMES[UP_COUNT];
 struct Sponsor { int name = -1; int perRace = 0; int bonus = 0; int goal = 0; bool title = false; };   // bonus if we finish <= goal in class
 struct Hire { Driver d; int salary = 0; bool free = true; };                                        // salary per race
 
+// in debt: a race of grace to get the money back, then unpaid team-mates and sponsors may walk out,
+// and a third race in a row that ends in the red (or debt past the floor) folds the team
+static const int CAREER_VERSION = 2;      // 2: the debt fields (a version 1 save loads as a prefix)
+static const int DEBT_RACES_MAX = 3;
+static const float DEBT_LEAVE_P = 0.35f;  // each unpaid team-mate, per race in debt after the first
+struct CareerDebt {
+    int races = 0;              // races in a row that ended in debt
+    int warned = 0;             // the rules have been explained for this spell of debt
+    int bankrupt = 0;           // the team folded (the save ends when the player confirms)
+    int why = 0;                // 1: three races in debt, 2: past the floor
+    int lost = 0;               // the last race: 1/2 team-mate in seat 1/2 left, 4/8 title/partner sponsor pulled out
+    Driver gone[2];             // who left (seats 1, 2)
+    int goneSponsor[2] = {-1, -1};
+};
+
 struct Career {
     int magic = 0x52414343;     // 'CCAR'
-    int version = 1;
+    int version = CAREER_VERSION;
     bool active = false;
     int name = 0, cls = CLASS_GT3, number = 0;
     int money = 0, season = 1, reputation = 0;
@@ -43,6 +58,7 @@ struct Career {
     int lastPos = 0, inPrize = 0, inSponsor = 0, inBonus = 0, outRunning = 0, outSalaries = 0, outRepairs = 0;
     bool lastValid = false;
     int seasonEndBonus = 0;
+    CareerDebt debt;            // (version 2; keep it last: older saves stop just before it)
 
     void begin(int name, int cls, int difficulty, int raceMin);
     void apply() const;                      // our car's name, number, colour and upgrades into CARS
@@ -59,10 +75,15 @@ struct Career {
     int salaries() const;
     int classPos() const;                    // our place in the class standings
     int carIndex() const { return careerCarIndex(cls); }
-    bool broke() const { return money < -1000; }
+    bool broke() const { return debt.bankrupt != 0; }
+    int debtFloor() const { return cls == ERA_HYPER ? -8000 : -3000; }     // twice the starting budget
+    int racesLeftInDebt() const { return money < 0 ? DEBT_RACES_MAX - debt.races : DEBT_RACES_MAX; }
+    void debtAfterRace();                    // the consequences of ending a race in the red
     bool save(const char* path) const;
     bool load(const char* path);
 };
+
+extern float g_debtLeaveP, g_debtPullScale;    // the walk-out odds (tests force them)
 
 // a driver's rating 60..99 from their pace, for the menus
 int driverRating(const Driver& d);

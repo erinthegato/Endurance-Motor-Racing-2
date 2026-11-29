@@ -862,6 +862,28 @@ Camera Renderer::tvCamera(const Race& r, int focus, float dt) {
 }
 
 // ------------------------------------------------------------------ HUD: race control, car status
+// the strip a race-control message may use: between the car panel on the left and (the Vita) the
+// gaps panel on the right, so it never runs over them
+void Renderer::msgBand(const Race& r, float& L, float& R) const {
+    L = 6; R = SCREEN_W - 6;
+    if (!hudLight && !r.set.timeTrial) { L = 92; if (input::hasTouch()) R = SCREEN_W - 134; }
+}
+
+// a race-control message on one line: the usual size if it fits, a little smaller if that's enough,
+// else cut short with "..." -- never a second line. Returns the width drawn.
+float Renderer::fitMessage(const char* text, char* out, int n, float& scale, float maxW) const {
+    snprintf(out, n, "%s", text);
+    for (scale = 0.8f; scale > MSG_MIN_SCALE + 1e-4f && font.width(out, scale) > maxW; scale -= 0.02f) {}
+    if (scale < MSG_MIN_SCALE) scale = MSG_MIN_SCALE;
+    int len = (int)strlen(out);
+    while (len > 0 && font.width(out, scale) > maxW) {
+        len--;
+        while (len > 0 && out[len - 1] == ' ') len--;
+        snprintf(out + len, n - len, "...");
+    }
+    return (float)font.width(out, scale);
+}
+
 void Renderer::drawRaceInfo(const Race& r) {
     const Car& c = r.player();
     gfx::setDepthTest(false); gfx::setBlend(true);
@@ -885,17 +907,21 @@ void Renderer::drawRaceInfo(const Race& r) {
         gfx::drawFill2D(SCREEN_W / 2 - w / 2, 50, w, 20, fcol);
         font.drawCentre(SCREEN_W / 2, 51, flag, ftxt, 1.0f);
     }
-    // race control messages
-    for (int i = 0; i < (int)r.msgs.size(); i++) {
-        const RaceMsg& m = r.msgs[i];
+    // race control: one message at a time, always on one line (the rest wait their turn in r.msgs)
+    if (!r.msgs.empty()) {
+        const RaceMsg& m = r.msgs[0];
         float a = clampf(m.time, 0, 1);
-        float w = font.width(m.text, 0.8f) + 14;
-        float y = 74 + i * 17;
-        gfx::drawFill2D(SCREEN_W / 2 - w / 2, y, w, 15, RGBA(0, 0, 0, (int)(150 * a)));
-        font.drawCentre(SCREEN_W / 2, y, m.text, (m.color & 0xFFFFFFu) | ((u32)(255 * a) << 24), 0.8f);
+        float L, R; msgBand(r, L, R);
+        char line[sizeof m.text + 4]; float sc;
+        float w = fitMessage(m.text, line, sizeof line, sc, R - L - 14) + 14;
+        float cx = (L + R) * 0.5f;
+        gfx::drawFill2D(cx - w / 2, 74, w, 15, RGBA(0, 0, 0, (int)(150 * a)));
+        font.drawCentre(cx, 74 + (0.8f - sc) * 6, line, (m.color & 0xFFFFFFu) | ((u32)(255 * a) << 24), sc);
     }
     if (c.startDelay > 0 && r.countdown <= 0) font.drawCentre(SCREEN_W / 2, 150, "RUNNING TO THE CAR...", RGBA(255, 220, 60), 1.1f);
-    if (r.session != SES_RACE) { gfx::setBlend(false); gfx::setDepthTest(true); return; }
+    // (practice and qualifying get the same panels as the race: tyres, fuel, damage, the penalty and
+    // pit lines; only the time trial keeps its own clean screen)
+    if (r.set.timeTrial) { gfx::setBlend(false); gfx::setDepthTest(true); return; }
     // car status panel (left): tyres, fuel, damage (not in the light HUD)
     float x = 6, y = 52;
     if (hudLight) y = -44;                          // (what follows the panel moves up to where it was)
@@ -1083,8 +1109,24 @@ void Renderer::drawRelative(const Race& r) {
         snprintf(b, sizeof b, "#%d %s", o->number, o->def->make);
         font.drawRight(x + w - 5, ly, b, RGBA(190, 200, 215), 0.62f);
     };
+    if (r.session != SES_RACE) {
+        // practice / qualifying: the order is by best lap, so the gaps are lap times, not distance
+        auto lapLine = [&](const Car* o, float ly, bool front) {
+            if (!o) { font.draw(x + 5, ly, front ? "FASTEST" : "LAST", RGBA(190, 200, 215), 0.62f); return; }
+            u32 cc = o->def->cls == CLASS_HYPER ? RGBA(255, 90, 80) : RGBA(255, 170, 50);
+            gfx::drawFill2D(x + 5, ly + 3, 4, 8, cc);
+            if (o->bestLap > 0 && c.bestLap > 0) snprintf(b, sizeof b, "%s%.3f", front ? "-" : "+", fabsf(c.bestLap - o->bestLap));
+            else snprintf(b, sizeof b, "%s", o->bestLap > 0 ? "--" : "NO TIME");
+            font.draw(x + 12, ly, b, front ? RGBA(255, 255, 255) : RGBA(190, 200, 215), 0.66f);
+            snprintf(b, sizeof b, "#%d %s", o->number, o->def->make);
+            font.drawRight(x + w - 5, ly, b, RGBA(190, 200, 215), 0.62f);
+        };
+        lapLine(ahead, y + 2, true);
+        lapLine(behind, y + 15, false);
+    } else {
     line(ahead, y + 2, true);
     line(behind, y + 15, false);
+    }
     // stint and fuel
     float st = c.stint;
     float lf = r.lapFuel(c);

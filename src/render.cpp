@@ -1925,7 +1925,7 @@ void Renderer::drawHUD(const Race& r, int mode) {
         font.drawCentre(SCREEN_W / 2, 130, b, RGBA(255, 220, 60), 0.9f);
     }
     drawRaceInfo(r);
-    if (cfg.hudMode == 2 && !lean && !hudManage && r.session == SES_RACE) drawTelemetry(r);
+    if (cfg.hudMode == 2 && !lean && !hudManage && !r.set.timeTrial) drawTelemetry(r);
     drawQte(r);
     drawLaunch(r);
     gfx::setBlend(true); gfx::setDepthTest(false);

@@ -1723,6 +1723,8 @@ void Game::screenCareer(Panel& P) {
         }
         const char* items[6] = {"Sponsors", "Drivers", "Upgrades", "Livery", "Standings", "Save and quit"};
         for (int i = 0; i < 6; i++) row(i + 1, items[i], WHITE);
+        const bool modal = c.broke() || (c.money < 0 && !c.debt.warned);
+        if (!modal) {
         money(m, sizeof m, c.money);
         snprintf(b, sizeof b, "Budget %s", m); P.text(222, y, b, c.money < 0 ? RGBA(255, 90, 60) : GOLD, 1.0f); y += 22;
         int cp = c.classPos();
@@ -1739,7 +1741,7 @@ void Game::screenCareer(Panel& P) {
         snprintf(b, sizeof b, "Sponsors: %s%s%s", c.sponsor[0].name >= 0 ? SPONSOR_NAMES[c.sponsor[0].name] : "none",
                  c.sponsor[1].name >= 0 ? ", " : "", c.sponsor[1].name >= 0 ? SPONSOR_NAMES[c.sponsor[1].name] : "");
         line(b, DIM);
-        if (!c.champ.over() && !c.broke()) {
+        if (!c.champ.over() && !c.broke() && c.money >= 0) {
             char a[64], b2[64];
             clockTip(a, b2, sizeof a, c.roundSettings());
             line(a, RGBA(140, 200, 255), 0.6f); line(b2, RGBA(140, 200, 255), 0.6f);
@@ -1748,19 +1750,67 @@ void Game::screenCareer(Panel& P) {
         if (c.lastValid) {
             snprintf(b, sizeof b, "LAST RACE: P%d in class", c.lastPos); line(b, ACC, 0.7f);
             int in = c.inPrize + c.inSponsor + c.inBonus, out = c.outRunning + c.outSalaries + c.outRepairs;
-            snprintf(b, sizeof b, "Prize +%dk  sponsors +%dk  bonus +%dk", c.inPrize, c.inSponsor, c.inBonus); line(b, RGBA(120, 230, 120));
-            snprintf(b, sizeof b, "Running -%dk  salaries -%dk  repairs -%dk", c.outRunning, c.outSalaries, c.outRepairs); line(b, RGBA(255, 140, 110));
+            if (!c.debt.lost) {     // (when people walked out, their lines take this room)
+                snprintf(b, sizeof b, "Prize +%dk  sponsors +%dk  bonus +%dk", c.inPrize, c.inSponsor, c.inBonus); line(b, RGBA(120, 230, 120));
+                snprintf(b, sizeof b, "Running -%dk  salaries -%dk  repairs -%dk", c.outRunning, c.outSalaries, c.outRepairs); line(b, RGBA(255, 140, 110));
+            }
             money(m, sizeof m, in - out); snprintf(b, sizeof b, "Net %s%s", in - out >= 0 ? "+" : "", m); line(b, in - out >= 0 ? RGBA(120, 230, 120) : RGBA(255, 140, 110));
             if (c.seasonEndBonus) { money(m, sizeof m, c.seasonEndBonus); snprintf(b, sizeof b, "Season prize money +%s", m); line(b, GOLD); }
+            // unpaid: who walked out (one line for the drivers, one for the sponsors)
+            if (c.debt.lost & 3) {
+                char nm[2][24]; int k2 = 0;
+                for (int k = 0; k < 2; k++) if (c.debt.lost & (1 << k)) { Car tmp; tmp.drv[1] = c.debt.gone[k]; Race::driverName(tmp, 1, nm[k2++], 24); }
+                if (k2 == 2) snprintf(b, sizeof b, "Unpaid, %s and %s left", nm[0], nm[1]); else snprintf(b, sizeof b, "Unpaid, %s left: a rookie joins", nm[0]);
+                line(b, RGBA(255, 90, 60), 0.6f);
+            }
+            if (c.debt.lost & 12) {
+                const char* sn[2]; int k2 = 0;
+                for (int k = 0; k < 2; k++) if (c.debt.lost & (4 << k)) sn[k2++] = SPONSOR_NAMES[c.debt.goneSponsor[k] % SPONSOR_NAME_COUNT];
+                if (k2 == 2) snprintf(b, sizeof b, "%s and %s pulled out", sn[0], sn[1]); else snprintf(b, sizeof b, "%s pulled out (unpaid bills)", sn[0]);
+                line(b, RGBA(255, 90, 60), 0.6f);
+            }
         } else {
             line("Each race costs entry, crew,", DIM); line("tyres and fuel, and salaries.", DIM);
             line("Prize money, sponsors and", DIM); line("bonuses pay for it all.", DIM);
         }
-        if (!c.champ.over() && rd < CHAMP_ROUND_COUNT) {
+        if (!c.champ.over() && rd < CHAMP_ROUND_COUNT && c.money >= 0) {
             money(m, sizeof m, c.runningCost(rd) + c.salaries());
             snprintf(b, sizeof b, "Next race costs about %s", m); P.text(222, 232, b, DIM, 0.62f);
         }
-        if (c.broke()) P.text(222, 232, "The team owes over $1M: it folds.", RGBA(255, 90, 60), 0.62f);
+        }
+        // in debt: a banner with the races left; the first time, the rules over the whole panel;
+        // bankrupt: the end of the team
+        const u32 RED = RGBA(255, 90, 60);
+        if (c.broke()) {
+            P.fill(214, 42, 258, 206, RGBA(40, 0, 0, 235));
+            P.textC(343, 64, "TEAM BANKRUPT", RED, 1.3f);
+            money(m, sizeof m, c.money);
+            snprintf(b, sizeof b, "Budget %s", m); P.textC(343, 96, b, WHITE, 0.8f);
+            P.textC(343, 122, c.debt.why == 2 ? "The debt grew past the limit" : "Three races in a row in debt", DIM, 0.66f);
+            P.textC(343, 138, "and the creditors have closed the team.", DIM, 0.66f);
+            P.textC(343, 172, "X: start a new team", GOLD, 0.72f);
+        } else if (c.money < 0 && !c.debt.warned) {
+            P.fill(214, 42, 258, 206, RGBA(40, 0, 0, 235));
+            P.textC(343, 52, "IN DEBT", RED, 1.3f);
+            float ry = 82;
+            auto rl = [&](const char* s2, u32 col) { P.text(224, ry, s2, col, 0.6f); ry += 13; };
+            rl("The team can't pay its bills:", WHITE);
+            rl("- no upgrades or new drivers until", DIM);
+            rl("  the budget is back above zero", DIM);
+            rl("- after the next race, unpaid team-", DIM);
+            rl("  mates may leave (a rookie steps in)", DIM);
+            rl("  and sponsors may pull out", DIM);
+            snprintf(b, sizeof b, "- %d race%s in a row in debt, or below", DEBT_RACES_MAX, DEBT_RACES_MAX == 1 ? "" : "s"); rl(b, DIM);
+            money(m, sizeof m, c.debtFloor()); snprintf(b, sizeof b, "  %s, and the team folds", m); rl(b, DIM);
+            ry += 6;
+            snprintf(b, sizeof b, "Clear it within %d race%s.", c.racesLeftInDebt(), c.racesLeftInDebt() == 1 ? "" : "s"); rl(b, GOLD);
+            P.textC(343, 232, "X: understood", GOLD, 0.66f);
+        } else if (c.money < 0) {
+            int left = c.racesLeftInDebt();
+            P.fill(214, 226, 258, 20, RGBA(150, 20, 10, 230));
+            snprintf(b, sizeof b, "IN DEBT: clear it in %d race%s or the team folds", left, left == 1 ? "" : "s");
+            P.textC(343, 230, b, WHITE, 0.6f);
+        }
     } else if (careerPage == 1) {
         P.text(20, 48, "OFFERS (to season end)", ACC, 0.62f);
         for (int i = 0; i < 3; i++) {

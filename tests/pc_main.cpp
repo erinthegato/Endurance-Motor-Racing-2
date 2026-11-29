@@ -1,5 +1,6 @@
 #include "../src/setupeng.h"
 #include "../src/trophies.h"
+#include <unistd.h>
 #include <algorithm>
 // PC test program: runs the real game code with the software renderer.
 //
@@ -870,6 +871,173 @@ int main(int argc, char** argv) {
         if (!plansOk) return 1;
         fprintf(stdout, "careereng: %s (%d clean laps, first: %s)\n", rp.laps >= 2 ? "ok" : "FAIL", rp.laps, setupeng::text(rp.sug[0]));
         return rp.laps >= 2 ? 0 : 1;
+    }
+    if (mode == "msgqueue") {
+        // msgqueue [outdir]: six race-control messages in one frame. One on screen at a time, on one line
+        // (smaller or cut short), first in first out, at most MSG_QUEUE kept, duplicates dropped, a red one
+        // never pushed out, and each one's radio call coming up with it.
+        const char* out = argc > 2 ? argv[2] : nullptr;
+        g.set.track = 0; g.set.car = 0; g.set.opponents = 3; g.set.laps = 3; g.set.weekend = false; g.set.startType = START_STANDING;
+        g.aiDrivesPlayer = true; g.startRace();
+        for (int i = 0; i < 60 * 30 && (g.race.countdown > 0 || g.race.formation); i++) { Pad z{}; g.step(1.0f / 30, z); }
+        for (int i = 0; i < 30 * 8; i++) { Pad z{}; g.step(1.0f / 30, z); }     // (the "GO" message has gone)
+        Race& r = g.race;
+        r.msgs.clear(); r.radioPending = -1;
+        const char* LONG = "Driving time exceeded: drive-through penalty for car #7";
+        r.message("Track limits warning 1/5", RGBA(255, 255, 255), RADIO_LIMITS);
+        r.message("Rain expected in 10 minutes at the far end of the lap", RGBA(120, 200, 255));
+        r.message("Track limits warning 1/5", RGBA(255, 255, 255));                   // duplicate: dropped
+        r.message(LONG, RGBA(255, 90, 60), RADIO_DRIVETHROUGH);                          // red
+        r.message("Fastest lap of the session", RGBA(60, 255, 90));
+        r.message("Car #7 out: engine", RGBA(255, 150, 60));                           // queue full: the oldest routine waiting one goes
+        int bad = 0;
+        printf("msgqueue: %d queued (cap %d)\n", (int)r.msgs.size(), MSG_QUEUE);
+        if ((int)r.msgs.size() > MSG_QUEUE) { printf("msgqueue: FAIL more than %d queued\n", MSG_QUEUE); bad++; }
+        const char* want[4] = {"Track limits warning 1/5", LONG, "Fastest lap of the session", "Car #7 out: engine"};
+        for (int i = 0; i < (int)r.msgs.size() && i < 4; i++)
+            if (strcmp(r.msgs[i].text, want[i])) { printf("msgqueue: FAIL slot %d is '%s', want '%s'\n", i, r.msgs[i].text, want[i]); bad++; }
+        if (r.radioPending != RADIO_LIMITS) { printf("msgqueue: FAIL the first message's radio didn't come with it (%d)\n", r.radioPending); bad++; }
+        r.radioPending = -1;
+        // every one fits one line, in the narrowest strip (the Vita: between the car panel and the gaps)
+        const float band = (SCREEN_W - 134) - 92 - 14;
+        for (auto& m : r.msgs) {
+            char line[80]; float sc; float w = g.R.fitMessage(m.text, line, sizeof line, sc, band);
+            printf("msgqueue:   '%s' -> '%s' at %.2f, %.0f of %.0f px\n", m.text, line, sc, w, band);
+            if (w > band || sc < Renderer::MSG_MIN_SCALE - 1e-3f || strchr(line, '\n')) { printf("msgqueue: FAIL not one line\n"); bad++; }
+        }
+        // far too long for the screen (more than a message holds, as a stress test): smaller, then cut short
+        {
+            char line[200]; float sc;
+            const char* huge = "Race control: the car in front of you has been given a stop and go penalty for causing a collision at the chicane";
+            float w = g.R.fitMessage(huge, line, sizeof line, sc, band);
+            printf("msgqueue:   (stress) -> '%s' at %.2f, %.0f px\n", line, sc, w);
+            if (w > band || sc < Renderer::MSG_MIN_SCALE - 1e-3f || !strstr(line, "...")) { printf("msgqueue: FAIL the long line isn't cut to one line\n"); bad++; }
+        }
+        // run the clock: they come up one by one, in order, each for its time; the red one's radio with it
+        std::vector<std::string> seen; std::vector<float> at; int shots = 0;
+        std::string first = r.msgs[0].text;
+        float t = 0; bool dtRadio = false, dtEarly = false;
+        if (out) { shot(g, std::string(out) + "/mq_0.ppm"); shots++; }
+        for (int i = 0; i < 30 * 30 && !r.msgs.empty(); i++) {
+            r.tickMessages(1.0f / 30); t += 1.0f / 30;
+            if (r.radioPending == RADIO_DRIVETHROUGH) { dtRadio = true; if (r.msgs.empty() || strcmp(r.msgs[0].text, LONG)) dtEarly = true; r.radioPending = -1; }
+            if (!r.msgs.empty() && (seen.empty() ? first : seen.back()) != r.msgs[0].text) {
+                seen.push_back(r.msgs[0].text); at.push_back(t);
+                if (out && shots < 3) { shot(g, std::string(out) + "/mq_" + std::to_string(shots) + ".ppm"); shots++; }
+            }
+        }
+        printf("msgqueue: shown in turn:");
+        for (size_t i = 0; i < seen.size(); i++) printf(" [%.1f s] %s |", at[i], seen[i].c_str());
+        printf("\n");
+        if (seen.size() != 3) { printf("msgqueue: FAIL %d came up after the first, want 3\n", (int)seen.size()); bad++; }
+        for (size_t i = 0; i < seen.size() && i < 3; i++) if (seen[i] != want[i + 1]) { printf("msgqueue: FAIL order\n"); bad++; break; }
+        for (size_t i = 0; i < at.size(); i++) { float exp = MSG_TIME * (i + 1); if (fabsf(at[i] - exp) > 0.1f) { printf("msgqueue: FAIL message %d came up at %.2f s, want %.1f\n", (int)i, at[i], exp); bad++; } }
+        if (!dtRadio || dtEarly) { printf("msgqueue: FAIL the drive-through call %s\n", dtRadio ? "played before its message" : "never played"); bad++; }
+        // a full queue of red ones: the newest still gets in, the oldest waiting goes
+        r.msgs.clear();
+        for (int i = 0; i < 6; i++) { char b[32]; snprintf(b, sizeof b, "Penalty %d", i); r.message(b, RGBA(255, 70, 50)); }
+        if ((int)r.msgs.size() != MSG_QUEUE || strcmp(r.msgs.back().text, "Penalty 5") || strcmp(r.msgs[0].text, "Penalty 0")) { printf("msgqueue: FAIL all-red queue (%d, front %s back %s)\n", (int)r.msgs.size(), r.msgs[0].text, r.msgs.back().text); bad++; }
+        printf("msgqueue: %s\n", bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
+    }
+    if (mode == "hudsessions") {
+        // hudsessions <outdir>: the driving HUD in practice, qualifying and the race (each element listed)
+        std::string out = argv[2];
+        g.walkMenus = false; g.aiDrivesPlayer = true;
+        g.set.track = 4; g.set.car = 0; g.set.opponents = 11; g.set.weekend = true; g.set.sessionMin = 30; g.sessionClamp = false; g.set.laps = 3; g.set.raceMin = 0;
+        const char* NAME[3] = {"practice", "quali", "race"};
+        for (int ses = SES_PRACTICE; ses <= SES_RACE; ses++) {
+            g.startSession((Session)ses);
+            auto settle = [&](int n) { for (int i = 0; i < n; i++) { Pad q{}; g.frame(1.0f / 30, q); } };
+            settle(10);
+            if (ses != SES_RACE) { g.setupSel = Game::SR_DRIVE; press(g, &Pad::cross); }
+            for (int i = 0; i < 30 * 120 && (g.race.player().pit != PIT_NONE || g.race.handing() || g.race.countdown > 0 || g.race.formation || g.screen != SCR_RACE); i++) { Pad z{}; g.step(1.0f / 30, z); }
+            for (int i = 0; i < 30 * 25; i++) { Pad z{}; g.step(1.0f / 30, z); }
+            g.race.message("Track limits warning 1/5", RGBA(255, 255, 255));
+            settle(4);
+            printf("hudsessions: %s screen %d pit %d lap %d best %.2f\n", NAME[ses], (int)g.screen, g.race.player().pit, g.race.player().lap, g.race.player().bestLap);
+            shot(g, out + "/hud_" + NAME[ses] + ".ppm");
+        }
+        return 0;
+    }
+    if (mode == "careerdebt") {
+        // careerdebt <outdir|x>: the debt rules. A race of grace with the rules explained once, then unpaid
+        // team-mates and sponsors walking out (a rookie fills the seat), back above zero resets it, three
+        // races in a row (or past the floor) fold the team, and a version 1 save still loads.
+        std::string out = argv[2]; bool shots = out != "x";
+        int bad = 0;
+        auto check = [&](bool okc, const char* what) { printf("careerdebt: %s %s\n", okc ? "ok  " : "FAIL", what); if (!okc) bad++; };
+        Career& c = g.career;
+        c.begin(0, ERA_GT3, 1, 5); g.careerMode = true;
+        int start = c.money;
+        printf("careerdebt: GT3 start %d, floor %d\n", start, c.debtFloor());
+        // race 1 in the red: the grace race
+        c.money = -120; c.debtAfterRace();
+        check(c.debt.races == 1 && c.debt.lost == 0 && !c.broke() && c.racesLeftInDebt() == 2, "first race in debt: a warning only, 2 races left");
+        g.screen = SCR_CAREER; g.careerPage = 0; g.sel = 0;
+        { Pad q{}; g.frame(1.0f / 30, q); }
+        if (shots) shot(g, out + "/cd_rules.ppm");
+        { Pad q{}; q.down = true; g.frame(1.0f / 30, q); Pad z{}; g.frame(1.0f / 30, z); }
+        check(g.sel == 0 && !c.debt.warned, "the rules stay up (the menu doesn't move) until X");
+        press(g, &Pad::cross);
+        check(c.debt.warned == 1 && g.screen == SCR_CAREER, "X: rules read");
+        if (shots) { Pad q{}; g.frame(1.0f / 30, q); shot(g, out + "/cd_banner.ppm"); }
+        // no spending
+        int upCost = c.upgradeCost(0);
+        check(upCost > 0 && !c.buyUpgrade(0), "no upgrades in debt");
+        check(!c.hire(0, 0), "no hiring in debt");
+        // race 2 in the red: both team-mates walk, both sponsors pull out (odds forced)
+        Hire old0 = c.crew[0], old1 = c.crew[1]; int sp0 = c.sponsor[0].name;
+        if (c.sponsor[1].name < 0) c.sign(1);
+        g_debtLeaveP = 1.0f; g_debtPullScale = 10.0f;
+        c.money = -400; c.lastValid = true; c.debtAfterRace();
+        check(c.debt.races == 2 && !c.broke(), "second race in debt: still running, 1 race left");
+        check((c.debt.lost & 3) == 3 && c.crew[0].salary > 0 && c.crew[1].salary > 0 &&
+              (c.crew[0].d.first != old0.d.first || c.crew[0].d.last != old0.d.last || c.crew[0].salary != old0.salary) &&
+              c.debt.gone[0].first == old0.d.first && c.debt.gone[1].last == old1.d.last, "both unpaid team-mates left, rookies in their seats");
+        check(c.crew[0].salary <= 12 && c.crew[1].salary <= 12, "the rookies are cheap");
+        check((c.debt.lost & 4) && c.sponsor[0].name < 0 && c.debt.goneSponsor[0] == sp0, "the title sponsor pulled out");
+        if (shots) { g.screen = SCR_CAREER; g.careerPage = 0; Pad q{}; g.frame(1.0f / 30, q); shot(g, out + "/cd_walkouts.ppm"); }
+        // back above zero: the counter starts again
+        g_debtLeaveP = 0; g_debtPullScale = 0;
+        c.money = 50; c.debtAfterRace();
+        check(c.debt.races == 0 && c.debt.warned == 0 && c.debt.lost == 0, "back above zero: counter and warning reset");
+        // three in a row: bankrupt on the third, not before
+        c.money = -10; c.debtAfterRace(); bool b1 = c.broke();
+        c.money = -10; c.debtAfterRace(); bool b2 = c.broke();
+        c.money = -10; c.debtAfterRace();
+        check(!b1 && !b2 && c.broke() && c.debt.why == 1, "bankrupt after the third race in a row in debt");
+        if (shots) { g.screen = SCR_CAREER; g.careerPage = 0; Pad q{}; g.frame(1.0f / 30, q); shot(g, out + "/cd_bankrupt.ppm"); }
+        // the floor: straight away
+        Career f; f.begin(1, ERA_HYPER, 1, 5); f.money = f.debtFloor() - 1; f.debtAfterRace();
+        check(f.broke() && f.debt.why == 2, "past the floor: bankrupt at once");
+        // a folded team: X starts a new one, the save is gone
+        c.save(eraSave("career", c.cls));
+        g.screen = SCR_CAREER; g.careerPage = 0; g.sel = 0; press(g, &Pad::cross);
+        FILE* sv = fopen(eraSave("career", c.cls), "rb"); if (sv) fclose(sv);
+        check(!c.active && g.screen == SCR_CAREER_NEW && !sv, "bankrupt: X ends the save and starts a new team");
+        // a version 1 save (made by v3.5) still loads, with the debt fields cleared
+        {
+            // (an absolute path: the headless build keeps relative files in its own save folder)
+            char cwd[512] = ""; if (!getcwd(cwd, sizeof cwd)) cwd[0] = 0;
+            std::string fxs = std::string(cwd) + "/tests/fixtures/career_v1_hyper.sav";
+            if (const char* e = getenv("EMR_FIXTURES")) fxs = std::string(e) + "/career_v1_hyper.sav";
+            const char* fx = fxs.c_str();
+            FILE* in = fopen(fx, "rb");
+            long n = 0; if (in) { fseek(in, 0, SEEK_END); n = ftell(in); fclose(in); }
+            Career v; bool ld = in && v.load(fx);
+            printf("careerdebt: v1 save %ld bytes (now %d), loads %d, version %d, money %d, #%d\n", n, (int)sizeof(Career), (int)ld, v.version, v.money, v.number);
+            check(ld && v.version == CAREER_VERSION && v.money == 3472 && v.number == 65 && v.debt.races == 0 && !v.broke() && v.debt.goneSponsor[0] == -1, "a version 1 save loads");
+            check(v.save("careerdebt_v2.sav"), "saved as version 2");
+            Career w; check(w.load("careerdebt_v2.sav") && w.money == v.money && w.version == CAREER_VERSION, "the version 2 save loads back");
+            // a truncated file is refused
+            FILE* t2 = fopen("careerdebt_bad.sav", "wb"); fwrite(&w, 1, 300, t2); fclose(t2);
+            Career z; check(!z.load("careerdebt_bad.sav"), "a cut-short save is refused");
+            remove("careerdebt_v2.sav"); remove("careerdebt_bad.sav");
+        }
+        g_debtLeaveP = DEBT_LEAVE_P; g_debtPullScale = 1;
+        printf("careerdebt: %s\n", bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
     }
     if (mode == "career") {     // a new team: setup, livery, the team screens, one race, the report
         std::string out = argv[2];

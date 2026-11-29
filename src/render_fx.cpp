@@ -778,6 +778,7 @@ void Renderer::drawRain(const Race& r, bool cockpit) {
 
 void Renderer::drawWeather(const Race& r, bool cockpit) {
     if (!cockpit) drawRain(r, false);          // (in the car it was drawn before the cabin)
+    drawSunGlare(r);                           // (EMR HD) the sun in the lens
     // the lightning flash lights everything, the cabin too
     gfx::setDepthTest(false); gfx::setBlend(true);
     if (r.lightning > 0.02f) gfx::drawFill2D(0, 0, SCREEN_W, SCREEN_H, RGBA(235, 240, 255, (int)(r.lightning * 170)));

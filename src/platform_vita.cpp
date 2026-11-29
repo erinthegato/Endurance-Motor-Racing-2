@@ -286,6 +286,7 @@ bool gpuReady = false, inScene = false;
 const SceGxmProgram* vProg = nullptr;
 const SceGxmProgram* fProg = nullptr;
 const SceGxmProgramParameter *uMvp = nullptr, *uMv = nullptr, *uPrm = nullptr, *uFog = nullptr, *uFogND = nullptr;
+const SceGxmProgramParameter *uTint = nullptr, *uGrade = nullptr, *uGradeND = nullptr;   // (EMR HD)
 SceGxmVertexProgram* vpWorld = nullptr;                  // WorldVertex: float uv, colour, float xyz
 SceGxmVertexProgram* vpModel = nullptr;                  // ModelVertex: u16 uv, colour, s16 xyz
 SceGxmFragmentProgram* fpOpaque = nullptr;
@@ -304,6 +305,9 @@ SceGxmTexture whiteTex;                                  // "no texture": vertex
 
 // The one shader pair. Vertex: positions and texture coordinates are scaled by uPrm.xy (1/32768 for
 // the 16-bit models), fog factor (GL_LINEAR on the distance along the view) goes in vTex.z.
+// EMR HD: uTint follows the time of day on the circuit's baked colours (set from Lighting's worldA/B,
+// 1 outside the lit 3D world), and uGrade is the F1 2011-style colour grade on every 3D draw: x the
+// strength of the contrast S-curve, y the saturation (0 / 1 in 2D: the HUD is left as it is).
 const char* VERT_SRC = R"(
 void main(
     float3 aPos,
@@ -312,6 +316,7 @@ void main(
     uniform float4x4 uMvp,
     uniform float4x4 uMv,
     uniform float4 uPrm,
+    uniform float4 uTint,
     float4 out vPos : POSITION,
     float4 out vCol : COLOR0,
     float3 out vTex : TEXCOORD0)
@@ -319,7 +324,7 @@ void main(
     float4 p = float4(aPos * uPrm.x, 1.0f);
     vPos = mul(p, uMvp);
     float d = abs(mul(p, uMv).z);
-    vCol = aCol;
+    vCol = float4(aCol.rgb * uTint.rgb, aCol.a);
     vTex = float3(aUv * uPrm.y, saturate((uPrm.z - d) * uPrm.w));
 }
 )";
@@ -328,10 +333,15 @@ float4 main(
     float4 vCol : COLOR0,
     float3 vTex : TEXCOORD0,
     uniform sampler2D uTex,
-    uniform float4 uFog) : COLOR
+    uniform float4 uFog,
+    uniform float4 uGrade) : COLOR
 {
     float4 c = tex2D(uTex, vTex.xy) * vCol;
     if (c.a <= 0.0314f) discard;
+    float3 g = saturate(c.rgb);
+    g = lerp(g, g * g * (3.0f - 2.0f * g), uGrade.x);
+    float l = dot(g, float3(0.299f, 0.587f, 0.114f));
+    c.rgb = saturate(lerp(float3(l, l, l), g, uGrade.y));
     c.rgb = lerp(uFog.rgb, c.rgb, vTex.z);
     return c;
 }
@@ -450,7 +460,12 @@ const SceGxmProgram* compile(const char* src, bool vertex) {
 M4 projM = M4::identity(), viewM = M4::identity();
 bool fogWanted = false, depthWanted = true, depthWriteWanted = true, blendOn = false, in2D = false;
 float fogEnd = 1e20f, fogInv = 1;
-float fogCol[4] = {0.72f, 0.78f, 0.86f, 1};             // (also the haze the lit cars reflect: a sky colour until set)
+float fogCol[4] = {0.72f, 0.78f, 0.86f, 1};
+// EMR HD: the time of day on the baked circuit (setLighting), used while the renderer has lighting on
+// (setLit); the colour grade on every 3D draw: contrast S-curve strength, saturation
+float litTint[4] = {1, 1, 1, 1};
+bool litOn = false;
+const float GRADE[4] = {0.32f, 1.14f, 0, 0}, NO_GRADE[4] = {0, 1, 0, 0}, NO_TINT[4] = {1, 1, 1, 1};             // (also the haze the lit cars reflect: a sky colour until set)
 int insetRef = 0;                                       // stencil value of the current inset (0: none)
 
 // RGBA copies of the game's palette textures
@@ -702,10 +717,12 @@ void draw(const void* verts, bool model, SceGxmPrimitiveType prim, const uint32_
     bool fogNow = fog && fogWanted && !in2D;
     float prm[4] = {k, k, fogNow ? fogEnd : 1e20f, fogNow ? fogInv : 1.0f};
     sceGxmSetUniformDataF(vb, uPrm, 0, 4, prm);
+    sceGxmSetUniformDataF(vb, uTint, 0, 4, (litOn && !in2D) ? litTint : NO_TINT);
     void* fb = nullptr;
     sceGxmReserveFragmentDefaultUniformBuffer(ctx, &fb);
     bool nd = fp == fpOpaqueND || fp == fpBlendND || fp == fpNoColourND;
     sceGxmSetUniformDataF(fb, nd ? uFogND : uFog, 0, 4, fogCol);
+    sceGxmSetUniformDataF(fb, nd ? uGradeND : uGrade, 0, 4, in2D ? NO_GRADE : GRADE);
     sceGxmSetVertexStream(ctx, 0, verts);
     sceGxmDraw(ctx, prim, SCE_GXM_INDEX_FORMAT_U32, idx ? idx : linearIdx, n);
 }
@@ -846,6 +863,10 @@ bool startGpu() {
     uPrm = sceGxmProgramFindParameterByName(vProg, "uPrm");
     uFog = sceGxmProgramFindParameterByName(fProg, "uFog");
     uFogND = sceGxmProgramFindParameterByName(fProgND, "uFog");
+    uTint = sceGxmProgramFindParameterByName(vProg, "uTint");
+    uGrade = sceGxmProgramFindParameterByName(fProg, "uGrade");
+    uGradeND = sceGxmProgramFindParameterByName(fProgND, "uGrade");
+    GXM_NEED(uTint); GXM_NEED(uGrade); GXM_NEED(uGradeND);
     GXM_NEED(aPos); GXM_NEED(aCol); GXM_NEED(aUv); GXM_NEED(uMvp); GXM_NEED(uMv); GXM_NEED(uPrm); GXM_NEED(uFog);
     auto reg = [](const SceGxmProgramParameter* p) { return (uint16_t)sceGxmProgramParameterGetResourceIndex(p); };
     {   // WorldVertex { float u, v; u32 color; float x, y, z; } = 24 bytes
@@ -1125,8 +1146,15 @@ void setLighting(const Lighting& l) {
     if (n < 1e-6f) n = 1;
     litSun[0] = l.sun.x / n; litSun[1] = l.sun.y / n; litSun[2] = l.sun.z / n;
     for (int i = 0; i < 3; i++) { litSunCol[i] = l.sunCol[i]; litSky[i] = l.sky[i]; litGround[i] = l.ground[i]; litZenith[i] = l.zenith[i]; }
+    // EMR HD: the circuit's colours were baked for a high sun; follow the time of day, softened so dusk and
+    // the rain stay readable (the night itself is still drawNight's overlay)
+    for (int i = 0; i < 3; i++) {
+        float raw = l.worldA[i] + l.worldB[i];
+        float t = 0.45f + 0.55f * raw;
+        litTint[i] = t < 0.45f ? 0.45f : (t > 1.15f ? 1.15f : t);
+    }
 }
-void setLit(bool) {}
+void setLit(bool on) { litOn = on; }
 void setEye(const V3&) {}
 void setSurface(int) {}
 bool pcGlass() { return false; }

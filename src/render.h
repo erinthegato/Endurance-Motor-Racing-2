@@ -141,6 +141,11 @@ struct Renderer {
     std::vector<WorldVertex> horizonV;
     const void* horizonTrack = nullptr; u32 horizonHaze = 0; float horizonBase = 0;
     void drawHorizon(const Track& t, const Camera& cam, u32 haze);
+    // EMR HD (F1 2011 look): a graded sky dome behind the horizon, and the sun's glare and lens flare
+    std::vector<WorldVertex> skyV;
+    void drawSkyDome(const Race& r, u32 haze);
+    float glareVis = 0; int glareFrame = 0; bool glareBlocked = false;
+    void drawSunGlare(const Race& r);
     int raceMark = 0;               // video memory used before any car was loaded
 
     bool loadCommon();

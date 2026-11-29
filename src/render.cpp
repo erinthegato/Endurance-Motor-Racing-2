@@ -712,6 +712,98 @@ static gfx::Lighting sceneLight(const Race& r) {
     return L;
 }
 
+// ------------------------------------------------------------------ EMR HD: the sky and the sun
+// The F1 2011 sky: deep blue overhead fading to the pale haze at the horizon, a warm glow around the
+// sun (wider and softer than the disc), dimmed by rain and gone at night with the sun. A dome of 24 x 8
+// vertices around the camera, no depth, no fog, drawn before the horizon's hills.
+void Renderer::drawSkyDome(const Race& r, u32 haze) {
+    gfx::Lighting L = sceneLight(r);
+    u32 sc = skyColour(r);
+    float zr = (sc & 255) / 255.0f, zg = ((sc >> 8) & 255) / 255.0f, zb = ((sc >> 16) & 255) / 255.0f;
+    float hr = (haze & 255) / 255.0f, hg = ((haze >> 8) & 255) / 255.0f, hb = ((haze >> 16) & 255) / 255.0f;
+    // overhead: a deeper, richer blue than the plain sky; the horizon: the haze with a little of the sky
+    float Zr = zr * 0.40f, Zg = zg * 0.62f, Zb = fminf(zb * 0.97f, 1.0f);
+    float Hr = fminf(hr * 0.85f + zr * 0.15f + 0.04f, 1.0f), Hg = fminf(hg * 0.85f + zg * 0.15f + 0.04f, 1.0f), Hb = fminf(hb * 0.85f + zb * 0.15f + 0.03f, 1.0f);
+    float sunAmt = clampf((L.sunCol[0] + L.sunCol[1] + L.sunCol[2]) / 2.4f, 0, 1) * (1 - r.rain * 0.85f);
+    const int SEG = 24;
+    static const float ELEV[8] = {-12, 0, 4, 10, 20, 35, 58, 90};
+    const float RAD = 1400;
+    auto vert = [&](float az, float el) {
+        float ce = cosf(el), se = sinf(el);
+        V3 d(cosf(az) * ce, sinf(az) * ce, se);
+        float t = el <= 0 ? 0 : powf(clampf(el / 1.5708f, 0, 1), 0.38f);
+        float cr = Hr + (Zr - Hr) * t, cg = Hg + (Zg - Hg) * t, cb = Hb + (Zb - Hb) * t;
+        float s = fmaxf(dot(d, L.sun), 0);
+        float s2 = s * s, s4 = s2 * s2, s8 = s4 * s4;
+        float glow = (s8 * 0.45f + s8 * s8 * s8 * 0.55f) * sunAmt;
+        cr += L.sunCol[0] * glow; cg += L.sunCol[1] * glow * 0.92f; cb += L.sunCol[2] * glow * 0.75f;
+        WorldVertex v{0, 0, RGBA((int)(clampf(cr, 0, 1) * 255), (int)(clampf(cg, 0, 1) * 255), (int)(clampf(cb, 0, 1) * 255)),
+                      d.x * RAD, d.y * RAD, d.z * RAD};
+        return v;
+    };
+    skyV.clear();
+    for (int ri = 0; ri < 7; ri++) {
+        float e0 = ELEV[ri] * 0.0174533f, e1 = ELEV[ri + 1] * 0.0174533f;
+        for (int si = 0; si < SEG; si++) {
+            float a0 = si * 6.2832f / SEG, a1 = (si + 1) * 6.2832f / SEG;
+            WorldVertex A = vert(a0, e0), B = vert(a1, e0), C = vert(a0, e1), D = vert(a1, e1);
+            skyV.push_back(A); skyV.push_back(B); skyV.push_back(C);
+            skyV.push_back(C); skyV.push_back(B); skyV.push_back(D);
+        }
+    }
+    gfx::setFog(false, 0, 1, 0);
+    gfx::setDepthTest(false); gfx::setDepthWrite(false); gfx::setBlend(false);
+    gfx::bindTexture(nullptr);
+    gfx::drawWorld(skyV.data(), (int)skyV.size(), PRIM_TRIANGLES, M4::identity());
+}
+
+// The sun in the lens, as F1 2011 shows it: a bright disc with a wide halo, a line of coloured ghosts
+// through the middle of the screen and a warm wash, while the sun is on (or just off) the screen and no
+// grandstand, tree or building stands in front of it (checked a few times a second). Fades in and out.
+void Renderer::drawSunGlare(const Race& r) {
+    if (perf.potato) return;
+    gfx::Lighting L = sceneLight(r);
+    float sunAmt = clampf((L.sunCol[0] + L.sunCol[1] + L.sunCol[2]) / 2.4f, 0, 1) * (1 - r.rain) * (1 - r.nightLevel());
+    const Camera& cam = mainCam;
+    V3 f = norm(cam.fwd), right = norm(cross(f, cam.up)), up = cross(right, f);
+    float df = dot(L.sun, f), target = 0, sx = 0, sy = 0;
+    if (sunAmt > 0.05f && df > 0.2f) {
+        sx = dot(L.sun, right) / df / mainTanH;
+        sy = dot(L.sun, up) / df / mainTanV;
+        float edge = fmaxf(fabsf(sx), fabsf(sy));
+        if (edge < 1.3f) {
+            if (++glareFrame >= 10) { glareFrame = 0; glareBlocked = sightBlocked(r.track, cam.eye, cam.eye + L.sun * 250.0f); }
+            if (!glareBlocked) target = sunAmt * clampf((1.3f - edge) / 0.3f, 0, 1);
+        }
+    }
+    glareVis += (target - glareVis) * 0.15f;
+    if (glareVis < 0.02f) return;
+    float px = SCREEN_W * 0.5f * (1 + sx), py = SCREEN_H * 0.5f * (1 - sy);
+    float cx = SCREEN_W * 0.5f, cy = SCREEN_H * 0.5f;
+    float centre = clampf(1 - sqrtf(sx * sx + sy * sy) * 0.6f, 0, 1);
+    int sr = 255, sg = (int)(clampf(L.sunCol[1] / fmaxf(L.sunCol[0], 0.01f), 0, 1) * 235 + 20), sb = (int)(clampf(L.sunCol[2] / fmaxf(L.sunCol[0], 0.01f), 0, 1) * 200 + 30);
+    gfx::setDepthTest(false); gfx::setBlend(true);
+    // a warm wash over the screen when looking into the sun
+    gfx::drawFill2D(0, 0, SCREEN_W, SCREEN_H, RGBA(sr, sg, sb, (int)(60 * glareVis * centre)));
+    gfx::bindTexture(&puff);
+    auto blob = [&](float x, float y, float size, int cr, int cg, int cb, float a) {
+        gfx::drawRect2D(x - size * 0.5f, y - size * 0.5f, size, size, 0, 0, 1, 1, RGBA(cr, cg, cb, (int)(clampf(a, 0, 1) * 255)));
+    };
+    blob(px, py, 420, sr, sg, sb, 0.40f * glareVis);          // the halo
+    blob(px, py, 170, sr, sg, sb, 0.70f * glareVis);          // the glare round the disc
+    blob(px, py, 70, 255, 255, 245, 1.0f * glareVis);         // the disc
+    blob(px, py, 70, 255, 255, 245, 1.0f * glareVis);         //   (twice: a solid centre)
+    gfx::drawRect2D(px - 260, py - 4, 520, 8, 0, 0, 1, 1, RGBA(sr, sg, sb, (int)(120 * glareVis)));   // a thin streak
+    // ghosts on the line from the sun through the middle of the screen
+    static const float K[5] = {0.45f, 0.8f, 1.25f, 1.6f, 2.1f}, S[5] = {26, 64, 18, 96, 40};
+    static const int GC[5][3] = {{255, 190, 90}, {120, 200, 255}, {170, 255, 150}, {255, 150, 70}, {140, 170, 255}};
+    static const float GA[5] = {0.40f, 0.26f, 0.38f, 0.22f, 0.28f};
+    for (int i = 0; i < 5; i++)
+        blob(px + (cx - px) * K[i], py + (cy - py) * K[i], S[i], GC[i][0], GC[i][1], GC[i][2], GA[i] * glareVis);
+    gfx::bindTexture(nullptr);
+    gfx::setBlend(false); gfx::setDepthTest(true);
+}
+
 // the sun's shadows (the PC): everything near the camera that stands up (cars, buildings, stands,
 // trees, walls) drawn as seen from the sun into a depth picture; the lit scene then darkens what's
 // behind it. Covers a square ~180 m across, most of it ahead of the camera.
@@ -936,6 +1028,7 @@ void Renderer::drawScene(const Race& r, const Camera& cam, bool hidePlayer) {
         int hr = (int)((haze & 255) * k * (1 - w * 0.3f) + 120 * w * 0.3f * k), hg = (int)(((haze >> 8) & 255) * k * (1 - w * 0.3f) + 125 * w * 0.3f * k), hb = (int)(((haze >> 16) & 255) * k * (1 - w * 0.3f) + 135 * w * 0.3f * k);
         haze = RGBA(hr, hg, hb);
     }
+    if (!perf.potato && !sceneLite) drawSkyDome(r, haze);   // (EMR HD; the mirror keeps the plain sky)
     if (!perf.potato) drawHorizon(t, cam, haze);   // (potato: a plain sky)
     gfx::setFog(true, (260 - r.rain * 200) * perf.distance, (FAR_TRACK + 150 - r.rain * 520) * perf.distance, haze);
     gfx::setDepthTest(true); gfx::setDepthWrite(true); gfx::setBlend(false);

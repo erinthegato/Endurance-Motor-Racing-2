@@ -121,7 +121,10 @@ inline SDL_GLContext SDL_GL_CreateContext(SDL_Window* w) {
 inline void SDL_GL_DeleteContext(SDL_GLContext) {}
 inline void* SDL_GL_GetProcAddress(const char* n) { return eglGetProcAddress(n); }
 inline int SDL_GL_SetSwapInterval(int) { return 0; }
-inline void SDL_GL_SwapWindow(SDL_Window*) {}
+extern "C" void glFinish(void);
+// (a real swap hands the frame to the driver; with none, Mesa would keep queueing every frame's
+// commands until something reads the picture back -- ~24 MB a frame when no shadow pass flushes it)
+inline void SDL_GL_SwapWindow(SDL_Window*) { glFinish(); }
 inline void SDL_GL_GetDrawableSize(SDL_Window* w, int* x, int* y) { *x = w->w; *y = w->h; }
 inline Uint32 SDL_GetWindowFlags(SDL_Window*) { return 0; }
 inline int SDL_SetWindowFullscreen(SDL_Window*, Uint32) { return 0; }

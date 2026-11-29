@@ -714,16 +714,21 @@ int main(int argc, char** argv) {
         g.set.car = eraFirstCar(ERA_HYPER); g.set.opponents = 39; g.set.weather = WX_DRY; g.set.weekend = false; g.aiDrivesPlayer = true;
         if (g.raceLoaded) { g.leaveRace(); g.introBlock = -1; }
         long draws[2] = {0, 0}; int heap[2] = {0, 0}, verts[2] = {0, 0};
-        const int PRESET[2] = {2, 4};
+        int PRESET[2] = {2, 4};
+        if (const char* pp = getenv("POTATO_PAIR")) sscanf(pp, "%d %d", &PRESET[0], &PRESET[1]);   // (to compare other pairs)
         for (int k = 0; k < 2; k++) {
             cfg.setPreset(PRESET[k]); cfg.apply(0);
             g.startRace();
-            for (int i = 0; i < 30 * 6; i++) {
+            if (getenv("POTATO_DBG")) fprintf(stderr, "potato: preset %d loaded: %.1f MB\n", PRESET[k], sys::memUsedKB() / 1024.0);
+            int nf = getenv("POTATO_FRAMES") ? atoi(getenv("POTATO_FRAMES")) : 30 * 6;
+            for (int i = 0; i < nf; i++) {
                 Pad q{}; g.screen = SCR_RACE; g.frame(1.0f / 30, q);
+                if (getenv("POTATO_DBG") && i < 5) fprintf(stderr, "potato: frame %d: %.1f MB\n", i, sys::memUsedKB() / 1024.0);
                 if (i > 30) { draws[k] = std::max(draws[k], pc::drawCalls); verts[k] = std::max(verts[k], (int)pc::vertsSent); heap[k] = std::max(heap[k], sys::memUsedKB()); }
             }
             pc::saveShot((out + (k ? "/potato_race.ppm" : "/performance_race.ppm")).c_str());
             g.leaveRace();
+            fprintf(stderr, "potato: after preset %d's race, back in the menu: %.1f MB\n", PRESET[k], sys::memUsedKB() / 1024.0);
         }
         bool ok = draws[1] < draws[0] && verts[1] < verts[0] && heap[1] <= heap[0] && g.R.trimmedKB > 0 && perf.potato;
         printf("potato: Performance %ld draws %d verts %.1f MB, Potato %ld draws %d verts %.1f MB (cars trimmed %d KB): %s\n",

@@ -1302,10 +1302,11 @@ void Game::screenOptions(Panel& P) {
     snprintf(v[20], 56, "Engineer on a bad day:  < %s >", cfg.swearing ? "Swears" : "Clean");
     snprintf(v[22], 56, "Look to apex:  < %s >", cfg.lookApex ? "On" : "Off");
     snprintf(v[23], 56, "Cockpit rumble:  < %s >", cfg.rumble ? "On" : "Off");
+    snprintf(v[24], 56, "Proximity indicator:  < %s >", cfg.proximity ? "On" : "Off");
     if (optCat < 0) {
         // the categories
         static const char* SUB[OPT_CATS] = {"Volumes, and how the engineer talks on a bad day",
-            "Optimisation, frame rate, draw distance, scenery, effects", "Menus, cameras, look to apex, rumble, HUD, mirror",
+            "Optimisation, frame rate, draw distance, scenery, effects", "Menus, cameras, look to apex, rumble, HUD, spotter, mirror",
             "Buttons, steering help, tilt steering", "Temperatures, slipstream, damage, mechanical problems", ""};
         for (int i = 0; i < OPT_CATS; i++) {
             float y = 46 + i * 33;

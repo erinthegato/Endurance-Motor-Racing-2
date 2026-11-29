@@ -1926,6 +1926,9 @@ void Renderer::drawHUD(const Race& r, int mode) {
     }
     drawRaceInfo(r);
     if (cfg.hudMode == 2 && !lean && !hudManage && !r.set.timeTrial) drawTelemetry(r);
+    // the spotter: while driving (not when a team-mate drives and you watch, not in the garage)
+    if (cfg.proximity && !hudManage && c.pit != PIT_STOP && !c.finished && !r.set.timeTrial)
+        drawProximity(r, cfg.hudMode == 2 && !lean);
     drawQte(r);
     drawLaunch(r);
     gfx::setBlend(true); gfx::setDepthTest(false);

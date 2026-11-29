@@ -178,6 +178,7 @@ struct Renderer {
     float fitMessage(const char* text, char* out, int n, float& scale, float maxW) const;   // one line, smaller or cut short
     void msgBand(const Race& r, float& L, float& R) const;    // where a race-control message may go
     void drawRaceInfo(const Race& r);
+    void drawProximity(const Race& r, bool aboveTelemetry);   // the spotter: alongside and close behind
     void drawQte(const Race& r);
     void drawLaunch(const Race& r);   // the standing-start rev bar (launch.cpp)
     void drawCockpitHud(const Race& r);

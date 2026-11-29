@@ -960,6 +960,67 @@ int main(int argc, char** argv) {
         }
         return 0;
     }
+    if (mode == "proximity") {
+        // proximity <outdir|x>: cars placed alongside, behind and in the pit lane at set distances; which
+        // parts of the spotter light up. A GT3 (us) with a Hypercar coming up behind shows blue.
+        std::string out = argv[2]; bool shots = out != "x";
+        int gt3 = -1, hyp = -1;
+        for (int i = 0; i < CAR_PICK; i++) { if (CARS[i].cls == CLASS_GT3 && gt3 < 0) gt3 = i; if (CARS[i].cls == CLASS_HYPER && hyp < 0) hyp = i; }
+        g.set.track = 4; g.set.car = gt3; g.set.opponents = 5; g.set.laps = 3; g.set.weekend = false; g.set.startType = START_STANDING;
+        g.aiDrivesPlayer = true; g.startRace();
+        for (int i = 0; i < 60 * 30 && (g.race.countdown > 0 || g.race.formation); i++) { Pad z{}; g.step(1.0f / 30, z); }
+        for (int i = 0; i < 30 * 5; i++) { Pad z{}; g.step(1.0f / 30, z); }
+        Race& r = g.race; Car& me = r.player();
+        const float S = r.track.wrap(me.s);
+        // everyone else well away, round the far side of the lap
+        std::vector<Car*> others;
+        for (auto& c : r.cars) if (&c != &me) { c.s = r.track.wrap(S + r.track.length * 0.5f + 40 * others.size()); c.d = 0; c.pit = PIT_NONE; others.push_back(&c); }
+        me.d = 0; me.pit = PIT_NONE;
+        Car* A = others[0]; Car* B = others[1];
+        // B a Hypercar, A the same class as us
+        for (Car* c : others) { if (c->def->cls == CLASS_HYPER && B->def->cls != CLASS_HYPER) B = c; }
+        for (Car* c : others) { if (c->def->cls == me.def->cls && c != B) { A = c; break; } }
+        int bad = 0;
+        auto put = [&](Car* c, float ds, float dd) { c->s = r.track.wrap(S + ds); c->d = dd; };
+        auto away = [&](Car* c) { c->s = r.track.wrap(S + r.track.length * 0.5f); c->d = 0; c->pit = PIT_NONE; };
+        auto expect = [&](const char* what, bool L, bool R, float behindLo, float behindHi, int faster) {
+            Proximity p = r.proximity();
+            bool okB = behindLo < 0 ? p.behindGap < 0 : (p.behindGap >= behindLo && p.behindGap <= behindHi);
+            bool okF = faster < 0 || (int)(p.behindFaster || p.leftFaster || p.rightFaster) == faster;
+            bool okc = p.left == L && p.right == R && okB && okF;
+            printf("proximity: %s %-44s left %d right %d behind %5.1f m faster %d\n", okc ? "ok  " : "FAIL", what, p.left, p.right, p.behindGap, (int)(p.behindFaster || p.leftFaster || p.rightFaster));
+            if (!okc) bad++;
+        };
+        printf("proximity: us #%d %s (%s, %.1f m), A #%d %s, B #%d %s\n", me.number, me.def->make, me.def->cls == CLASS_HYPER ? "Hypercar" : "GT3", me.def->lengthM,
+               A->number, A->def->make, B->number, B->def->make);
+        expect("nobody near", false, false, -1, 0, 0);
+        put(A, 0, 2.5f);    expect("A level, 2.5 m to the left", true, false, -1, 0, 0);
+        put(A, 0, -2.5f);   expect("A level, 2.5 m to the right", false, true, -1, 0, 0);
+        put(A, 1.5f, 3.2f); expect("A half a length ahead, 3.2 m left", true, false, -1, 0, 0);
+        put(A, -3.0f, 2.5f); expect("A's nose at our door, left", true, false, -1, 0, 0);
+        put(A, 0, 4.2f);    expect("A level but 4.2 m across (a lane over)", false, false, -1, 0, 0);
+        put(A, -(me.def->lengthM + A->def->lengthM) * 0.5f - 6, 0.5f); expect("A 6 m behind, our lane", false, false, 5.9f, 6.1f, 0);
+        put(A, -(me.def->lengthM + A->def->lengthM) * 0.5f - 14, 0); expect("A 14 m behind", false, false, 13.9f, 14.1f, 0);
+        put(A, -(me.def->lengthM + A->def->lengthM) * 0.5f - 25, 0); expect("A 25 m behind: too far", false, false, -1, 0, 0);
+        put(A, 30, 0);      expect("A 30 m ahead", false, false, -1, 0, 0);
+        put(A, 0, -2.5f); A->pit = PIT_IN; expect("A alongside but in the pit lane", false, false, -1, 0, 0);
+        away(A);
+        put(B, -(me.def->lengthM + B->def->lengthM) * 0.5f - 5, -1.0f); expect("Hypercar 5 m behind a GT3: faster class", false, false, 4.9f, 5.1f, 1);
+        put(A, 0.5f, 2.6f); expect("and A alongside left", true, false, 4.9f, 5.1f, 1);
+        put(A, r.track.length - 1.0f, -2.6f); expect("across the line (lap wrap), right", true && false, true, 4.9f, 5.1f, 1);
+        me.pit = PIT_STOP; expect("we're in the garage: nothing", false, false, -1, 0, 0);
+        me.pit = PIT_NONE;
+        if (shots) {
+            put(A, 0.5f, 2.6f); put(B, -(me.def->lengthM + B->def->lengthM) * 0.5f - 5, -1.0f);
+            g.cam = CAM_CHASE; cfg.proximity = true;
+            r.timeAccel = 1; shot(g, out + "/prox_1.ppm", 1e-4f);
+            put(A, -0.5f, -2.6f); put(B, -(me.def->lengthM + B->def->lengthM) * 0.5f - 1.5f, 0.0f);
+            g.cam = CAM_COCKPIT; g.R.camInit = false; shot(g, out + "/prox_2.ppm", 1e-4f);
+            cfg.proximity = false; shot(g, out + "/prox_off.ppm", 1e-4f); cfg.proximity = true;
+        }
+        printf("proximity: %s\n", bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
+    }
     if (mode == "careerdebt") {
         // careerdebt <outdir|x>: the debt rules. A race of grace with the rules explained once, then unpaid
         // team-mates and sponsors walking out (a rookie fills the seat), back above zero resets it, three

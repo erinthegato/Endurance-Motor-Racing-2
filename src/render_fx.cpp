@@ -964,6 +964,34 @@ void Renderer::drawRaceInfo(const Race& r) {
     gfx::setBlend(false); gfx::setDepthTest(true);
 }
 
+// ------------------------------------------------------------------ the spotter
+// A bar at the left or right edge while a car is alongside; a bar at the bottom for the nearest car
+// close behind (wider and redder the closer it is, shifted to the side it's on). A faster class -- a
+// Hypercar coming up on a GT3 -- shows blue, like the marshals' blue flag. A few quads, no textures.
+void Renderer::drawProximity(const Race& r, bool aboveTelemetry) {
+    Proximity p = r.proximity();
+    if (!p.left && !p.right && p.behindGap < 0) return;
+    gfx::setDepthTest(false); gfx::setBlend(true); gfx::bindTexture(nullptr);
+    const u32 AMBER = RGBA(255, 170, 30, 230), BLUE = RGBA(40, 120, 255, 235);
+    bool flash = ((int)(r.time * 6) & 1) != 0;
+    auto side = [&](float x, bool faster) {
+        u32 col = faster ? (flash ? BLUE : RGBA(120, 180, 255, 235)) : AMBER;
+        gfx::drawFill2D(x, 92, 9, 104, col);                        // the bar at the edge
+        gfx::drawFill2D(x < SCREEN_W / 2 ? x + 9 : x - 4, 116, 4, 56, (col & 0xFFFFFFu) | 0x80000000u);   // a softer inner edge
+    };
+    if (p.left) side(0, p.leftFaster);
+    if (p.right) side(SCREEN_W - 9, p.rightFaster);
+    if (p.behindGap >= 0) {
+        float k = 1 - clampf(p.behindGap / PROX_BEHIND, 0, 1);      // 0 at 15 m .. 1 touching
+        u32 col = p.behindFaster ? BLUE : RGBA(255, (int)(210 - 170 * k), 30, (int)(150 + 100 * k));
+        float w = 28 + 44 * k, cx = SCREEN_W / 2 - clampf(p.behindD, -3.5f, 3.5f) * 10;
+        float y = aboveTelemetry ? SCREEN_H - 70 : SCREEN_H - 12;
+        gfx::drawFill2D(cx - w / 2, y, w, 6, col);
+        gfx::drawFill2D(cx - w / 2 + 7, y - 4, w - 14, 3, (col & 0xFFFFFFu) | 0x90000000u);   // a step: an arc pointing back
+    }
+    gfx::setBlend(false); gfx::setDepthTest(true);
+}
+
 // ------------------------------------------------------------------ the telemetry HUD
 // Bottom middle, between the map and the speed box: pedals, revs, the four tyres (temperature, the
 // set's wear), fuel (and how many laps it lasts), the hybrid battery (Hypercars), grip and damage.

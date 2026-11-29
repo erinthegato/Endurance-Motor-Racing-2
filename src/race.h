@@ -233,6 +233,16 @@ enum Session { SES_PRACTICE = 0, SES_QUALI, SES_RACE };
 // race-control messages: one at a time in the middle of the screen. msgs[0] is the one showing, the
 // rest wait their turn (a short queue: duplicates dropped, the oldest routine one goes when it's full);
 // a message's radio call plays when it comes up, so the voice and the words go together
+// the spotter: cars alongside (left / right) and the nearest one close behind, for the HUD
+struct Proximity {
+    bool left = false, right = false;          // a car overlapping alongside on that side
+    bool leftFaster = false, rightFaster = false;
+    float behindGap = -1;                      // metres, nose to tail, of the nearest car behind (-1 none)
+    float behindD = 0;                         // its lateral offset from us (+ left)
+    bool behindFaster = false;                 // a faster class (a Hypercar behind a GT3)
+};
+static const float PROX_SIDE = 3.5f, PROX_BEHIND = 15.0f;
+
 struct RaceMsg { char text[64]; float time; u32 color; int radio = -1; int prio = 0; };
 static const int MSG_QUEUE = 4;        // the one showing and three waiting
 static const float MSG_TIME = 4.5f;
@@ -418,6 +428,7 @@ struct Race {
     int bestTyreFor(float wetness) const;
     void message(const char* text, u32 color = 0xFFFFFFFF, int radio = -1);
     void showingMsg();
+    Proximity proximity() const;          // who's alongside and close behind the player
     void tickMessages(float dt);
     bool spinsOn = true;          // the player car can step out and spin (Controls setting)
     bool playerAtBox() const;

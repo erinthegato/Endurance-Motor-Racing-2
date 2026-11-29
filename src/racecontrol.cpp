@@ -247,6 +247,35 @@ void Race::tickMessages(float dt) {
     if (msgs[0].time <= 0) { msgs.erase(msgs.begin()); showingMsg(); }
 }
 
+// the spotter. Distances along the lap and across it: a car is alongside when it overlaps us and is
+// within PROX_SIDE across, its nose past our rear axle; behind when it's within PROX_BEHIND of our
+// tail in roughly our lane. Cars in the garage, and pit-lane cars while we're on the track (and the
+// other way round: the pit wall is between us), don't count.
+Proximity Race::proximity() const {
+    Proximity p;
+    const Car& me = cars[playerIdx];
+    if (me.pit == PIT_STOP) return p;
+    const float L = track.length, ml = me.def->lengthM;
+    bool meLane = me.pit != PIT_NONE;
+    for (const Car& o : cars) {
+        if (&o == &me || o.pit == PIT_STOP || (o.pit != PIT_NONE) != meLane) continue;
+        float ds = o.s - me.s;
+        if (ds > L * 0.5f) ds -= L; else if (ds < -L * 0.5f) ds += L;
+        float dd = o.d - me.d, ol = o.def->lengthM;
+        bool faster = o.def->cls == CLASS_HYPER && me.def->cls != CLASS_HYPER;
+        bool overlap = ds + ol * 0.5f > -ml * 0.5f + 0.9f && ds - ol * 0.5f < ml * 0.5f;
+        if (overlap && fabsf(dd) <= PROX_SIDE) {
+            if (dd >= 0) { p.left = true; p.leftFaster |= faster; } else { p.right = true; p.rightFaster |= faster; }
+            continue;
+        }
+        float gap = -ds - (ml + ol) * 0.5f;
+        if (ds < 0 && gap < PROX_BEHIND && gap > -ol && fabsf(dd) < PROX_SIDE + 1.0f && (p.behindGap < 0 || fmaxf(gap, 0) < p.behindGap)) {
+            p.behindGap = fmaxf(gap, 0); p.behindD = dd; p.behindFaster = faster;
+        }
+    }
+    return p;
+}
+
 // the message at the front has come up: its radio call goes with it
 void Race::showingMsg() {
     if (!msgs.empty() && msgs[0].radio >= 0) { radioPending = msgs[0].radio; msgs[0].radio = -1; }

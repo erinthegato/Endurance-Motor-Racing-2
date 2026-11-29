@@ -214,6 +214,8 @@ jobs:
           grep "^msgqueue: ok" msgqueue.log
           ./emr_test_asan careerdebt x > careerdebt.log 2>&1 || { echo "careerdebt failed"; grep -v "^car \|^track " careerdebt.log | tail -40; exit 1; }
           grep "^careerdebt: ok$" careerdebt.log
+          ./emr_test_asan proximity x > proximity.log 2>&1 || { echo "proximity failed"; grep -v "^car \|^track " proximity.log | tail -40; exit 1; }
+          grep "^proximity: ok$" proximity.log
           for t in "overdrive spa 3 1" "overdrive spa 11 1" "overdrive spa 3 2" "overdrive spa 11 2" "dpadlap imola 0 3" "dpadlap imola 1 3"; do
             ./emr_test_asan $t > t.log 2>&1 || { echo "$t failed"; grep -v "^car \|^track " t.log | tail -40; exit 1; }
             grep -E "^overdrive|^dpadlap" t.log

@@ -16,7 +16,8 @@ const char* RADIO_FILE[RADIO_COUNT] = {"bestlap", "box", "box_ack", "contact", "
     "res_awful", "res_tough", "res_dnf", "res_points", "res_notwanted", "res_last",
     "ret_sister", "ret_leader", "ret_hyper_wall", "ret_gt3_stopped", "ret_ahead", "ret_ahead_engine", "ret_big", "ret_another",
     "rain_soon", "rain_wets", "drying", "radar_rain", "radar_dry", "tyres_warm", "tyres_cold", "tyres_hot",
-    "fcy", "slowzone", "hyper_behind", "blue_leaders", "night", "sunrise", "tired", "driver_limit", "hour_left", "ten_left"};
+    "fcy", "slowzone", "hyper_behind", "blue_leaders", "night", "sunrise", "tired", "driver_limit", "hour_left", "ten_left",
+    "rival_ahead", "rival_behind", "rival_passed_us", "rival_we_passed", "rival_out", "pb", "class_record"};
 const char* SFX_FILE[SFX_COUNT] = {"pit_airjack_up", "pit_jack_drop", "pit_refuel", "pit_wheelgun", "podium_champagne",
     "podium_crowd", "thunder_close", "thunder_mid", "thunder_far1", "thunder_far2"};
 

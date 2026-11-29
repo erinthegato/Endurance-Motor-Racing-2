@@ -262,14 +262,14 @@ void Ui::ask(const CarSetup& su, int tyre, bool sealed, const Strategy* st) {
         say(clip(sug), text(sug));
         int have = (int)laps.size();
         snprintf(own[0], sizeof own[0], "Get me two clean laps (%d so far). Out laps, stops, spins and running wide don't count.", have);
-        tell(own[0]);
-        if (st) { snprintf(own[1], sizeof own[1], "For now, on the numbers: %s.", st->line[0]); tell(own[1]); }
+        say("setup_need_rule", own[0]);        // (the clip says the rule; the subtitle adds the count)
+        if (st) { snprintf(own[1], sizeof own[1], "For now, on the numbers: %s.", st->line[0]); say("setup_strategy", own[1]); }
         return;
     }
     if (rp.obs != OB_NONE) say(obsClip(rp.obs), obsText(rp.obs));
     say(clip(sug), text(sug));
     offer = sug != SG_BALANCED;
-    if (st) { snprintf(own[1], sizeof own[1], "Strategy: %s; %s.", st->line[0], st->line[1]); tell(own[1]); }
+    if (st) { snprintf(own[1], sizeof own[1], "Strategy: %s; %s.", st->line[0], st->line[1]); say("setup_strategy", own[1]); }
 }
 
 void Ui::update(float dt) {

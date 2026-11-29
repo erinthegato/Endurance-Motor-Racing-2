@@ -792,7 +792,7 @@ void Game::checkLapRecord() {
     if (r && !race.set.timeTrial) {              // (a time trial already says "NEW RECORD")
         char t[16], m[64]; formatTime(t, me.bestLap);
         snprintf(m, sizeof m, r == 2 ? "Class record: %s" : "Personal best here: %s", t);
-        race.message(m, RGBA(200, 140, 255));
+        race.message(m, RGBA(200, 140, 255), r == 2 ? RADIO_CLASS_RECORD : RADIO_PB);
     }
 }
 
@@ -808,7 +808,7 @@ void Game::checkRival(float dt) {
     char m[72];
     const char* nm = career.rivalName();
     if (rv->rel.retired) {
-        if (!rivalOutSaid) { rivalOutSaid = true; snprintf(m, sizeof m, "Your rival %s #%d is out of the race", nm, rv->number); race.message(m, RGBA(120, 230, 120)); }
+        if (!rivalOutSaid) { rivalOutSaid = true; snprintf(m, sizeof m, "Your rival %s #%d is out of the race", nm, rv->number); race.message(m, RGBA(120, 230, 120), RADIO_RIVAL_OUT); }
         return;
     }
     int mp = 1, rp = 1;
@@ -824,7 +824,8 @@ void Game::checkRival(float dt) {
     else if (diff > 0) snprintf(m, sizeof m, "Rival %s #%d is %d place%s ahead", nm, rv->number, k, pl);
     else if (flipped) snprintf(m, sizeof m, "You're past rival %s #%d, %d place%s clear", nm, rv->number, k, pl);
     else snprintf(m, sizeof m, "You're %d place%s ahead of rival %s #%d", k, pl, nm, rv->number);
-    race.message(m, diff > 0 ? RGBA(255, 170, 80) : RGBA(120, 230, 120));
+    int rc = diff > 0 ? (flipped ? RADIO_RIVAL_PASSED_US : RADIO_RIVAL_AHEAD) : (flipped ? RADIO_RIVAL_WE_PASSED : RADIO_RIVAL_BEHIND);
+    race.message(m, diff > 0 ? RGBA(255, 170, 80) : RGBA(120, 230, 120), rc);
 }
 
 void Game::checkRaceTrophies() {

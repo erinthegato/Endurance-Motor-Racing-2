@@ -2292,7 +2292,7 @@ int main(int argc, char** argv) {
             float best = 1e9f, worst = 0;
             for (auto& c : g.race.cars) if (!c.player && c.bestLap > 0) { best = fminf(best, c.bestLap); worst = fmaxf(worst, c.bestLap); }
             printf("difflap %-17s best %7.2f s  slowest %7.2f s\n", diffName(d), best, worst);
-            if (k > 0 && d != DIFF_HARD && !(best < prev)) ok = false;   // (Normal vs Hard is within the cars' spread)
+            if (k > 0 && !(best < prev)) ok = false;
             prev = best;
         }
         printf("difflap %s\n", ok ? "OK: each level faster than the one below" : "FAIL: order");

@@ -160,7 +160,7 @@ bool Race::start(const RaceSettings& s0, Session ses, const std::vector<int>* gr
     }
     seed = seed * 31 + (uint32_t)ses * 7919u + (uint32_t)(sys::timeSec() * 1000);   // drivers' form differs per session
     // corner/straight speed as a share of the limit, and the most throttle the AI uses
-    static const float SKILL[DIFF_COUNT] = {0.85f, 0.94f, 0.985f, 0.76f, 0.62f};
+    static const float SKILL[DIFF_COUNT] = {0.82f, 0.88f, 0.97f, 0.74f, 0.62f};   // (Easy, Normal stepped down so Hard, near the limit, is clearly faster than Normal)
     static const float POWER[DIFF_COUNT] = {1.0f, 1.0f, 1.0f, 0.85f, 0.6f};
     int dl = s.difficulty < 0 || s.difficulty >= DIFF_COUNT ? DIFF_NORMAL : s.difficulty;
     for (int k = 0; k < (int)order.size(); k++) {

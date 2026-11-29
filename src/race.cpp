@@ -196,7 +196,7 @@ bool Race::start(const RaceSettings& s0, Session ses, const std::vector<int>* gr
     }
     startHour = ses == SES_RACE ? td.startHour : (ses == SES_PRACTICE ? 10.5f : 14.0f);
     // weather
-    rain = 0; wet = 0; storm = false; lightning = 0; nextStrike = 15; thunderPending = -1;
+    rain = 0; wet = 0; dryLine = 0; storm = false; lightning = 0; nextStrike = 15; thunderPending = -1;
     if (s.weather == WX_WET) { rain = rainTarget = 0.6f; wet = 0.8f; }
     else if (s.weather == WX_STORM) { rain = rainTarget = 0.75f; wet = 0.9f; storm = true; }
     else if (s.weather == WX_SIMULATED) { rainTarget = frand() < 0.3f ? 0.2f + frand() * 0.7f : 0; rain = rainTarget * 0.5f; wet = rain; }

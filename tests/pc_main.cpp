@@ -925,6 +925,65 @@ int main(int argc, char** argv) {
         printf("hyperpole: %s\n", bad ? "FAIL" : "ok");
         return bad ? 1 : 0;
     }
+    if (mode == "dryline") {
+        // dryline <shots dir>: a wet race at Imola, the rain stops: a dry line forms where the cars drive,
+        // with more grip on it than off it, drawn dark off the line; the AI calls slicks on the line's
+        // wetness; a new shower wets it all again
+        std::string out = argc > 2 ? argv[2] : "/tmp";
+        int bad = 0;
+        for (int i = 0; i < TRACK_COUNT; i++) if (!strcmp(TRACKS[i].id, "imola")) g.set.track = i;
+        g.set.car = 3; g.set.opponents = 19; g.set.weather = WX_DRY; g.set.weekend = false; g.set.laps = 20; g.set.raceMin = 0;
+        g.aiDrivesPlayer = true; g.cam = CAM_CHASE;
+        g.startRace();
+        Race& r = g.race;
+        for (int f = 0; f < 60 * 40; f++) { r.update(1.0f / 60, 0, 0, 0, 0, true); r.sfxEvents.clear(); }
+        // a soaked track, the rain just stopped
+        r.wet = 0.8f; r.rain = 0; r.rainTarget = 0; r.dryLine = 0;
+        float t0 = r.time;
+        float dl1 = 0, wet1 = 0;
+        for (int f = 0; f < 60 * 120; f++) { r.rainTarget = 0; r.update(1.0f / 60, 0, 0, 0, 0, true); r.sfxEvents.clear(); if (f == 60 * 60) { dl1 = r.dryLine; wet1 = r.wet; } }
+        printf("dryline: rain stopped: after 1 min dry line %.2f (track %.2f), after 2 min %.2f (track %.2f, on the line %.2f)\n", dl1, wet1, r.dryLine, r.wet, r.lineWet());
+        if (!(r.dryLine > 0.6f && r.wet > 0.25f)) { bad++; printf("dryline FAIL: no dry line on a drying track\n"); }
+        // grip on the line vs a car's width and a half off it, slicks and inters
+        Car& me = r.player();
+        int i = r.track.index(me.s);
+        float L = r.line[i];
+        float sOn, sOff, iOn, iOff;
+        int keepT = me.tyre; float keepD = me.d;
+        me.tyre = TY_MEDIUM; me.d = L; sOn = r.tyreGrip(me); me.d = L + 4.0f; sOff = r.tyreGrip(me);
+        me.tyre = TY_INTER;  me.d = L; iOn = r.tyreGrip(me); me.d = L + 4.0f; iOff = r.tyreGrip(me);
+        me.tyre = keepT; me.d = keepD;
+        printf("dryline: grip on / off the line: slicks %.3f / %.3f, inters %.3f / %.3f\n", sOn, sOff, iOn, iOff);
+        if (!(sOn > sOff * 1.15f)) { bad++; printf("dryline FAIL: slicks no better on the line\n"); }
+        float a = Renderer::dryLineAlpha(r);
+        printf("dryline: off-line tint alpha %.2f\n", a);
+        if (!(a > 0.1f)) { bad++; printf("dryline FAIL: nothing drawn\n"); }
+        // the AI drives the line (where the dry strip is): mean distance from it on track
+        float sum = 0; int n = 0;
+        for (const Car& c : r.cars) if (c.pit == PIT_NONE && !c.player) { sum += fabsf(c.d - r.line[r.track.index(c.s)]); n++; }
+        printf("dryline: the AI on average %.2f m from the line (%d cars)\n", n ? sum / n : -1.0f, n);
+        if (!(n && sum / n < 1.6f)) { bad++; printf("dryline FAIL: the AI is off the line\n"); }
+        // the tyre call goes by the line's wetness: a track at 0.4 with a formed line is a slick track
+        { float w = r.wet, d = r.dryLine; r.wet = 0.4f; r.dryLine = 1;
+          int t1 = r.bestTyreFor(r.lineWet()); r.dryLine = 0; int t2 = r.bestTyreFor(r.lineWet());
+          printf("dryline: the call at 0.40 wet: with a dry line %s, without %s\n", TYRE_NAME[t1], TYRE_NAME[t2]);
+          if (!(t1 == TY_MEDIUM && t2 == TY_INTER)) { bad++; printf("dryline FAIL: the tyre call\n"); }
+          r.wet = w; r.dryLine = d; }
+        if (g.screen == SCR_RACE) {
+            // the picture: a well-formed line on a still-wet track (as the race had a minute in)
+            float w = r.wet, d = r.dryLine; r.wet = 0.65f; r.dryLine = 0.9f;
+            Pad z{}; g.frame(1.0f / 30, z);
+            shot(g, out + "/dryline_on.ppm");
+            r.wet = w; r.dryLine = d;
+        }
+        // a new shower: the line goes
+        r.rainTarget = 0.6f; r.rain = 0.6f;
+        for (int f = 0; f < 60 * 90; f++) { r.rainTarget = 0.6f; r.rain = fmaxf(r.rain, 0.6f); r.update(1.0f / 60, 0, 0, 0, 0, true); r.sfxEvents.clear(); }
+        printf("dryline: a shower for 90 s: dry line %.2f, track %.2f (%.0f s since the rain stopped)\n", r.dryLine, r.wet, r.time - t0);
+        if (r.dryLine > 0.1f) { bad++; printf("dryline FAIL: the shower didn't wet the line\n"); }
+        printf("dryline: %s\n", bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
+    }
     if (mode == "careereng") {     // a new career, its first round's practice: does the setup engineer get her laps?
         std::string out = argc > 2 ? argv[2] : "/tmp";
         remove(eraSave("career", g.era));

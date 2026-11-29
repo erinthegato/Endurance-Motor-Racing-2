@@ -108,8 +108,14 @@ float Race::raceLeft() const {
 
 int Race::bestTyreFor(float w) const { return w < 0.22f ? TY_MEDIUM : (w < 0.62f ? TY_INTER : TY_WET); }
 
+float Race::onLine(float s, float d) const {
+    if (line.empty() || dryLine <= 0) return 0;
+    float off = d - line[track.index(s)];
+    return expf(-off * off / (1.6f * 1.6f));          // the dry strip: about a car's width either side of the line
+}
+
 float Race::tyreGrip(const Car& c) const {
-    float w = wet, g;
+    float w = wetAt(c.s, c.d), g;
     switch (c.tyre) {
         case TY_SOFT:   g = 1.03f * (1 - 0.6f * w); break;
         case TY_MEDIUM: g = 1.00f * (1 - 0.6f * w); break;
@@ -816,6 +822,16 @@ void Race::weather(float dt) {
     // the track gets wet quickly and dries slowly (faster with a dry line in a long race)
     if (rain > wet) wet = fminf(1, wet + (rain - wet) * 0.05f * dt * fminf(1 + timeScale * 0.1f, 4.0f));
     else wet = fmaxf(rain, wet - 0.0025f * dt * fminf(1 + timeScale * 0.1f, 4.0f));
+    // the dry line: the cars running on the racing line wipe it dry first, once the rain has stopped
+    // (more cars, sooner: under 3 min with a full field); a new shower wets it all over again
+    {
+        int running = 0;
+        for (const Car& c : cars) if (c.pit == PIT_NONE && !c.finished) running++;
+        float traffic = clampf(running / 12.0f, 0.15f, 1.0f);
+        if (rain < 0.12f && wet > 0.05f) dryLine = fminf(1, dryLine + dt * 0.006f * traffic * fminf(1 + timeScale * 0.1f, 4.0f));
+        else if (rain > 0.25f) dryLine = fmaxf(0, dryLine - dt * 0.02f);
+        if (wet <= 0.02f) dryLine = 0;
+    }
     // lightning and thunder (the sound arrives later: 343 m/s)
     lightning = fmaxf(0, lightning - dt * 5);
     if (storm && rain > 0.5f) {
@@ -1030,10 +1046,11 @@ void Race::strategy(Car& c) {
     if (session != SES_RACE || c.finished || c.pit != PIT_NONE) return;
     float lapFuel = track.length / (tankKmOf(c) * 1000) * consumeScale;
     bool slick = c.tyre <= TY_HARD;
-    int want = bestTyreFor(wet);
+    float lw = lineWet();          // (on the racing line, where the cars drive: a dry line comes first)
+    int want = bestTyreFor(lw);
     // a margin either side of the crossover, so the call doesn't flip-flop
-    bool wrongTyre = (slick && wet > 0.3f) || (!slick && wet < 0.12f) ||
-                     (c.tyre == TY_INTER && wet > 0.75f) || (c.tyre == TY_WET && wet < 0.5f);
+    bool wrongTyre = (slick && lw > 0.3f) || (!slick && lw < 0.12f) ||
+                     (c.tyre == TY_INTER && lw > 0.75f) || (c.tyre == TY_WET && lw < 0.5f);
     // decided at the line: the car still has a whole lap to cover before it reaches the pit entry
     bool fuelLow = c.fuel < lapFuel * 2.15f;
     bool worn = c.wear > 0.72f;
@@ -1063,7 +1080,7 @@ void Race::strategy(Car& c) {
 // what the crew does at the stop, decided when the car arrives (the weather may have changed)
 void Race::choosePlan(Car& c) {
     float lapFuel = track.length / (tankKmOf(c) * 1000) * consumeScale;
-    int want = bestTyreFor(wet);
+    int want = bestTyreFor(lineWet());
     bool slick = c.tyre <= TY_HARD;
     bool wrongTyre = (want == TY_MEDIUM) != slick || (!slick && want != c.tyre);
     float left = raceLeft();

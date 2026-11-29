@@ -931,6 +931,7 @@ void Renderer::drawScene(const Race& r, const Camera& cam, bool hidePlayer) {
     }
     gfx::setSurface(gfx::SURF_NONE);
     gfx::setMaterial(0.08f, 12);
+    if (!sceneLite) drawDryLine(r, cam);          // a drying track: dark and wet off the racing line
     // props
     for (const PropCell& cell : t.propCells) {
       if (sceneLite) break;

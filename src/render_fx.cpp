@@ -1250,3 +1250,60 @@ Camera Renderer::cinematicCamera(const Race& r, const Car& c, float t) {
     camPos = cam.eye;
     return cam;
 }
+
+// A drying track: the racing line dries first, the tarmac either side stays dark and wet. Drawn as a
+// thin dark film over the road off the line (about 1.5 m clear each side of it, a soft edge), a few
+// hundred metres round the car -- the road's own texture shows through on the line. No texture: a
+// few hundred vertices, alpha-blended (the Vita too; Potato draws a shorter stretch)
+float Renderer::dryLineAlpha(const Race& r) { return 0.42f * fminf(1.0f, r.wet * 1.6f) * r.dryLine; }
+
+void Renderer::drawDryLine(const Race& r, const Camera& cam) {
+    float a = dryLineAlpha(r);
+    if (a < 0.02f || r.line.empty() || r.cars.empty()) return;
+    const Track& t = r.track;
+    float s0 = r.player().s;
+    float back = 60, ahead = perf.potato ? 120.0f : 240.0f;
+    int nSeg = (int)((back + ahead) / t.step);
+    const int PER = 24;                    // per segment: 2 strips x 2 quads x 2 triangles x 3
+    WorldVertex* v = (WorldVertex*)gfx::frameAlloc((nSeg + 1) * PER * sizeof(WorldVertex));
+    if (!v) return;
+    u32 full = RGBA(14, 16, 20, (int)(a * 255)), clear = RGBA(14, 16, 20, 0);
+    int o = 0;
+    auto col = [&](float s, float d, V3& out) {
+        int i = t.index(s);
+        const TrackPoint& q = t.pts[i];
+        V3 w = q.p + q.n * d;
+        w.z = q.p.z + t.groundAt(s, d) + 0.03f;     // (just above the tarmac: groundAt is the height off the centre line)
+        out = w - cam.eye;
+    };
+    V3 prev[6]; bool have = false;
+    for (int k = 0; k <= nSeg; k++) {
+        float s = t.wrap(s0 - back + k * t.step);
+        int i = t.index(s);
+        float hw = t.pts[i].hw, L = r.line[i];
+        // across the road, left to right: the left edge, the soft edge, clear of the line ... and the same on the right
+        float dL0 = hw, dL1 = fminf(hw, L + 2.7f), dL2 = fminf(hw, L + 1.5f);
+        float dR2 = fmaxf(-hw, L - 1.5f), dR1 = fmaxf(-hw, L - 2.7f), dR0 = -hw;
+        V3 cur[6];
+        col(s, dL0, cur[0]); col(s, dL1, cur[1]); col(s, dL2, cur[2]);
+        col(s, dR2, cur[3]); col(s, dR1, cur[4]); col(s, dR0, cur[5]);
+        if (have) {
+            static const int SEG[4][2] = {{0, 1}, {1, 2}, {3, 4}, {4, 5}};
+            for (auto& sg : SEG) {
+                int x = sg[0], y = sg[1];
+                u32 cx = (x == 2 || x == 3) ? clear : full, cy = (y == 2 || y == 3) ? clear : full;
+                WorldVertex a0{0, 0, cx, prev[x].x, prev[x].y, prev[x].z}, a1{0, 0, cy, prev[y].x, prev[y].y, prev[y].z};
+                WorldVertex b0{0, 0, cx, cur[x].x, cur[x].y, cur[x].z}, b1{0, 0, cy, cur[y].x, cur[y].y, cur[y].z};
+                v[o++] = a0; v[o++] = b0; v[o++] = b1; v[o++] = a0; v[o++] = b1; v[o++] = a1;
+            }
+        }
+        for (int j = 0; j < 6; j++) prev[j] = cur[j];
+        have = true;
+    }
+    if (!o) return;
+    gfx::flushCache(v, o * (int)sizeof(WorldVertex));
+    gfx::bindTexture(nullptr);
+    gfx::setBlend(true); gfx::setDepthWrite(false);
+    gfx::drawWorld(v, o, PRIM_TRIANGLES, M4::identity());
+    gfx::setDepthWrite(true); gfx::setBlend(false);
+}

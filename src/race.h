@@ -319,6 +319,12 @@ struct Race {
     int spawnHits = 0;            // (tests) flying-lap spawns that had to be moved clear of another car
     // weather
     float rain = 0, wet = 0, rainTarget = 0, rainTimer = 0;
+    // the dry line: as a wet track dries, the cars' tyres clear the racing line first (0 none .. 1 formed).
+    // `wet` stays the track off the line; on it the water is up to 75 % less. A fresh shower wets it all again
+    float dryLine = 0;
+    float lineWet() const { return wet * (1 - 0.75f * dryLine); }          // the wetness on the racing line
+    float onLine(float s, float d) const;                                   // 1 on the line .. 0 a car's width or two off it
+    float wetAt(float s, float d) const { return wet * (1 - 0.75f * dryLine * onLine(s, d)); }
     // track rubber 0 (green) .. 1 (fully rubbered in): the cars lay rubber on the racing line, which
     // grips more; off the line the marbles (bits of rubber) grip less. Rain washes it away.
     float rubber = 0.1f; int rubberMsg = 0;
@@ -565,7 +571,9 @@ private:
     void detach(Car& c, int part);
     void particles(float dt);
     void moveSafetyCar(float dt);
-    float tyreGrip(const Car& c) const;
+public:
+    float tyreGrip(const Car& c) const;          // (public: the tests compare grip on and off the dry line)
+private:
     void penaltyCheck(Car& c, float dt);
     void driverUpdate(Car& c, float dt);
     void blueFlags(float dt);

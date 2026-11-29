@@ -2049,11 +2049,11 @@ void Renderer::drawHUD(const Race& r, int mode) {
     const bool inCockpit = mode == CAM_COCKPIT;
     const int show = cfg.hideWheel ? 3 : cfg.cockpitShow;
     const bool lean = inCockpit && show == 0;
-    // Settings > HUD (or the HUD button): light -- position, lap, speed and gear; full; telemetry
-    const bool light = cfg.hudMode == 0;
-    hudLight = light || lean;
+    // the custom HUD (pause menu > Customise HUD): each element through hudBegin / hudEnd, hidden ones skipped
+    hudLight = lean;
     if (!lean) {
     // position + lap
+    if (hudBegin(r, HUD_POSITION)) {
     gfx::drawFill2D(6, 6, 136, 40, panel);
     // WEC: the position in your class, the class's colour tag (Hypercar red, LMGT3 orange) and overall
     snprintf(b, sizeof b, "P%d", r.classPosition(c));
@@ -2075,10 +2075,6 @@ void Renderer::drawHUD(const Race& r, int mode) {
         if (sec >= 3600) snprintf(b, sizeof b, "%d:%02d:%02d", sec / 3600, (sec / 60) % 60, sec % 60);
         else snprintf(b, sizeof b, "%d:%02d", sec / 60, sec % 60);
         font.draw(48, 30, r.chequered ? "LAST LAP" : b, dim, 0.8f);
-        float h = r.clockHour();
-        snprintf(b, sizeof b, "%02d:%02d", (int)h, (int)(h * 60) % 60);
-        gfx::drawFill2D(SCREEN_W - 128, 54, 50, 14, panel);
-        font.draw(SCREEN_W - 124, 54, b, RGBA(255, 220, 150), 0.7f);
     } else if (r.session == SES_RACE) {
         int lapShown = c.lap + 1 > r.set.laps ? r.set.laps : c.lap + 1;
         snprintf(b, sizeof b, "LAP %d/%d", lapShown, r.set.laps);
@@ -2089,8 +2085,18 @@ void Renderer::drawHUD(const Race& r, int mode) {
         if (r.set.timeTrial) snprintf(b, sizeof b, "LAP %d", c.lap + 1);
         font.draw(48, 30, r.chequered ? (r.session == SES_PRACTICE ? "PRAC  FLAG" : (r.hyperpole ? "HYPER FLAG" : "QUALI FLAG")) : b, r.chequered ? RGBA(255, 255, 255) : dim, 0.8f);
     }
+    hudEnd();
+    }
+    // timed race: the time of day
+    if (r.session == SES_RACE && r.set.raceMin > 0 && hudBegin(r, HUD_CLOCK)) {
+        float h = r.clockHour();
+        snprintf(b, sizeof b, "%02d:%02d", (int)h, (int)(h * 60) % 60);
+        gfx::drawFill2D(SCREEN_W - 128, 54, 50, 14, panel);
+        font.draw(SCREEN_W - 124, 54, b, RGBA(255, 220, 150), 0.7f);
+        hudEnd();
+    }
     // times
-    if (!light) {
+    if (hudBegin(r, HUD_TIMING)) {
     gfx::drawFill2D(SCREEN_W - 128, 6, 122, 46, panel);
     formatTime(b, r.countdown > 0 ? 0 : r.time - c.lapStart);
     font.drawRight(SCREEN_W - 12, 7, b, white, 1.15f);
@@ -2100,14 +2106,16 @@ void Renderer::drawHUD(const Race& r, int mode) {
     formatTime(t2, c.lastLap);
     snprintf(b, sizeof b, "LAST %s", t2);
     font.drawRight(SCREEN_W - 12, 37, b, dim, 0.8f);
+    hudEnd();
     }
     }
     // speed + gear (in the cockpit: with every HUD element, or the virtual HUD)
-    if ((!inCockpit || show >= 2) && !hudManage) drawSpeedBox(c);
+    if ((!inCockpit || show >= 2) && !hudManage && hudBegin(r, HUD_SPEED)) { drawSpeedBox(c); hudEnd(); }
     // map
-    if (!lean && !light && !hudManage) {
+    if (!lean && !hudManage && hudBegin(r, HUD_MAP)) {
         gfx::drawFill2D(6, SCREEN_H - 86, 80, 80, RGBA(0, 0, 0, 90));
         drawMap(r.track, &r, 10, SCREEN_H - 82, 72, RGBA(230, 230, 230, 200));
+        hudEnd();
     }
     // start lights
     bool lights = r.countdown > 0 && r.cars[0].startDelay <= 0 && r.player().startDelay <= 0;
@@ -2142,10 +2150,10 @@ void Renderer::drawHUD(const Race& r, int mode) {
         font.drawCentre(SCREEN_W / 2, 130, b, RGBA(255, 220, 60), 0.9f);
     }
     drawRaceInfo(r);
-    if (cfg.hudMode == 2 && !lean && !hudManage && !r.set.timeTrial) drawTelemetry(r);
+    if (!lean && !hudManage && !r.set.timeTrial && hudBegin(r, HUD_TELEMETRY)) { drawTelemetry(r); hudEnd(); }
     // the spotter: while driving (not when a team-mate drives and you watch, not in the garage)
-    if (cfg.proximity && !hudManage && c.pit != PIT_STOP && !c.finished && !r.set.timeTrial)
-        drawProximity(r, cfg.hudMode == 2 && !lean);
+    if (cfg.proximity && cfg.hudOn(HUD_SPOTTER) && !hudManage && c.pit != PIT_STOP && !c.finished && !r.set.timeTrial)
+        drawProximity(r, cfg.hudOn(HUD_TELEMETRY) && !lean);
     drawQte(r);
     drawLaunch(r);
     gfx::setBlend(true); gfx::setDepthTest(false);

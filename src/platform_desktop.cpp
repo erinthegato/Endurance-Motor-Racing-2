@@ -970,14 +970,17 @@ void drawWorld(const WorldVertex* v, int count, Prim prim, const M4& model) {
     if (GLuint id = vboFor(v, count, false)) { drawVbo(id, count, P[prim]); return; }
     drawArrays(v, count, P[prim]);
 }
+static float t2x = 0, t2y = 0, t2s = 1;      // set2DTransform
+void set2DTransform(float ox, float oy, float s) { t2x = ox; t2y = oy; t2s = s; }
 void drawSprites2D(const Sprite2D* s, int n) {
     if (n <= 0) return;
     enter2D();
     WorldVertex* w = (WorldVertex*)frameAlloc(n * 6 * (int)sizeof(WorldVertex));
     if (!w) return;
+    const float tx = t2x, ty = t2y, ts = t2s;
     for (int i = 0; i < n; i++) {
         const Sprite2D& r = s[i];
-        float x0 = r.x, y0 = r.y, x1 = r.x + r.w, y1 = r.y + r.h;
+        float x0 = tx + r.x * ts, y0 = ty + r.y * ts, x1 = x0 + r.w * ts, y1 = y0 + r.h * ts;
         WorldVertex a{r.u0, r.v0, r.color, x0, y0, 0}, b{r.u1, r.v0, r.color, x1, y0, 0};
         WorldVertex c{r.u1, r.v1, r.color, x1, y1, 0}, d{r.u0, r.v1, r.color, x0, y1, 0};
         WorldVertex* q = w + i * 6;
@@ -1413,7 +1416,6 @@ void poll(Pad& p) {
     p.circle |= k[SDL_SCANCODE_BACKSPACE] != 0;
     p.start |= k[SDL_SCANCODE_ESCAPE] != 0; p.select |= k[SDL_SCANCODE_TAB] != 0;
     p.l |= k[SDL_SCANCODE_Q] != 0; p.r |= k[SDL_SCANCODE_E] != 0;
-    p.hudKey |= k[SDL_SCANCODE_H] != 0;
     if (k[SDL_SCANCODE_W]) p.trigR = 1;
     if (k[SDL_SCANCODE_S]) p.trigL = 1;
     p.hasTilt = false; p.touches = 0;

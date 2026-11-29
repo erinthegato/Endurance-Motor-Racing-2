@@ -85,6 +85,18 @@ endurance racing of the original EMR put back. Not for distribution.
     graphics). On TV and the dashcam left / right picks the car. While you manage, no button reaches the
     car's own controls, whatever it is bound to.
 * **Positions**: your class position on the HUD and the dash, with your overall place next to it.
+* **Your own HUD** (pause menu > **Customise HUD**): the race stays on screen with a frame round every HUD
+  element -- position and lap, lap times, time of day, speed and gear, tyres / fuel / damage, penalties and
+  notices, gaps ahead / behind, track map, telemetry, flags, race-control messages, the spotter's bar
+  behind, the rear-view mirror. Drag an element with a finger to move it, pinch it with two fingers to
+  size it (50-200 %); the toolbar picks the element (< >), shows / hides it, sizes it (- +), resets the
+  whole layout (RESET ALL) and saves it (DONE). Buttons: L / R pick, d-pad / left stick move, Square / X
+  smaller / bigger, Triangle show / hide, SELECT reset all, O done. Hidden elements show as red frames
+  (tap one to pick it and show it again). The layout is saved in `settings.cfg`; Settings > Camera and
+  cockpit > Reset HUD layout puts it back. (The spotter's side bars stay at the screen's edges; the
+  telemetry strip starts hidden, the gaps panel shows on the Vita.) The old HUD-mode button (a tap on the
+  screen / H) is gone; settings files from earlier versions still load, their light / telemetry HUD
+  carried over as hidden / shown elements.
 * **Sound**: the endurance engines (V6 / V8 / V12 hybrids, flat-6, I6, V8 GTs), made with ElevenLabs
   sound effects (`tools/engine_sounds.py`): loud, the Hypercars with a high hybrid whine throughout, the
   LMGT3s with a muffled rumble under them and a high straight-cut gear whine on every shift, one engineer (the 2016
@@ -127,6 +139,7 @@ The same game for Windows (and Linux), made to be streamed from the PC to **Moon
   car (it turns the camera on foot); in Moonlight's settings you can put L2 / R2 (analogue brake /
   throttle) on the Vita's rear touch pad.
   Keyboard: arrows, Enter, Backspace, Esc, W / S throttle / brake, Q / E = L / R. Alt + Enter: window.
+  The mouse's left button is the Vita's front touch screen (Customise HUD: drag to move; - / + to size).
   Command line: `--windowed [WxH]`, `--msaa N` (0, 2, 4, 8), `--novsync`, `--fps N`.
 * **What's higher on the PC** (the Vita's set is unchanged):
   * models (`python3 tools/build_pc_set.py` -> `PC/`, `tools/pc_refine.py`): every model's curved

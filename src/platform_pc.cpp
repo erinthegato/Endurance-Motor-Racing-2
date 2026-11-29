@@ -286,8 +286,11 @@ void drawWorld(const WorldVertex* v, int count, Prim prim, const M4& model) {
         }
     }
 }
+static float t2x = 0, t2y = 0, t2s = 1;      // set2DTransform
+void set2DTransform(float ox, float oy, float s) { t2x = ox; t2y = oy; t2s = s; }
 void drawRect2D(float x, float y, float w, float h, float u0, float v0, float u1, float v1, u32 color) {
     drawCalls++; vertsSent += 2;
+    x = t2x + x * t2s; y = t2y + y * t2s; w *= t2s; h *= t2s;
     int X0 = (int)floorf(x), Y0 = (int)floorf(y), X1 = (int)ceilf(x + w), Y1 = (int)ceilf(y + h);
     for (int py = Y0; py < Y1; py++) for (int px = X0; px < X1; px++) {
         u32 c = color;

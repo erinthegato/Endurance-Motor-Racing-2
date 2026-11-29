@@ -47,6 +47,16 @@ struct Panel {
             x += g.adv * scale;
         }
     }
+    // one line that fits maxW: shrinks the text a little (down to minScale), then cuts it with "..."
+    void textFit(float x, float y, const char* s, u32 col, float scale, float maxW, float minScale = 0) {
+        if (minScale <= 0) minScale = scale * 0.82f;
+        float sc = scale;
+        if (width(s, sc) > maxW) sc = fmaxf(minScale, sc * maxW / width(s, sc));
+        if (width(s, sc) <= maxW) { text(x, y + (scale - sc) * 6, s, col, sc); return; }
+        char b[128]; int n = (int)strlen(s); if (n > 120) n = 120;
+        while (n > 0) { snprintf(b, sizeof b, "%.*s...", n, s); if (width(b, sc) <= maxW) break; n--; }
+        text(x, y + (scale - sc) * 6, b, col, sc);
+    }
     void textC(float x, float y, const char* s, u32 col, float scale = 1) { text(x - width(s, scale) * 0.5f, y, s, col, scale); }
     void textR(float x, float y, const char* s, u32 col, float scale = 1) { text(x - width(s, scale), y, s, col, scale); }
     // circuit outline (and nothing else) as dots
@@ -495,12 +505,17 @@ void Game::drawMenus(float dt) {
 void Game::nowPlayingBar() {
     const char* np = sound::nowPlaying();
     if (!np[0] || sound::trackTime() > 6.0f) return;
+    // a small strip at the top centre for the first 6 s of a song: the bottom edge holds every screen's
+    // button hints and it used to sit on top of them (the career screen); kept to a third of the width
     char b[96];
     snprintf(b, sizeof b, "%s", np);
-    float w = R.font.width(b, 0.66f) + 14;
+    float sc = 0.66f, maxW = SCREEN_W / 3.0f;
+    if (R.font.width(b, sc) > maxW) sc = fmaxf(0.54f, sc * maxW / R.font.width(b, sc));
+    for (int n = (int)strlen(b); n > 4 && R.font.width(b, sc) > maxW; n--) snprintf(b, sizeof b, "%.*s...", n - 1, np);
+    float w = R.font.width(b, sc) + 14;
     gfx::setDepthTest(false); gfx::setBlend(true);
-    gfx::drawFill2D(SCREEN_W - w - 4, SCREEN_H - 20, w, 16, RGBA(0, 0, 0, 160));
-    R.font.draw(SCREEN_W - w + 3, SCREEN_H - 19, b, RGBA(255, 200, 120), 0.66f);
+    gfx::drawFill2D((SCREEN_W - w) * 0.5f, 2, w, 16, RGBA(0, 0, 0, 160));
+    R.font.draw((SCREEN_W - w) * 0.5f + 7, 3, b, RGBA(255, 200, 120), sc);
     gfx::setBlend(false); gfx::setDepthTest(true);
 }
 
@@ -1744,7 +1759,7 @@ void Game::screenCareer(Panel& P) {
     auto row = [&](int i, const char* s, u32 col) {
         float y = 50 + i * rh;
         if (i == sel) P.fill(12, y - 3, 192, rh - 2, RGBA(255, 150, 40, 230));
-        P.text(20, y, s, i == sel ? INK : col, 0.74f);
+        P.textFit(20, y, s, i == sel ? INK : col, 0.74f, 180);      // (one line inside the 192 px bar: long circuit names shrink, then "...")
     };
     // right: details
     P.fill(214, 42, 258, 206, RGBA(0, 0, 0, 120));

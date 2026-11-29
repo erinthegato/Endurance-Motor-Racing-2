@@ -1257,7 +1257,7 @@ Camera Renderer::cinematicCamera(const Race& r, const Car& c, float t) {
 // thin dark film over the road off the line (about 1.5 m clear each side of it, a soft edge), a few
 // hundred metres round the car -- the road's own texture shows through on the line. No texture: a
 // few hundred vertices, alpha-blended (the Vita too; Potato draws a shorter stretch)
-float Renderer::dryLineAlpha(const Race& r) { return 0.42f * fminf(1.0f, r.wet * 1.6f) * r.dryLine; }
+float Renderer::dryLineAlpha(const Race& r) { return 0.70f * fminf(1.0f, r.wet * 2.2f) * r.dryLine; }   // (0.42 / 1.6 was hard to see on the Vita screen)
 
 void Renderer::drawDryLine(const Race& r, const Camera& cam) {
     float a = dryLineAlpha(r);
@@ -1269,7 +1269,7 @@ void Renderer::drawDryLine(const Race& r, const Camera& cam) {
     const int PER = 24;                    // per segment: 2 strips x 2 quads x 2 triangles x 3
     WorldVertex* v = (WorldVertex*)gfx::frameAlloc((nSeg + 1) * PER * sizeof(WorldVertex));
     if (!v) return;
-    u32 full = RGBA(14, 16, 20, (int)(a * 255)), clear = RGBA(14, 16, 20, 0);
+    u32 full = RGBA(8, 10, 16, (int)(a * 255)), clear = RGBA(8, 10, 16, 0);     // (a touch blue: standing water)
     int o = 0;
     auto col = [&](float s, float d, V3& out) {
         int i = t.index(s);

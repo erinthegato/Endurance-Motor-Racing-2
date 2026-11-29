@@ -581,6 +581,32 @@ int main(int argc, char** argv) {
                n, up / n, upMax, dr / n, drMax, calls / n, verts / n, cars / n, held / n, heldMax, loads, loadMs, loadMax, slow, (int)g.race.cars.size(), sys::memUsedKB() / 1024.0);
         return 0;
     }
+    if (mode == "garagerain") {   // garagerain <outdir|x>: heavy rain; no streaks on foot in our garage, streaks in the pit lane and racing
+        std::string out = argc > 2 && std::string(argv[2]) != "x" ? argv[2] : "";
+        int bad = 0;
+        g.set.track = 0; g.set.car = 0; g.set.weekend = true; g.set.sessionMin = 30; g.set.weather = WX_STORM; g.walkMenus = true;
+        g.startRace();
+        for (int i = 0; i < 10; i++) { Pad q{}; g.race.rain = 0.9f; g.frame(1.0f / 30, q); }
+        if (g.screen != SCR_WALK) { printf("garagerain: FAIL not on foot (screen %d)\n", (int)g.screen); return 1; }
+        printf("garagerain: on foot in the garage, rain %.2f: %d streaks\n", g.race.rain, g.R.rainDrops);
+        if (g.R.rainDrops != 0) { bad++; printf("garagerain: FAIL rain inside the garage\n"); }
+        if (!out.empty()) shot(g, out + "/garagerain_walk.ppm", 0);
+        // out the garage door onto the pit lane: rain again
+        g.walker.y = g.race.boxD + 1.0f;
+        for (int i = 0; i < 3; i++) { Pad q{}; g.race.rain = 0.9f; g.frame(1.0f / 30, q); }
+        printf("garagerain: out in the pit lane: %d streaks\n", g.R.rainDrops);
+        if (g.R.rainDrops == 0) { bad++; printf("garagerain: FAIL no rain out in the pit lane\n"); }
+        if (!out.empty()) shot(g, out + "/garagerain_lane.ppm", 0);
+        // a race out on track: rain as before
+        g.leaveRace(); g.screen = SCR_TITLE;
+        g.set.weekend = false; g.set.laps = 2; g.aiDrivesPlayer = true; g.walkMenus = false;
+        g.startRace();
+        for (int i = 0; i < 400; i++) { Pad q{}; g.race.rain = 0.9f; g.frame(1.0f / 30, q); }
+        printf("garagerain: racing: %d streaks\n", g.R.rainDrops);
+        if (g.R.rainDrops == 0) { bad++; printf("garagerain: FAIL no rain in the race\n"); }
+        printf("garagerain: %s\n", bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
+    }
     if (mode == "garagesight") {   // garagesight: our garage on every circuit and class: the monitors' sight lines clear
         int bad = 0;
         for (int tr = 0; tr < TRACK_COUNT; tr++) for (int era = 0; era < ERA_COUNT; era++) {

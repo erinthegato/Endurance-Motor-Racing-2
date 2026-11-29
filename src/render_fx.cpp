@@ -755,7 +755,8 @@ void Renderer::drawBeam(const Race& r, const Camera& cam) {
 // outside the car (through the glass); the drops on the windscreen are drawWindscreen's.
 void Renderer::drawRain(const Race& r, bool cockpit) {
     gfx::setDepthTest(false); gfx::setBlend(true);
-    if (r.rain > 0.05f) {
+    rainDrops = 0;
+    if (r.rain > 0.05f && !sheltered) {
         static gfx::Sprite2D drops[260];
         int n = (int)(r.rain * (perf.effects ? 240 : (perf.potato ? 50 : 90)));
         float tt = r.time;
@@ -770,6 +771,7 @@ void Renderer::drawRain(const Race& r, bool cockpit) {
         }
         gfx::bindTexture(nullptr);
         gfx::drawSprites2D(drops, n);
+        rainDrops = n;
     }
     gfx::setBlend(false); gfx::setDepthTest(true);
 }

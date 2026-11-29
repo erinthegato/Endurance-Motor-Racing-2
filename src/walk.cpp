@@ -1056,7 +1056,12 @@ void Game::drawWalkPit() {
     gfx::setFog(false, 0, 1, 0);
     R.drawBeam(race, c);
     R.drawEffects(race, c);
-    R.drawWeather(race, false);
+    {   // under the pit building's roof (anywhere back from the garage doors) it doesn't rain
+        V3 we, wt; walker.camera(we, wt);
+        R.sheltered = we.y > race.boxD + 3.6f;
+        R.drawWeather(race, false);
+        R.sheltered = false;
+    }
     // the words (or the plan editor, framed over its monitor)
     if (walkFocus == WST_PLANS) walkHud(R, nullptr, "UP / DOWN  row     LEFT / RIGHT  change     X  select     O  back", nullptr);   // (the editor is on the monitor)
     else if (walkFocus == WST_SETUPENG || (engUi.open && engUi.sub[0])) {

@@ -1178,6 +1178,7 @@ void Game::drawRaceView() {
         R.drawEffects(race, c);
     }
     if (wall && !cine) drawPitWall(c);
+    R.sheltered = race.inGarage();             // sat in the car in the garage: under the roof, no rain
     if (cockpit) {
         R.drawRain(race, true);                // behind the cabin: rain only outside the car
         R.drawCockpit(race, c);
@@ -1193,6 +1194,7 @@ void Game::drawRaceView() {
         }
     }
     R.drawWeather(race, cockpit);
+    R.sheltered = false;
     // PS Vita / PS3: rear-view mirror strip at the top (a second, lighter view of the scene); off while the
     // start lights show, in the pit-stop cinematics, and when automatic quality has had to step in
     if (gfx::highDetail() && cfg.mirror && autoLevel < 2 && !perf.potato && !manage && !cine && !wall && (screen == SCR_RACE || screen == SCR_PAUSE) && race.countdown <= 0 && race.time > 1.5f) {

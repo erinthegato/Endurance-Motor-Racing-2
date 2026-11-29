@@ -214,6 +214,8 @@ jobs:
           grep "^msgqueue: ok" msgqueue.log
           ./emr_test_asan careerdebt x > careerdebt.log 2>&1 || { echo "careerdebt failed"; grep -v "^car \|^track " careerdebt.log | tail -40; exit 1; }
           grep "^careerdebt: ok$" careerdebt.log
+          ./emr_test_asan garagerain x > garagerain.log 2>&1 || { echo "garagerain failed"; grep -v "^car \|^track " garagerain.log | tail -40; exit 1; }
+          grep "^garagerain: ok$" garagerain.log
           ./emr_test_asan proximity x > proximity.log 2>&1 || { echo "proximity failed"; grep -v "^car \|^track " proximity.log | tail -40; exit 1; }
           grep "^proximity: ok$" proximity.log
           ./emr_test_asan trackmusic trackmusic.csv imola > trackmusic.log 2>&1 || { echo "trackmusic failed"; grep -v "^car \|^track " trackmusic.log | tail -40; exit 1; }

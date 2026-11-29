@@ -153,6 +153,8 @@ struct Renderer {
     float wipeAngle = 0, wipeT = 0, wipeLastT = -1; u32 dropSeed = 1;
     void drawWindscreen(const Car& c, const Camera& cam, const Race* race);
     void drawRain(const Race& r, bool cockpit);
+    bool sheltered = false;      // the camera is under the pit building's roof (a garage): no rain streaks
+    int rainDrops = 0;           // streaks drawn by the last drawRain (tests)
     V3 cockpitEye(int carIdx) const;        // in car space (the car must be loaded)
     void drawHUD(const Race& r, int mode);
     void drawCarShowroom(int carIdx, float angle, float x0, float y0, float w, float h);

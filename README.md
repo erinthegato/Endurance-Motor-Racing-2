@@ -1,4 +1,9 @@
-# Endurance Motor Racing 2.0 (PS Vita)
+# EMR HD (PS Vita)
+
+**EMR HD** is the remake of Endurance Motor Racing 2.0 (this branch, `emr-hd`) in the graphics style of
+F1 2011 on the PS Vita. It installs beside EMR 2.0 (title ID `EMRH00027`, saves in `uma0:data/EMRHD/` or
+`ux0:data/EMRHD/`) and uses the music pack already installed for EMR 2.0.
+
 
 The 2027 FIA World Endurance Championship for the PS Vita by CODE 4 Studios: Hypercars and LMGT3s racing
 together on the nine circuits of the 2027 season. Built on the Formula Legends engine (itself grown from

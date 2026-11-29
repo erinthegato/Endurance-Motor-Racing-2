@@ -7,7 +7,7 @@
 //    are bound, and cached. gfx::flushCache (which the game calls after loading or changing any
 //    pixels, because the PSP needs it) tells this layer to forget the old copy;
 //  * relative paths are mapped: "DATA/..." is read from the app (app0:), anything else (saves,
-//    settings, logs, ghosts, the music pack) lives in uma0:data/EnduranceMotorRacing2/ (ux0:data/... on a
+//    settings, logs, ghosts) lives in uma0:data/EMRHD/ (ux0:data/... on a
 //    Vita without a uma0 drive; files left on ux0 are still read). A model in "HD/" overrides the
 //    PSP one in "DATA/" (higher detail for the Vita).
 #include <vitasdk.h>
@@ -51,8 +51,11 @@ extern "C" __attribute__((used, aligned(16))) const unsigned char emr_segment_pa
 // the game's own folder: uma0 when the Vita has that drive (a memory card in the SD2Vita / USB slot),
 // else ux0. Anything not found there is looked for in the old ux0 folder, so saves, settings and a music
 // pack from before still load (the next save is written to uma0).
-#define SAVE_UX0 "ux0:data/EnduranceMotorRacing2"
-#define SAVE_UMA0 "uma0:data/EnduranceMotorRacing2"
+#define SAVE_UX0 "ux0:data/EMRHD"
+#define SAVE_UMA0 "uma0:data/EMRHD"
+// EMR HD keeps its own saves; the music pack installed for EMR 2.0 is still found in its folder
+#define EMR2_UMA0 "uma0:data/EnduranceMotorRacing2"
+#define EMR2_UX0 "ux0:data/EnduranceMotorRacing2"
 static const char* saveDir() {
     static int uma = -1;
     if (uma < 0) {
@@ -126,6 +129,10 @@ extern "C" FILE* __wrap_fopen(const char* path, const char* mode) {
         snprintf(p, sizeof p, "%s/%s", SAVE_DIR, path);
         if (FILE* f = __real_fopen(p, mode)) return f;
         snprintf(p, sizeof p, SAVE_UX0 "/%s", path);           // (a music pack installed on ux0 before)
+        if (FILE* f = __real_fopen(p, mode)) return f;
+        snprintf(p, sizeof p, EMR2_UMA0 "/%s", path);          // (the music pack installed for EMR 2.0)
+        if (FILE* f = __real_fopen(p, mode)) return f;
+        snprintf(p, sizeof p, EMR2_UX0 "/%s", path);
         return __real_fopen(p, mode);
     }
     mapPath(path, p, sizeof p, false);
@@ -1378,15 +1385,15 @@ bool init() {
     // the shaders are compiled when the game starts, by the system's shader compiler (libshacccg.suprx)
     if (shark_init(nullptr) < 0 && shark_init("ur0:data/external/libshacccg.suprx") < 0) {
         log("libshacccg.suprx not found in ur0:data - install it (VitaDB does it for you)\n");
-        messageScreen({"Endurance Motor Racing 2.0 can't start yet", "",
+        messageScreen({"EMR HD can't start yet", "",
                        "The PS Vita's shader compiler (libshacccg.suprx) is missing.", "",
                        "To install it:", "1. Open VitaDB (or download it from vitadb.rinnegatamante.it)",
                        "2. VitaDB installs libshacccg.suprx by itself on first start",
                        "3. Start this game again", "", "Press any button to close"});
     }
     if (!startGpu()) {
-        messageScreen({"Endurance Motor Racing 2.0: the graphics could not start", "",
-                       "Details are in log.txt in the game's folder", "(uma0:data/EnduranceMotorRacing2 or ux0:data/...).", "",
+        messageScreen({"EMR HD: the graphics could not start", "",
+                       "Details are in log.txt in the game's folder", "(uma0:data/EMRHD or ux0:data/EMRHD).", "",
                        "Press any button to close"});
     }
     shark_end();                     // (the compiler's memory back: both shaders are made)

@@ -1245,7 +1245,7 @@ void Game::screenHelp(Panel& P) {
         {"Circuit outlines", "bacinger/f1-circuits (MIT)"},
         {"Circuit heights", "EU-DEM 25 m, SRTM 30 m"},
         {"", ""},
-        {"Thank you for playing", "Endurance Motor Racing 2.0"},
+        {"Thank you for playing", "EMR HD"},
     };
     const float top = 44, bottom = 238, row = 16.2f;
     P.fill(30, 42, 420, 200, RGBA(0, 0, 0, 120));

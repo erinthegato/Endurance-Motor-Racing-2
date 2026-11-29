@@ -1488,7 +1488,7 @@ static bool makeWindow(int msaa) {
     SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, msaa > 0 ? 1 : 0);
     SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, msaa > 0 ? msaa : 0);
     Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI | (windowed ? SDL_WINDOW_RESIZABLE : SDL_WINDOW_FULLSCREEN_DESKTOP);
-    window = SDL_CreateWindow("Endurance Motor Racing 2.0", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, wantW, wantH, flags);
+    window = SDL_CreateWindow("EMR HD", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, wantW, wantH, flags);
     if (!window) return false;
     glctx = SDL_GL_CreateContext(window);
     if (!glctx) { SDL_DestroyWindow(window); window = nullptr; return false; }
@@ -1499,12 +1499,12 @@ bool init() {
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");   // Moonlight's pad works even if focus moves
     SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) != 0) {
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Endurance Motor Racing 2.0", SDL_GetError(), nullptr);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "EMR HD", SDL_GetError(), nullptr);
         return false;
     }
     t0 = SDL_GetPerformanceCounter();
     if (char* b = SDL_GetBasePath()) { baseDir = b; SDL_free(b); }
-    if (char* s = SDL_GetPrefPath("CODE4", "EnduranceMotorRacing2")) { saveDir = s; SDL_free(s); }
+    if (char* s = SDL_GetPrefPath("CODE4", "EMRHD")) { saveDir = s; SDL_free(s); }
     else saveDir = baseDir;
 
     // 4x MSAA if the driver has it, then 2x, then none
@@ -1513,7 +1513,7 @@ bool init() {
     for (int i = 0; i < 3 && !ok; i++) { ok = makeWindow(tries[i]); if (ok) msaaWanted = tries[i]; }
     if (!ok) {
         std::string m = std::string("Couldn't start OpenGL 2.1:\n") + SDL_GetError() + "\n\nPlease update your graphics driver.";
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Endurance Motor Racing 2.0", m.c_str(), nullptr);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "EMR HD", m.c_str(), nullptr);
         return false;
     }
     if (!windowed) SDL_ShowCursor(SDL_DISABLE);
@@ -1626,7 +1626,7 @@ int main(int argc, char** argv) {
     remove("log.txt");
     if (!game.init()) {
         sys::log("DATA folder missing or incomplete\n");
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Endurance Motor Racing 2.0",
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "EMR HD",
             "The DATA folder is missing or incomplete.\nKeep DATA and HD next to EnduranceMotorRacing2.exe.", window);
     }
     double last = sys::timeSec();

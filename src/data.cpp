@@ -141,6 +141,9 @@ bool Model::load(const char* path) {
         for (uint32_t i = 0; i < n && p + 20 <= (const u8*)blob + size; i++, p += 20)
             if (mirrorCount < 2) memcpy(mirror[mirrorCount++], p, 20);
     }
+    // the plain models made from the Blender cars (tools/plain_from_ecm.py): 'EMP1', the number's height
+    panelZ = -1;
+    if (p + 8 <= (const u8*)blob + size && !memcmp(p, "EMP1", 4)) { memcpy(&panelZ, p + 4, 4); p += 8; }
     gfx::flushCache(blob, size);        // (forgets what the GPU had from this memory: attach after it)
     for (int i = 0; i < lodCount; i++)
         if (lod[i].normals) gfx::attachNormals(lod[i].verts, lod[i].normals, lod[i].count);

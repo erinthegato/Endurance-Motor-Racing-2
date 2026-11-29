@@ -299,17 +299,25 @@ void Renderer::applyLivery(int idx) {
     }
     gfx::flushCache(pal[k], sizeof pal[k]);
     size_t per = 0; for (int l = 0; l < lods; l++) per += sizes[l] * sizes[l];
-    const u8* px = b + 288 + per * style;
+    const u8* px0 = b + 288 + per * style;
     Model& m = carModel[idx];
-    for (int l = 0; l < lods && l < m.lodCount; l++) {
-        if ((u32)m.lod[l].tex.w == sizes[l] && m.lod[l].tex.pixels) {
-            // copy the style into the car's own texture (it may live in fast video memory), new palette
-            u8* dst = (u8*)m.lod[l].tex.pixels;
-            memcpy(dst, px, sizes[l] * sizes[l]);
-            gfx::flushCache(dst, (int)(sizes[l] * sizes[l]));
-            m.lod[l].tex.palette = pal[k];
+    // each level with a texture of its own gets the style's picture of the same size (the _hd model's
+    // 512 px, the normal one's 256: the set holds both); the levels that share level 0's texture are
+    // left to reshare() (painting through them wrote the wrong size into level 0's picture)
+    for (int l = 0; l < m.lodCount; l++) {
+        if ((m.sharedTex & (1u << l)) || !m.lod[l].tex.pixels) continue;
+        const u8* px = px0;
+        for (int j = 0; j < lods; j++) {
+            if ((u32)m.lod[l].tex.w == sizes[j] && (u32)m.lod[l].tex.h == sizes[j]) {
+                // copy the style into the car's own texture (it may live in fast video memory), new palette
+                u8* dst = (u8*)m.lod[l].tex.pixels;
+                memcpy(dst, px, sizes[j] * sizes[j]);
+                gfx::flushCache(dst, (int)(sizes[j] * sizes[j]));
+                m.lod[l].tex.palette = pal[k];
+                break;
+            }
+            px += sizes[j] * sizes[j];
         }
-        px += sizes[l] * sizes[l];
     }
     m.reshare();       // the smaller levels share level 0's freshly painted texture
 }
@@ -1144,7 +1152,7 @@ void Renderer::drawCar(const Car& c, const V3& eye, const V3& fwd, float tanH, f
     // the race number on the airbox sides (near cars only)
     if (lod == 0 && c.number > 0) {
         char b[12]; snprintf(b, sizeof b, "%d", c.number);
-        float px = m.panelX, py = m.panelY, pz = c.def->cls == CLASS_HYPER ? 0.36f : 0.56f;   // on the doors
+        float px = m.panelX, py = m.panelY, pz = m.panelZ > 0 ? m.panelZ : (c.def->cls == CLASS_HYPER ? 0.36f : 0.56f);   // on the board
         text3D(place * M4::basis(V3(-1, 0, 0), V3(0, 0, 1), V3(0, 1, 0), V3(px, py, pz)), b, 0.26f, RGBA(255, 255, 255), true);
         text3D(place * M4::basis(V3(1, 0, 0), V3(0, 0, 1), V3(0, -1, 0), V3(px, -py, pz)), b, 0.26f, RGBA(255, 255, 255), true);
     }

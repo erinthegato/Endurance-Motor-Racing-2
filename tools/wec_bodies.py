@@ -95,7 +95,7 @@ PROTO = {
     'origingx01':    (0.27, 0.80, 0.83, 0.80, 1.00, True,  True,  'end',   'bar'),
     'wokingw1':      (0.24, 0.83, 0.86, 0.76, 1.00, True,  True,  'swan',  'twin'),
     'dearbornlmdh':  (0.28, 0.82, 0.85, 0.82, 1.00, True,  True,  'end',   'bar'),
-    'careerhyper':   (0.26, 0.82, 0.85, 0.78, 1.00, True,  True,  'swan',  'bar'),
+    'careerhyper':   (0.26, 0.82, 0.87, 0.80, 1.00, True,  True,  'end',   'bar'),    # your LMDh: end-plate wing
 }
 
 
@@ -103,7 +103,7 @@ PROTO = {
 PROTO_PLAN = {
     'ardenza499': (0.55, 0.85), 'kaizen10': (0.62, 0.90), 'lionne9x9': (0.48, 0.79), 'ashcombevalkyr': (0.44, 0.74),
     'regalvr8': (0.64, 0.93), 'isarmh8': (0.58, 0.87), 'montagne27': (0.50, 0.84), 'origingx01': (0.60, 0.90),
-    'wokingw1': (0.52, 0.80), 'dearbornlmdh': (0.66, 0.92), 'careerhyper': (0.56, 0.87),
+    'wokingw1': (0.52, 0.80), 'dearbornlmdh': (0.66, 0.92), 'careerhyper': (0.54, 0.83),
 }
 
 
@@ -129,7 +129,9 @@ HYPER_SHAPE = {
     'origingx01':     (1.00, 0.97, 0.80, 0.02,  1.10, 2.0, 'slot',   0.95,  -0.03, False, False),
     'wokingw1':       (1.00, 0.98, 1.50, -0.12, 0.85, 2.6, 'scoop',  0.86,  0.15, False, False),
     'dearbornlmdh':   (1.00, 1.02, 0.65, 0.06,  1.15, 2.0, 'slot',   0.96,  0.00, False, False),
-    'careerhyper':    (1.00, 1.00, 1.00, 0.00,  1.00, 2.0, 'none',   0.94,  0.00, False, False),
+    # (your LMDh, on the MA-27's proportions: a flatter, longer canopy set a little forward, intakes cut into
+    #  the pod flanks in place of the MA-27's scoops, a pinched waist into fuller rear haunches)
+    'careerhyper':    (1.00, 1.00, 0.90, 0.05,  1.10, 2.2, 'slot',   0.89,  0.10, False, False),
 }
 
 
@@ -464,7 +466,7 @@ GT = {
     'kotobukigr':    ('front', 0.50, 0.80, 0.93, 'eye',   1.17, 0.00),
     'dearbornstallion':('front',0.70, 0.82, 0.95, 'bar',  1.22, 0.00),
     'torotgt':       ('mid',   0.30, 0.68, 0.875, 'eye',   1.18, 0.00),
-    'careergt3':     ('front', 0.58, 0.80, 0.90, 'slim',  1.32, 0.02),
+    'careergt3':     ('front', 0.55, 0.82, 0.95, 'slim',  1.26, 0.02),
 }
 
 
@@ -567,6 +569,22 @@ GT_X = {
                                cabin=[(0.80, None), (0.50, 0.93), (0.20, 1.02), (-0.05, 1.08), (-0.25, 1.13),
                                       (-0.45, 1.165), (-0.62, 1.18), (-0.85, 1.137), (-1.07, 1.095), (-1.30, None)],
                                header=-0.25, side_end=-0.70, flush_from=0.80)),
+    # (your LMGT3, a front-mid-engined twin-turbo V8 coupe: a 2.63 m wheelbase with the axles forward -- the V8
+    #  behind the front axle under a long bonnet with two vents, the wing tops standing proud of it -- the cabin
+    #  set well back under a fastback to a short ducktail, exits behind the front wheels, side-exit pipes and a
+    #  swan-neck wing with big end plates; the outline drawn to the class's usual sizes, not a traced car)
+    'careergt3': dict(wheelbase=2.63, axle_shift=0.085, cab_shift=-0.13, gt_nose_w=0.66, arch_clr=0.05,
+                      twin_hood_vents=True, fender_exit=True, side_exhaust=True, exhaust=False,
+                      wing_back=0.12, endplate_drop=0.14,
+                      trace=dict(top=[(2.325, 0.30), (2.28, 0.46), (2.20, 0.55), (2.05, 0.62), (1.85, 0.68), (1.55, 0.73),
+                                      (1.25, 0.77), (0.95, 0.80), (0.65, 0.83), (0.00, 0.86), (-0.60, 0.90), (-1.30, 0.95),
+                                      (-1.80, 0.97), (-2.20, 0.95), (-2.325, 0.86)],
+                                 fend=[(2.325, 0.30), (2.25, 0.52), (2.10, 0.63), (1.90, 0.71), (1.60, 0.78), (1.35, 0.80),
+                                       (1.00, 0.80), (0.65, 0.83), (0.00, 0.87), (-0.80, 0.92), (-1.35, 0.98), (-1.85, 0.97),
+                                       (-2.20, 0.95), (-2.325, 0.87)],
+                                 cabin=[(0.65, None), (0.40, 1.00), (0.15, 1.12), (-0.15, 1.21), (-0.45, 1.245), (-0.75, 1.235),
+                                        (-1.05, 1.18), (-1.35, 1.08), (-1.65, 0.99), (-1.95, None)],
+                                 header=0.10, side_end=-1.05, rear_glass=(-1.10, -1.85), flush_from=0.65)),
 }
 
 

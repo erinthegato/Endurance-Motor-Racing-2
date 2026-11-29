@@ -145,6 +145,11 @@ bool Model::load(const char* path) {
     // the plain models made from the Blender cars (tools/plain_from_ecm.py): 'EMP1', the number's height
     panelZ = -1;
     if (p + 8 <= (const u8*)blob + size && !memcmp(p, "EMP1", 4)) { memcpy(&panelZ, p + 4, 4); p += 8; }
+    noseR = 0;
+    if (p + 28 <= (const u8*)blob + size && !memcmp(p, "EMZ1", 4)) {
+        memcpy(&noseX, p + 4, 4); memcpy(&noseZ, p + 8, 4); memcpy(&noseNX, p + 12, 4);
+        memcpy(&noseNZ, p + 16, 4); memcpy(&noseR, p + 20, 4); memcpy(&noseCol, p + 24, 4); p += 28;
+    }
     gfx::flushCache(blob, size);        // (forgets what the GPU had from this memory: attach after it)
     for (int i = 0; i < lodCount; i++)
         if (lod[i].normals) gfx::attachNormals(lod[i].verts, lod[i].normals, lod[i].count);
@@ -351,6 +356,8 @@ void CarMesh::setSkin(int livery, int board) {
 }
 int CarMesh::texFor(const Mat& m, int number, int compound) const {
     int want = (m.flags & MAT_LIVERY) ? TEX_LIVERY : (m.flags & MAT_BOARD) ? TEX_BOARD : (m.flags & MAT_TYRE) ? TEX_TYRE : -1;
+    // (the career cars' helmets: painted from the livery's colour cells, so they wear your re-tinted livery)
+    if (want < 0 && (m.flags & MAT_HELMET) && m.tex >= 0 && m.tex < (int)texs.size() && texs[m.tex].role == TEX_LIVERY) want = TEX_LIVERY;
     if (want == TEX_LIVERY && skinLivery) return skinLivery;
     if (want == TEX_BOARD && skinBoard) return skinBoard;
     if (want >= 0) {

@@ -40,7 +40,7 @@ HYPER = ['ardenza499', 'kaizen10', 'regalvr8', 'isarmh8', 'lionne9x9', 'montagne
          'origingx01', 'wokingw1', 'dearbornlmdh']
 GT3 = ['ardenza296', 'zuffen911', 'isarm4', 'kentuckyz6', 'ashcombevanguard', 'woking720', 'sterneamg',
        'kotobukigr', 'dearbornstallion', 'torotgt']
-CAREER = {'careerhyper': 'montagne27', 'careergt3': 'woking720'}     # = Renderer::CAREER_BASE
+CAREER = {'careerhyper': 'careerhyper', 'careergt3': 'careergt3'}  # = Renderer::CAREER_BASE (your cars' own models)
 EYE_X = {0: -0.30, 1: -0.28}                                         # = COCKPIT[cls].eye.x (src/render.cpp)
 
 MAT_GLASS, MAT_INTERIOR, MAT_HELMET, MAT_TYRE, MAT_LIVERY, MAT_BOARD = 1, 2, 4, 8, 16, 32
@@ -257,7 +257,7 @@ def quantise(img):
     return [0xFF000000 | (pal[i * 3 + 2] << 16) | (pal[i * 3 + 1] << 8) | pal[i * 3] for i in range(256)], q
 
 
-def write(path, lods, tex_img, ts, meta, emx, mirrors, panel_z, pc):
+def write(path, lods, tex_img, ts, meta, emx, mirrors, panel_z, pc, nose=None):
     """'EMM1' (Model::load in src/data.cpp): lods [(P, N, UV, G)], glass last in each"""
     P0 = lods[0][0].reshape(-1, 3)
     mn, mx = P0.min(0), P0.max(0)
@@ -300,7 +300,35 @@ def write(path, lods, tex_img, ts, meta, emx, mirrors, panel_z, pc):
             for m in mirrors:
                 f.write(struct.pack('<5f', *m))
         f.write(b'EMP1'); f.write(struct.pack('<f', panel_z))     # the number's height on the board
+        if nose:
+            # the hypercar's nose roundel: its centre, the surface's (x, z) normal, the disc's radius and
+            # the number's colour -- the plain model's lighter levels may not keep the disc itself, so the
+            # game writes the number there as it does on the side boards
+            f.write(b'EMZ1'); f.write(struct.pack('<5fI', *nose))
     return [len(l[0]) for l in lods], centre, scale
+
+
+def nose_roundel(e, folder, board):
+    """(x, z, nx, nz, radius, colour) of the nose number roundel on the Blender car's full level, or None:
+    the board-textured triangles on the centre line facing up"""
+    _, _, _, _, bd = gather(e, 0, folder, Atlas(ATLAS), {'board': board})
+    if bd is None:
+        return None
+    t = bd.reshape(-1, 3, 3)
+    c = t.mean(axis=1)
+    n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    n[n[:, 2] < 0] *= -1                                       # (facing up, whichever way they were wound)
+    sel = (np.abs(c[:, 1]) < 0.3) & (n[:, 2] > 0.35)
+    if not sel.any():
+        return None
+    cx, cz = float(c[sel, 0].mean()), float(c[sel, 2].mean())
+    nv = n[sel].mean(axis=0); nv[1] = 0; nv /= np.linalg.norm(nv)
+    r = float(np.sqrt((t[sel][:, :, 0] - cx) ** 2 + t[sel][:, :, 1] ** 2).max())
+    bg = Image.open(os.path.join(folder, board)).convert('RGB').getpixel((2, 2))
+    lum = 0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2]
+    col = 0xFF141414 if lum > 140 else 0xFFFFFFFF                # (RGBA as the game packs it: a, b, g, r)
+    return (cx, cz, float(nv[0]), float(nv[2]), r, col)
 
 
 def old_lod0_tris(path):
@@ -420,7 +448,7 @@ def career_lvy(base, cid, atlas, uv_map_img_size):
 # ------------------------------------------------------------------ one car
 def build(cid):
     src = CAREER.get(cid, cid)
-    cls = 0 if (src in HYPER) else 1
+    cls = 0 if (src in HYPER or src == 'careerhyper') else 1
     # both sets from the Vita's Blender car (HD/cars): the PC's own lighter levels carry no glass (it's
     # painted into the body), and the plain model needs its glass (the tinted / see-through windows,
     # the cockpit view's windscreen wiper). The Vita: its lightest level; the PC: its heaviest (~3.7k)
@@ -448,6 +476,7 @@ def build(cid):
         panel_x, panel_y, panel_z = float(left[:, 0].mean()), float(left[:, 1].max()) + 0.012, float(left[:, 2].mean())
     else:
         panel_x, panel_y, panel_z = 0.0, 1.0, 0.36 if cls == 0 else 0.56
+    nose = nose_roundel(e, folder, board) if cls == 0 else None
     cab_x = e.head[0] - EYE_X[cls]
     h = e.hub
     old = os.path.join(ROOT, SET, 'models', f'car_{cid}.emm')
@@ -458,7 +487,7 @@ def build(cid):
     for hd in (False, True):
         path = os.path.join(ROOT, SET, 'models', f'car_{cid}{"_hd" if hd else ""}.emm')
         tris, centre, scale = write(path, lods, atlas.img, TS[1 if hd else 0], (cab_x, panel_y, panel_x),
-                                    emx, mirrors, panel_z, PC)
+                                    emx, mirrors, panel_z, PC, nose)
         res[hd] = os.path.getsize(path)
         pack(path)
     atlas.img.save(os.path.join(tempfile.gettempdir(), f'emr_plain_{SET}_{cid}.png'))

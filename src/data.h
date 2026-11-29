@@ -82,6 +82,9 @@ struct Model {
     float cabX = 0;          // cars: where the cabin sits along the car (the interior is placed there)
     float panelY = 1, panelX = 0;   // cars: where the race number goes on the side
     float panelZ = -1;       // ('EMP1', the plain models made from the Blender cars) its height; -1: the class's
+    // ('EMZ1', the plain hypercars) the nose number roundel: centre (x, z), the surface's (x, z) normal,
+    // the disc's radius and the number's colour; noseR 0: none
+    float noseX = 0, noseZ = 0, noseNX = 0, noseNZ = 1, noseR = 0; u32 noseCol = 0;
     // optional 'EMX1' block after the levels of detail (the Vita's Unity AI cars): where this body's
     // wheel arches are. axleF == 0: use the class defaults. ownWheels: the model has its wheels on.
     float axleF = 0, axleR = 0, wheelY = 0.86f, wheelR = 0;

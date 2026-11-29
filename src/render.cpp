@@ -194,9 +194,9 @@ void Renderer::setLivery(int idx, int style, u32 a, u32 b, u32 c) {
     if (!same && carMesh[idx].loaded()) careerSkin(idx);
 }
 
-// The career cars' Blender models: the Montagne MA-27's for your hypercar, the Woking W720's for your LMGT3
-// (tools/gen_career_liveries.py paints your liveries in their texture layout)
-const char* const Renderer::CAREER_BASE[ERA_COUNT] = {"montagne27", "woking720"};
+// The career cars' Blender models: your own hypercar (an LMDh on the MA-27's proportions) and your own LMGT3
+// (a front-mid V8 coupe) -- tools/gen_career_liveries.py paints your liveries in their texture layout
+const char* const Renderer::CAREER_BASE[ERA_COUNT] = {"careerhyper", "careergt3"};
 
 // Your livery (DATA/models/careerlvy_<car>_<style>.clv: colour indices, your three colours swapped in) and
 // your number on the board (the class's board colour, the digits from DATA/models/board_digits.png)
@@ -1168,6 +1168,11 @@ void Renderer::drawCar(const Car& c, const V3& eye, const V3& fwd, float tanH, f
         float px = m.panelX, py = m.panelY, pz = m.panelZ > 0 ? m.panelZ : (c.def->cls == CLASS_HYPER ? 0.36f : 0.56f);   // on the board
         text3D(place * M4::basis(V3(-1, 0, 0), V3(0, 0, 1), V3(0, 1, 0), V3(px, py, pz)), b, 0.26f, RGBA(255, 255, 255), true);
         text3D(place * M4::basis(V3(1, 0, 0), V3(0, 0, 1), V3(0, -1, 0), V3(px, -py, pz)), b, 0.26f, RGBA(255, 255, 255), true);
+        if (m.noseR > 0) {               // (the hypercars) and on the nose roundel, reading from the front
+            V3 n(m.noseNX, 0, m.noseNZ);
+            text3D(place * M4::basis(V3(0, 1, 0), V3(-n.z, 0, n.x), n, V3(m.noseX, 0, m.noseZ) + n * 0.012f), b,
+                   m.noseR * 1.15f, m.noseCol, true);
+        }
     }
 }
 

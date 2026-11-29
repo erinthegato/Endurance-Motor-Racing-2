@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw, ImageFont
 import gen_wec as W
 from gen_wec import G, B, Paint
 
-CAREER_BASE = {'careerhyper': 'montagne27', 'careergt3': 'woking720'}     # (src/render.cpp: the same pairs)
+CAREER_BASE = {'careerhyper': 'careerhyper', 'careergt3': 'careergt3'}  # (src/render.cpp: your cars' own Blender models)
 STYLES = G.STYLES[:6]                                                     # (src/career.h: LIVERY_STYLES)
 types = W.car_types()
 # (record each loft's rings, as tools/export_designs.py does: a wing hung behind the tail is measured to the body)

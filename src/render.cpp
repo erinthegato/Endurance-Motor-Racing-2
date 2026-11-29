@@ -194,9 +194,9 @@ void Renderer::setLivery(int idx, int style, u32 a, u32 b, u32 c) {
     if (!same && carMesh[idx].loaded()) careerSkin(idx);
 }
 
-// The career cars' Blender models: the Montagne MA-27's for your hypercar, the Woking W720's for your LMGT3
-// (tools/gen_career_liveries.py paints your liveries in their texture layout)
-const char* const Renderer::CAREER_BASE[ERA_COUNT] = {"montagne27", "woking720"};
+// The career cars' Blender models: your own hypercar (an LMDh on the MA-27's proportions) and your own LMGT3
+// (a front-mid V8 coupe) -- tools/gen_career_liveries.py paints your liveries in their texture layout
+const char* const Renderer::CAREER_BASE[ERA_COUNT] = {"careerhyper", "careergt3"};
 
 // Your livery (DATA/models/careerlvy_<car>_<style>.clv: colour indices, your three colours swapped in) and
 // your number on the board (the class's board colour, the digits from DATA/models/board_digits.png)

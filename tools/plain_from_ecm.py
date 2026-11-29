@@ -40,7 +40,7 @@ HYPER = ['ardenza499', 'kaizen10', 'regalvr8', 'isarmh8', 'lionne9x9', 'montagne
          'origingx01', 'wokingw1', 'dearbornlmdh']
 GT3 = ['ardenza296', 'zuffen911', 'isarm4', 'kentuckyz6', 'ashcombevanguard', 'woking720', 'sterneamg',
        'kotobukigr', 'dearbornstallion', 'torotgt']
-CAREER = {'careerhyper': 'montagne27', 'careergt3': 'woking720'}     # = Renderer::CAREER_BASE
+CAREER = {'careerhyper': 'careerhyper', 'careergt3': 'careergt3'}  # = Renderer::CAREER_BASE (your cars' own models)
 EYE_X = {0: -0.30, 1: -0.28}                                         # = COCKPIT[cls].eye.x (src/render.cpp)
 
 MAT_GLASS, MAT_INTERIOR, MAT_HELMET, MAT_TYRE, MAT_LIVERY, MAT_BOARD = 1, 2, 4, 8, 16, 32
@@ -304,7 +304,7 @@ def write(path, lods, tex_img, ts, meta, emx, mirrors, panel_z, pc, nose=None):
             # the hypercar's nose roundel: its centre, the surface's (x, z) normal, the disc's radius and
             # the number's colour -- the plain model's lighter levels may not keep the disc itself, so the
             # game writes the number there as it does on the side boards
-            f.write(b'EMN1'); f.write(struct.pack('<5fI', *nose))
+            f.write(b'EMZ1'); f.write(struct.pack('<5fI', *nose))
     return [len(l[0]) for l in lods], centre, scale
 
 
@@ -448,7 +448,7 @@ def career_lvy(base, cid, atlas, uv_map_img_size):
 # ------------------------------------------------------------------ one car
 def build(cid):
     src = CAREER.get(cid, cid)
-    cls = 0 if (src in HYPER) else 1
+    cls = 0 if (src in HYPER or src == 'careerhyper') else 1
     # both sets from the Vita's Blender car (HD/cars): the PC's own lighter levels carry no glass (it's
     # painted into the body), and the plain model needs its glass (the tinted / see-through windows,
     # the cockpit view's windscreen wiper). The Vita: its lightest level; the PC: its heaviest (~3.7k)

@@ -191,18 +191,20 @@ void Game::frame(float dt, const Pad& pad) {
     update(dt, pad);
     trophies.update(dt);
     double tu1 = sys::timeSec();
-    // music: menus, results, podium (its own tune), the highlights reel and practice / qualifying
-    // (through the trackside speakers); off in the race
+    // music: menus, results, podium (its own tune), the highlights reel, and on track -- practice,
+    // qualifying and the race -- through the circuit's PA speakers (Trackside music: Off / its level)
     bool pausedOpt = (screen == SCR_OPTIONS || screen == SCR_CONTROLS || screen == SCR_REALISM) && optionsFrom == SCR_PAUSE;
     bool racing = raceLoaded && race.session == SES_RACE && (screen == SCR_RACE || screen == SCR_PAUSE || screen == SCR_TEAM || pausedOpt);
     if (screen == SCR_GARAGE) racing = false;
+    bool onTrack = raceLoaded && (screen == SCR_RACE || screen == SCR_GARAGE || screen == SCR_REPLAY);
     if (screen == SCR_LOADING) {
         // loading: quiet -- no music, engines, effects, radio or crowd/rain loops until the session is in
         // (the frames come slowly while the circuit and the cars load, and a sound left going would stutter);
         // the music comes back with a fresh song once the session is on screen (musicEnable below, next frame)
         sound::musicCut(); sound::silence(); sound::stopEffects(); sound::loop(0, nullptr, 0); sound::loop(1, nullptr, 0);
-    } else if (screen != SCR_PODIUM && screen != SCR_INTRO) sound::musicEnable(!racing && screen != SCR_PAUSE && !pausedOpt);
-    bool trackside = raceLoaded && race.session != SES_RACE && (screen == SCR_RACE || screen == SCR_GARAGE);
+    } else if (screen != SCR_PODIUM && screen != SCR_INTRO)
+        sound::musicEnable(onTrack ? cfg.trackMusic > 0 : (!racing && screen != SCR_PAUSE && !pausedOpt));
+    bool trackside = onTrack && cfg.trackMusic > 0;
     sound::musicDirect(!trackside && screen != SCR_REEL);
     if (trackside) trackSpeakers();
     else sound::paddockSpeakers();
@@ -515,11 +517,17 @@ void Game::raceEvents() {
     }
 }
 
-// practice / qualifying: the soundtrack comes from the nearest trackside PA speakers
+// on track (practice, qualifying, the race, replays): the soundtrack comes from the nearest of the
+// circuit's PA speakers -- the four nearest summed, each with its own level, side, delay and dullness
+// (the sound mixer's PA taps), so passing one is a smooth swell, never a switch
 void Game::trackSpeakers() {
     const Car& me = race.player();
-    V3 ear = cam == CAM_COCKPIT ? me.pos + V3(0, 0, 1) : R.camPos;
+    bool inside = cam == CAM_COCKPIT && screen != SCR_REPLAY;
+    V3 ear = inside ? me.pos + V3(0, 0, 1) : R.camPos;
+    // left / right as the listener faces: the car in the cockpit, the camera otherwise
     V3 right = me.left * -1.0f;
+    if (!inside) { V3 f = R.camFwd; f.z = 0; if (len(f) > 0.1f) { f = norm(f); right = V3(f.y, -f.x, 0); } }
+    float level = cfg.trackMusic / 7.0f;          // (7, the default: the levels as they were tuned)
     const auto& sp = race.track.speakers;
     int best[4] = {-1, -1, -1, -1}; float bd[4] = {1e9f, 1e9f, 1e9f, 1e9f};
     for (int i = 0; i < (int)sp.size(); i++) {
@@ -529,12 +537,12 @@ void Game::trackSpeakers() {
             bd[k] = d; best[k] = i; break;
         }
     }
-    bool inside = cam == CAM_COCKPIT;
     for (int k = 0; k < 4; k++) {
         if (best[k] < 0) { sound::setSpeaker(k, 0, 0, 0.01f, 0); continue; }
         float d = bd[k];
-        float gain = 1.3f / (1 + d / 22.0f) * (inside ? 0.55f : 1.0f);
-        if (d > 450) gain = 0;
+        // inverse distance, fading out between 150 and 250 m; in the cockpit: the helmet and the engine
+        float gain = 1.3f / (1 + d / 22.0f) * (inside ? 0.55f : 1.0f) * level;
+        gain *= clampf(1 - (d - 150) / 100.0f, 0, 1);
         float pan = dot(norm(sp[best[k]] - ear), right);
         float dull = clampf(d / 300.0f, 0, 1) * 0.8f + (inside ? 0.35f : 0);
         sound::setSpeaker(k, gain, pan, d / 343.0f, dull);
@@ -1593,6 +1601,7 @@ void Game::updateOptions(const Pad& p, int dx, int dy, bool ok, bool back) {
             case 11: cfg.showFps = !cfg.showFps; break;
             case 12: cfg.autoQuality = !cfg.autoQuality; if (!cfg.autoQuality) autoLevel = 0; break;
             case 14: cfg.pitCam ^= 1; break;
+            case 24: step(cfg.trackMusic, 0, 10); break;     // Off, then the PA's level 1..10
             case 20: cfg.swearing = !cfg.swearing; break;
             case 13:                                       // Off, then on after 5 .. 30 s
                 if (!cfg.attractOn) { if (dx > 0) { cfg.attractOn = true; cfg.attract = 5; } }
@@ -1610,7 +1619,7 @@ void Game::updateOptions(const Pad& p, int dx, int dy, bool ok, bool back) {
 
 int Game::optRows(int* ids) const {
     int n = 0;
-    if (optCat == OC_SOUND) { for (int i = 0; i <= 4; i++) ids[n++] = i; ids[n++] = 20; }
+    if (optCat == OC_SOUND) { for (int i = 0; i <= 4; i++) ids[n++] = i; ids[n++] = 24; ids[n++] = 20; }
     if (optCat == OC_DISPLAY) for (int i = 5; i <= 12; i++) ids[n++] = i;
     if (optCat == OC_CAMERA) { ids[n++] = 13; ids[n++] = 14; ids[n++] = 22; ids[n++] = 23; ids[n++] = 21; ids[n++] = 17; ids[n++] = 18; if (gfx::highDetail()) ids[n++] = 19; }
     ids[n++] = 16;   // Back

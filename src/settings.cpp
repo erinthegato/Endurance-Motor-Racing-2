@@ -88,6 +88,7 @@ void Config::save() const {
     fprintf(f, "camera %d %d\n", (int)lookApex, (int)rumble);
     fprintf(f, "sessions %d\n", sessionMin);
     fprintf(f, "attract %d\n", (int)attractOn);
+    fprintf(f, "trackmusic %d\n", trackMusic);
     fclose(f);
 }
 
@@ -135,6 +136,8 @@ void Config::load() {
     if (ok && fscanf(f, "\nsessions %d", &sm) == 1) c.sessionMin = sm;     // (optional line: 30 min in older files)
     int ao = 1;
     if (ok && fscanf(f, "\nattract %d", &ao) == 1) c.attractOn = ao != 0;   // (optional line: on in older files)
+    int tm = 7;
+    if (ok && fscanf(f, "\ntrackmusic %d", &tm) == 1) c.trackMusic = tm < 0 ? 0 : (tm > 10 ? 10 : tm);   // (optional line: on, 7, in older files)
     fclose(f);
     if (!ok) return;
     auto in = [](int x, int lo, int hi) { return x < lo ? lo : (x > hi ? hi : x); };

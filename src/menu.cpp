@@ -1290,6 +1290,8 @@ void Game::screenOptions(Panel& P) {
     snprintf(v[12], 56, "Auto quality:  < %s >", cfg.autoQuality ? (autoLevel ? "On (lowered)" : "On") : "Off");
     if (cfg.attractOn) snprintf(v[13], 56, "Attract screen:  < On, after %d s >", cfg.attract);
     else snprintf(v[13], 56, "Attract screen:  < Off >");
+    if (cfg.trackMusic) snprintf(v[24], 56, "Trackside music:  < On, %d >", cfg.trackMusic);
+    else snprintf(v[24], 56, "Trackside music:  < Off >");
     snprintf(v[14], 56, "Pit stop camera:  < %s >", cfg.pitCam ? "Your camera" : "Cinematic");
     snprintf(v[15], 56, "Controls...");   // (not a row now: a category)
     snprintf(v[16], 56, "Back");
@@ -1304,7 +1306,7 @@ void Game::screenOptions(Panel& P) {
     snprintf(v[23], 56, "Cockpit rumble:  < %s >", cfg.rumble ? "On" : "Off");
     if (optCat < 0) {
         // the categories
-        static const char* SUB[OPT_CATS] = {"Volumes, and how the engineer talks on a bad day",
+        static const char* SUB[OPT_CATS] = {"Volumes, trackside music, the engineer on a bad day",
             "Optimisation, frame rate, draw distance, scenery, effects", "Menus, cameras, look to apex, rumble, HUD, mirror",
             "Buttons, steering help, tilt steering", "Temperatures, slipstream, damage, mechanical problems", ""};
         for (int i = 0; i < OPT_CATS; i++) {

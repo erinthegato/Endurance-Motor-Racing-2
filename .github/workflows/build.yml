@@ -209,6 +209,8 @@ jobs:
           grep "^potato" potato.log
           ./emr_test_asan loading loading_shots > loading.log 2>&1 || { echo "loading failed"; grep -v "^car \|^track " loading.log | tail -40; exit 1; }
           grep "^loading:" loading.log | tail -1
+          ./emr_test_asan trackmusic trackmusic.csv imola > trackmusic.log 2>&1 || { echo "trackmusic failed"; grep -v "^car \|^track " trackmusic.log | tail -40; exit 1; }
+          grep "^trackmusic" trackmusic.log
           for t in "overdrive spa 3 1" "overdrive spa 11 1" "overdrive spa 3 2" "overdrive spa 11 2" "dpadlap imola 0 3" "dpadlap imola 1 3"; do
             ./emr_test_asan $t > t.log 2>&1 || { echo "$t failed"; grep -v "^car \|^track " t.log | tail -40; exit 1; }
             grep -E "^overdrive|^dpadlap" t.log

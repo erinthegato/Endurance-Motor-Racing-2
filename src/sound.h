@@ -30,7 +30,9 @@ float trackTime();             // seconds since the current track started
 // delay = distance / speed of sound, dull = 0..1 extra muffling (far away / heard from a cockpit).
 void setSpeaker(int i, float gain, float pan, float delaySec, float dull);
 void paddockSpeakers();        // the fixed set used in the menus
-float musicLevel();            // current music fade level 0..1 (tests)
+void speakerState(int i, float* gain, float* pan, float* dull);   // (tests) the level, side and dullness asked of PA speaker i
+float musicLevel();
+bool musicWanted();             // (tests) the music asked on (fading in or playing)            // current music fade level 0..1 (tests)
 // Effects from DATA/sfx: one-shots (pan -1..1), the engineer's radio, and two loops (0 rain, 1 crowd)
 void play(const char* name, float vol, float pan);
 bool radio(const char* name);  // e.g. "16_box" plays radio_16_box.raw (a new call cuts the last one off); false: no such clip

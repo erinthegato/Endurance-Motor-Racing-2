@@ -231,6 +231,12 @@ jobs:
           grep "^proximity: ok$" proximity.log
           ./emr_test_asan trackmusic trackmusic.csv imola > trackmusic.log 2>&1 || { echo "trackmusic failed"; grep -v "^car \|^track " trackmusic.log | tail -40; exit 1; }
           grep "^trackmusic" trackmusic.log
+          ./emr_test_asan boottime x > boottime.log 2>&1 || { echo "boottime failed"; grep -v "^car \|^track " boottime.log | tail -40; exit 1; }
+          grep "^boottime" boottime.log
+          ./emr_test_asan streamcheck imola 0.5 > streamcheck.log 2>&1 || { echo "streamcheck failed"; grep -v "^car \|^track " streamcheck.log | tail -40; exit 1; }
+          grep "^streamcheck" streamcheck.log
+          ./emr_test_asan streamcheck imola 0.3 noprep > streamnoprep.log 2>&1 || { echo "streamcheck noprep failed"; grep -v "^car \|^track " streamnoprep.log | tail -40; exit 1; }
+          grep "^streamcheck" streamnoprep.log
           for t in "overdrive spa 3 1" "overdrive spa 11 1" "overdrive spa 3 2" "overdrive spa 11 2" "dpadlap imola 0 3" "dpadlap imola 1 3"; do
             ./emr_test_asan $t > t.log 2>&1 || { echo "$t failed"; grep -v "^car \|^track " t.log | tail -40; exit 1; }
             grep -E "^overdrive|^dpadlap" t.log

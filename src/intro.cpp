@@ -104,7 +104,7 @@ void Game::introBegin(int script) {
     // level 3) -- it is a show reel, it must hold 60 fps; the player's settings come back at the end
     if (introLite || cfg.preset == 4) cfg.apply(autoLevel > 3 ? autoLevel : 3);   // (Potato: the lite movie everywhere)
     introShot = -1; introBlock = -1; introPendingBlock = -1; introCardFrames = 0;
-    introWarmBlock = -1;
+    introWarmBlock = -1; introLoading = -1;
     introLoadBlock(sc.shots[0].block);           // the first circuit loads before the music starts
     // the attract movie loops with its music (the file plays round again without a gap)
     sound::musicFile(sc.music, !sc.loop);
@@ -112,6 +112,7 @@ void Game::introBegin(int script) {
 
 void Game::introEnd() {
     sound::musicFile(nullptr);
+    introLoading = -1; introPendingBlock = -1;
     cfg.apply(autoLevel);
     leaveRace();
     introBlock = -1;
@@ -120,7 +121,11 @@ void Game::introEnd() {
     hqSel = era;
 }
 
-void Game::introLoadBlock(int b) {
+// A circuit for the movie, in three parts so a title card can cover it a slice at a time (the Vita
+// took a second or more at once there, the card frozen on the beat): introLoadStart builds the circuit
+// and the field (one step: the circuit is made whole), introLoadStep loads the cars and puts the
+// pictures on the GPU within maxMs a call, then stages the block. introLoadBlock does it all at once.
+void Game::introLoadStart(int b) {
     const Block& B = BLOCKS[b];
     RaceSettings s;
     for (int i = 0; i < TRACK_COUNT; i++) if (!strcmp(TRACKS[i].id, B.track)) s.track = i;
@@ -130,9 +135,33 @@ void Game::introLoadBlock(int b) {
     if (raceLoaded) leaveRace();
     R.freeCars(); menuCarShown = -1;              // the menu's car (and the last block's field) go before the next circuit loads
     // practice: no race control (no safety cars), DRS free in its zones
+    double tl0 = sys::timeSec();
     raceLoaded = race.start(s, SES_PRACTICE);
+    introLoading = -1;
     if (!raceLoaded) return;
-    afterLoad();
+    if (getenv("EMR_LOADLOG")) sys::log("intro block %d: circuit %.1f ms\n", b, (sys::timeSec() - tl0) * 1000);
+    afterLoadBegin();
+    introCars.clear();
+    for (const Car& c : race.cars) {
+        int i = (int)(c.def - CARS);
+        if (std::find(introCars.begin(), introCars.end(), i) == introCars.end()) introCars.push_back(i);
+    }
+    introCarNext = 0; introLoading = b; introLoadPhase = 0;
+}
+
+bool Game::introLoadStep(double maxMs) {
+    if (introLoading < 0) return true;
+    double t0 = sys::timeSec();
+    auto left = [&]() { return maxMs - (sys::timeSec() - t0) * 1000; };
+    while (introLoadPhase == 0 && introCarNext < (int)introCars.size()) {
+        R.loadCar(introCars[introCarNext++]);
+        if (left() <= 0) return false;
+    }
+    if (introLoadPhase == 0) { afterLoadEnd(); R.prepareBegin(race); introLoadPhase = 1; if (left() <= 0) return false; }
+    if (!R.prepareStep(left() > 1 ? left() : 1)) return false;
+    if (getenv("EMR_LOADLOG")) sys::log("intro block %d: cars and pictures done\n", introLoading);
+    int b = introLoading; introLoading = -1;
+    const Block& B = BLOCKS[b];
     race.startHour = B.hour; race.time = 50; race.greenTime = 0; race.countdown = 0;
     // the block's class first: its shots are staged with the first few cars (the other class still races behind)
     std::stable_partition(race.cars.begin(), race.cars.end(), [&](const Car& c) { return c.def->era == B.era; });
@@ -141,6 +170,12 @@ void Game::introLoadBlock(int b) {
     if (B.weather == WX_STORM) { race.rain = race.rainTarget = 0.85f; race.wet = 0.95f; race.storm = true; race.nextStrike = 1.5f; }
     else { race.rain = race.rainTarget = 0; race.wet = 0; race.storm = false; race.rainTimer = 1e6f; }
     introBlock = b;
+    return true;
+}
+
+void Game::introLoadBlock(int b) {
+    introLoadStart(b);
+    introLoadStep(1e9);
 }
 
 // put a car on the circuit at s (metres round the lap), d (metres left of the centre line), moving at v
@@ -318,9 +353,11 @@ void Game::introUpdate(float dt, bool skip) {
     }
     introLastPos = introPos;
     // a pending circuit: loaded once its title card has been on screen
+    // (a slice a frame while the card holds: the circuit the first time, then the cars and pictures)
     if (introPendingBlock >= 0 && introCardFrames >= 2) {
-        int b = introPendingBlock; introPendingBlock = -1;
-        introLoadBlock(b);
+        if (introLoading != introPendingBlock) { introLoadStart(introPendingBlock); if (introLoading < 0) { introPendingBlock = -1; return; } return; }
+        if (!introLoadStep(INTRO_SLICE_MS)) return;
+        introPendingBlock = -1;
         if (introShot >= 0) introStage(introShot);
         return;
     }

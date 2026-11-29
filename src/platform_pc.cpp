@@ -11,6 +11,8 @@
 #include <vector>
 #include <string>
 #include <chrono>
+#include <unordered_map>
+#include <deque>
 
 namespace pc {
 u32 fb[SCREEN_W * SCREEN_H];
@@ -184,7 +186,46 @@ int loadCachedTexture(uint64_t) { return 0; }   // (the PC only: the driver comp
 void saveCachedTexture(int, uint64_t) {}
 int textureKB(int) { return 0; }
 void drawMesh(int, int, int, int, const M4&) {}
+// the GPU's texture uploads, counted as the Vita does them (the software renderer reads the palette
+// texture as it is): first bind = an upload, past the frame's budget a stand-in until a later frame
+namespace {
+struct UpEntry { const u8* pix; const u32* pal; long texels; bool low; };
+std::unordered_map<uint64_t, UpEntry> upSeen;
+std::deque<uint64_t> upPending;
+TexStats tsNow, tsLast; long upBudget = 0;
+inline uint64_t upKey(const Texture* t) { return ((uint64_t)(uintptr_t)t->pixels * 0x9E3779B97F4A7C15ull) ^ ((uint64_t)(uintptr_t)t->palette * 0xC2B2AE3D27D4EB4Full) ^ ((uint64_t)t->w << 48) ^ ((uint64_t)t->h << 32); }
+void upForget(const void* p, int n) {
+    const u8* a = (const u8*)p;
+    for (auto it = upSeen.begin(); it != upSeen.end();) {
+        const u8 *x = it->second.pix, *y = (const u8*)it->second.pal;
+        bool hit = (x < a + n && a < x + it->second.texels) || (y < a + n && a < y + 1024);
+        if (hit) { for (size_t i = 0; i < upPending.size(); i++) if (upPending[i] == it->first) { upPending.erase(upPending.begin() + i); break; } it = upSeen.erase(it); }
+        else ++it;
+    }
+}
+void upCount(const Texture* t, bool force) {
+    if (!t || !t->pixels || !t->palette) return;
+    uint64_t k = upKey(t); long tx = (long)t->w * t->h;
+    auto it = upSeen.find(k);
+    if (it != upSeen.end()) {
+        if (force && it->second.low) { it->second.low = false; for (size_t i = 0; i < upPending.size(); i++) if (upPending[i] == k) { upPending.erase(upPending.begin() + i); break; } }
+        return;
+    }
+    bool defer = !force && upBudget > 0 && tx > 64 * 64 && tsNow.texels + tx > upBudget;
+    upSeen[k] = UpEntry{t->pixels, t->palette, tx, defer};
+    if (defer) { upPending.push_back(k); tsNow.deferred++; }
+    else if (!force) { tsNow.uploads++; tsNow.texels += tx; if (tx > 64 * 64) { tsNow.bigTexels += tx; tsNow.bigCount++; } }
+}
+}
 void beginFrame(u32 clear) {
+    tsLast = tsNow; tsLast.pending = (int)upPending.size(); tsLast.cached = (int)upSeen.size(); tsNow = TexStats();
+    while (!upPending.empty()) {                     // the waiting ones in full, oldest first, within the budget
+        auto it = upSeen.find(upPending.front());
+        long tx = it != upSeen.end() ? it->second.texels : 0;
+        if (upBudget > 0 && tsNow.texels > 0 && tsNow.texels + tx > upBudget) break;
+        if (it != upSeen.end()) it->second.low = false;
+        upPending.pop_front(); tsNow.upgraded++; tsNow.texels += tx; tsNow.bigTexels += tx; tsNow.bigCount++;
+    }
     for (int i = 0; i < SCREEN_W * SCREEN_H; i++) { fb[i] = clear | 0xFF000000; zb[i] = 1e9f; }
     scratchUsed = 0; trisDrawn = 0; drawCalls = 0; vertsSent = 0;
 }
@@ -208,7 +249,10 @@ void endInset() { vpX = 0; vpY = 0; vpW = SCREEN_W; vpH = SCREEN_H; }
 void setProjection(const M4& p) { proj = p; }
 void setView(const M4& v) { view = v; }
 void setFog(bool on, float n, float f, u32 c) { fogOn = on; fogNear = n; fogFar = f; fogCol = c; }
-void bindTexture(const Texture* t) { tex = (t && t->pixels) ? t : nullptr; }
+void bindTexture(const Texture* t) { tex = (t && t->pixels) ? t : nullptr; if (tex) { tsNow.binds++; upCount(tex, false); } }
+TexStats texStats() { TexStats t = tsLast; for (auto& e : upSeen) t.cachedTexels += e.second.texels; return t; }
+void setUploadBudget(long b) { upBudget = b > 0 ? b : 0; }
+void prepareTexture(const Texture* t) { upCount(t, true); }
 void setBlend(bool on) { blendOn = on; }
 void setDepthTest(bool on) { depthTest = on; }
 void setDepthWrite(bool on) { depthWrite = on; }
@@ -277,7 +321,7 @@ void frameTrim(void* p, int keepBytes) {
     size_t end = (size_t)(b - scratch.data()) + ((keepBytes + 15) & ~15);
     if (end < scratchUsed) scratchUsed = end;
 }
-void flushCache(const void*, int) {}
+void flushCache(const void* p, int n) { if (p && n > 0) upForget(p, n); }
 bool moveToFastMemory(Texture&) { return true; }
 int fastMark() { return 0; }
 int vramUsedKB() { return 0; }
@@ -301,6 +345,7 @@ bool running() { return true; }
 void quit() {}
 int memUsedKB() { struct mallinfo2 mi = mallinfo2(); return (int)(mi.uordblks / 1024); }
 double timeSec() { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); }
+long filesRead = 0, bytesRead = 0;
 void* loadFile(const char* path, int* size) {
     // EMR_HD=1: like the Vita, a model in HD/ replaces the one in DATA/
     FILE* f = nullptr;
@@ -313,6 +358,7 @@ void* loadFile(const char* path, int* size) {
     void* p = aligned_alloc(16, (n + 16) & ~15L);
     if (fread(p, 1, n, f) != (size_t)n) { fclose(f); free(p); return nullptr; }
     fclose(f);
+    filesRead++; bytesRead += n;
     // 'FLZ1' u32 size, then a zlib stream (tools/pack_files.py)
     if (n >= 8 && !memcmp(p, "FLZ1", 4)) {
         uint32_t raw; memcpy(&raw, (char*)p + 4, 4);

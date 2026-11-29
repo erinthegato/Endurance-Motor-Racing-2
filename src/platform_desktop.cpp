@@ -264,9 +264,16 @@ const int ARENA_SIZE = 32 << 20;      // (a pit stop on foot, crews blended clos
 int arenaUsed = 0;
 
 // RGBA copies of the game's palette textures
-struct GpuTex { const u8* pix; const u32* pal; int w, h; GLuint id; };
-std::vector<GpuTex> texCache;
-int lastHit = -1;
+struct GpuTex { const u8* pix; const u32* pal; int w, h; GLuint id; bool low = false; };
+std::vector<GpuTex*> texCache;
+// found by a hash of (pixels, palette, size): one lookup per bind instead of a walk through the cache
+std::unordered_map<uint64_t, GpuTex*> texIndex;
+std::vector<GpuTex*> texPending;              // drawn from an 8 x 8 stand-in until uploaded in full
+gfx::TexStats tsNow, tsLast;
+long upBudget = 0;                            // texels per frame (0: no limit)
+inline uint64_t tkey(const u8* pix, const u32* pal, int w, int h) {
+    return ((uint64_t)(uintptr_t)pix * 0x9E3779B97F4A7C15ull) ^ ((uint64_t)(uintptr_t)pal * 0xC2B2AE3D27D4EB4Full) ^ ((uint64_t)w << 48) ^ ((uint64_t)h << 32);
+}
 const Texture* curTex = nullptr;
 bool texOn = false;
 
@@ -280,23 +287,13 @@ inline bool overlaps(const void* a, int an, const void* b, int bn) {
     return x < y + bn && y < x + an;
 }
 
-GLuint upload(const Texture* t) {
-    for (int i = (lastHit >= 0 ? lastHit : 0), k = 0; k < (int)texCache.size(); k++, i = (i + 1) % (int)texCache.size()) {
-        const GpuTex& g = texCache[i];
-        if (g.pix == t->pixels && g.pal == t->palette && g.w == t->w && g.h == t->h) { lastHit = i; return g.id; }
-    }
-    // unswizzle (16 x 8 blocks) and look up the palette
-    int w = t->w, h = t->h, bw = w / 16 > 0 ? w / 16 : 1;
-    std::vector<u32> rgba((size_t)w * h);
-    for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++) {
-            int off = ((y >> 3) * bw + (x >> 4)) * 128 + (y & 7) * 16 + (x & 15);
-            rgba[(size_t)y * w + x] = t->palette[t->pixels[off]];
-        }
+inline u32 texelAt(const u8* pix, const u32* pal, int w, int x, int y) {
+    int bw = w / 16 > 0 ? w / 16 : 1;
+    return pal[pix[((y >> 3) * bw + (x >> 4)) * 128 + (y & 7) * 16 + (x & 15)]];
+}
+static GLuint glTexture(const std::vector<u32>& rgba, int w, int h, bool opaque) {
     // PC: always 32-bit colour; mipmaps on every power-of-two texture of any size that isn't see-through,
     // and anisotropic filtering so the road and kerbs stay sharp at a glancing angle.
-    bool opaque = true;
-    for (size_t i = 0; i < rgba.size() && opaque; i++) opaque = (rgba[i] >> 24) == 0xFF;
     // Big opaque textures (road, grass, car paint...) get mipmaps so they stay
     // smooth in the distance instead of shimmering. HUD/font/cut-out ones don't.
     bool pow2 = !(w & (w - 1)) && !(h & (h - 1));
@@ -312,21 +309,83 @@ GLuint upload(const Texture* t) {
     if (mip && !fl_glGenerateMipmap) glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_TRUE);   // GL 1.4 way
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
     if (mip) glGenerateMipmap(GL_TEXTURE_2D);
-    texCache.push_back(GpuTex{t->pixels, t->palette, w, h, id});
-    lastHit = (int)texCache.size() - 1;
     return id;
+}
+// the whole texture: unswizzle (16 x 8 blocks), look up the palette
+static void buildFull(GpuTex* g) {
+    int w = g->w, h = g->h;
+    std::vector<u32> rgba((size_t)w * h);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) rgba[(size_t)y * w + x] = texelAt(g->pix, g->pal, w, x, y);
+    bool opaque = true;
+    for (size_t i = 0; i < rgba.size() && opaque; i++) opaque = (rgba[i] >> 24) == 0xFF;
+    if (g->id) glDeleteTextures(1, &g->id);
+    g->id = glTexture(rgba, w, h, opaque); g->low = false;
+}
+// the stand-in: 8 x 8 texels sampled from the middle of each cell (the colours in the right places)
+static void buildLow(GpuTex* g) {
+    int sw = g->w < 8 ? g->w : 8, sh = g->h < 8 ? g->h : 8;
+    std::vector<u32> rgba((size_t)sw * sh);
+    bool opaque = true;
+    for (int y = 0; y < sh; y++)
+        for (int x = 0; x < sw; x++) {
+            u32 c = texelAt(g->pix, g->pal, g->w, (x * 2 + 1) * g->w / (sw * 2), (y * 2 + 1) * g->h / (sh * 2));
+            rgba[(size_t)y * sw + x] = c; if ((c >> 24) != 0xFF) opaque = false;
+        }
+    g->id = glTexture(rgba, sw, sh, opaque); g->low = true;
+}
+// the GPU copy of t: made now if it fits this frame's budget (or force), else a stand-in for now
+GpuTex* upload(const Texture* t, bool force) {
+    uint64_t k = tkey(t->pixels, t->palette, t->w, t->h);
+    tsNow.scans++;
+    auto it = texIndex.find(k);
+    if (it != texIndex.end()) {
+        GpuTex* g = it->second;
+        if (g->pix == t->pixels && g->pal == t->palette && g->w == t->w && g->h == t->h) {
+            if (force && g->low) {
+                for (size_t i = 0; i < texPending.size(); i++) if (texPending[i] == g) { texPending.erase(texPending.begin() + i); break; }
+                buildFull(g);                         // (loading: not this frame's budget)
+            }
+            return g;
+        }
+    }
+    long texels = (long)t->w * t->h;
+    GpuTex* g = new GpuTex{t->pixels, t->palette, t->w, t->h, 0, false};
+    bool defer = !force && upBudget > 0 && texels > 64 * 64 && tsNow.texels + texels > upBudget;
+    static const bool logUp = getenv("EMR_UPLOADLOG") != nullptr;
+    if (logUp) fprintf(stderr, "upload %dx%d %s%s budget %ld used %ld\n", t->w, t->h, force ? "forced" : "lazy", defer ? " (stand-in)" : "", upBudget, tsNow.texels);
+    if (defer) { buildLow(g); texPending.push_back(g); tsNow.deferred++; }
+    else { buildFull(g); if (!force) { tsNow.uploads++; tsNow.texels += texels; if (texels > 64 * 64) { tsNow.bigTexels += texels; tsNow.bigCount++; } } }
+    texCache.push_back(g);
+    texIndex[k] = g;
+    return g;
+}
+// at the start of a frame: the waiting textures in full, oldest first, within the budget (one at least)
+static void upgradePending() {
+    bool any = false;
+    while (!texPending.empty()) {
+        GpuTex* g = texPending.front();
+        long tx = (long)g->w * g->h;
+        if (upBudget > 0 && tsNow.texels > 0 && tsNow.texels + tx > upBudget) break;
+        texPending.erase(texPending.begin());
+        buildFull(g); tsNow.upgraded++; tsNow.texels += tx; tsNow.bigTexels += tx; tsNow.bigCount++; any = true;
+    }
+    if (any) curTex = nullptr;                    // (its GL name changed: bind again)
 }
 
 // forget GPU copies made from memory in [p, p + n)
 void forget(const void* p, int n) {
     for (int i = (int)texCache.size() - 1; i >= 0; i--) {
-        GpuTex& g = texCache[i];
-        if (overlaps(p, n, g.pix, g.w * g.h) || overlaps(p, n, g.pal, 1024)) {
-            glDeleteTextures(1, &g.id);
+        GpuTex* g = texCache[i];
+        if (overlaps(p, n, g->pix, g->w * g->h) || overlaps(p, n, g->pal, 1024)) {
+            glDeleteTextures(1, &g->id);
+            auto it = texIndex.find(tkey(g->pix, g->pal, g->w, g->h));
+            if (it != texIndex.end() && it->second == g) texIndex.erase(it);
+            for (size_t j = 0; j < texPending.size(); j++) if (texPending[j] == g) { texPending.erase(texPending.begin() + j); break; }
+            delete g;
             texCache[i] = texCache.back(); texCache.pop_back();
         }
     }
-    lastHit = -1;
     curTex = nullptr;
 }
 
@@ -373,6 +432,7 @@ GLuint vboFor(const void* src, int count, bool model) {
     glGenBuffers(1, &id);
     glBindBuffer(GL_ARRAY_BUFFER, id);
     glBufferData(GL_ARRAY_BUFFER, count * sizeof(WorldVertex), data, GL_STATIC_DRAW);
+    tsNow.vbos++; tsNow.vboBytes += count * (long)sizeof(WorldVertex);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     vbos[k] = Vbo{(const u8*)src, count * (int)(model ? sizeof(ModelVertex) : sizeof(WorldVertex)), id};
     return id;
@@ -382,7 +442,8 @@ void applyTex() {
     if (curTex && curTex->pixels && curTex->palette) {
         glEnable(GL_TEXTURE_2D);
         glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-        glBindTexture(GL_TEXTURE_2D, upload(curTex));
+        GpuTex* g = upload(curTex, false);
+        glBindTexture(GL_TEXTURE_2D, g ? g->id : 0);
         texOn = true;
     } else {
         glDisable(GL_TEXTURE_2D);
@@ -774,6 +835,7 @@ GLuint litVboFor(const ModelVertex* v, int count, const int8_t* n) {
     glGenBuffers(1, &id);
     glBindBuffer(GL_ARRAY_BUFFER, id);
     glBufferData(GL_ARRAY_BUFFER, count * sizeof(LitVertex), tmp.data(), GL_STATIC_DRAW);
+    tsNow.vbos++; tsNow.vboBytes += count * (long)sizeof(LitVertex);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     litVbos[k] = Vbo{(const u8*)v, count * (int)sizeof(ModelVertex), id};
     return id;
@@ -803,6 +865,8 @@ void setSync(bool vsync, int every) {
 }
 void beginFrame(u32 clear) {
     arenaUsed = 0; perfstat::calls = 0; perfstat::verts = 0; perfstat::arena = 0; perfstat::arenaMiss = 0;
+    tsLast = tsNow; tsLast.pending = (int)texPending.size(); tsLast.cached = (int)texCache.size(); tsNow = TexStats();
+    upgradePending();
     // the window's edges outside the game's 480:272 picture stay black
     glDisable(GL_SCISSOR_TEST);
     glViewport(0, 0, winW, winH);
@@ -864,8 +928,12 @@ void setFog(bool on, float n, float f, u32 c) {
 void bindTexture(const Texture* t) {
     const Texture* want = (t && t->pixels && t->palette) ? t : nullptr;
     if (want == curTex && (want != nullptr) == texOn) return;
+    if (want) tsNow.binds++;
     curTex = want; applyTex();
 }
+TexStats texStats() { return tsLast; }
+void setUploadBudget(long texelsPerFrame) { upBudget = texelsPerFrame > 0 ? texelsPerFrame : 0; }
+void prepareTexture(const Texture* t) { if (t && t->pixels && t->palette) { upload(t, true); curTex = nullptr; } }
 void setBlend(bool on) {
     blendOn = on;
     if (on) { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); }
@@ -1509,6 +1577,7 @@ static size_t blockSize(void* p) {
     return malloc_usable_size(p);
 #endif
 }
+long filesRead = 0, bytesRead = 0;
 void* loadFile(const char* path, int* size) {
     FILE* f = fopen(path, "rb");    // wrapped: DATA/ -> HD/ then DATA/ next to the exe
     if (!f) return nullptr;
@@ -1517,6 +1586,7 @@ void* loadFile(const char* path, int* size) {
     if (!p) { fclose(f); return nullptr; }
     if (fread(p, 1, n, f) != (size_t)n) { fclose(f); free(p); return nullptr; }
     fclose(f);
+    filesRead++; bytesRead += n;
     // 'FLZ1' u32 size, then a zlib stream (tools/pack_files.py)
     if (n >= 8 && !memcmp(p, "FLZ1", 4)) {
         uint32_t raw; memcpy(&raw, (char*)p + 4, 4);

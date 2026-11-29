@@ -56,8 +56,13 @@ void Game::loadStep() {
             break;
         case 3:                                      // the pits, the engine sounds
             afterLoadEnd();
-            ld.prog = 0.97f; ld.step = 4;
+            R.prepareBegin(race);
+            ld.prog = 0.92f; ld.step = 5;
             break;
+        case 5:                                      // the pictures up to the GPU, a slice a frame
+            if (R.prepareStep(15)) { ld.prog = 0.98f; ld.step = 4; break; }
+            ld.prog = 0.92f + 0.06f * R.prepared() / (float)std::max(1, R.preparing());
+            return;
         default:                                     // in: the garage or the grid
             ld.active = false;
             sessionFinish(ld.ses);

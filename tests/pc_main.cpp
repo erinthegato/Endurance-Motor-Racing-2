@@ -104,11 +104,41 @@ int main(int argc, char** argv) {
     if (argc < 3) { fprintf(stderr, "usage: see source\n"); return 1; }
     sys::init();
     Game g;
+    double bootT0 = sys::timeSec(); long bootF0 = sys::filesRead, bootB0 = sys::bytesRead;
     if (!g.init()) { fprintf(stderr, "init failed (run from the folder that holds DATA/)\n"); return 1; }
     g.autoAllowed = false;          // fixed time steps here: the automatic quality would react to them
     std::string mode = argv[1];
     g.asyncLoad = mode == "loading";   // (the tests load a session at once; "loading" tries the slideshow)
+    double bootInit = sys::timeSec() - bootT0; long bootFiles = sys::filesRead - bootF0, bootBytes = sys::bytesRead - bootB0;
     if (mode == "swapcheck") return swapCheck(argc, argv);
+    if (mode == "boottime") {
+        // boottime: power-on to the menu as the game does it -- the start-up (fonts, sounds, common models),
+        // the boot movie's first circuit (loaded before its music starts), the movie skipped after its
+        // logo, then the menu's first frames. Each part timed (the Vita takes ~15-25x these), the files
+        // read, and the longest frame once the movie is on screen
+        printf("boottime: start-up %.0f ms, %ld files (%.1f MB)\n", bootInit * 1000, bootFiles, bootBytes / 1048576.0);
+        if (g.screen != SCR_INTRO) { printf("boottime: FAIL no intro at start (screen %d)\n", (int)g.screen); return 1; }
+        double worst = 0; int f = 0;
+        double t0 = sys::timeSec();
+        for (; f < 60 * 12 && g.screen == SCR_INTRO; f++) {     // the logo and the first shots
+            Pad q{}; double a = sys::timeSec(); g.frame(1.0f / 60, q);
+            if (pc::mixFn) { std::vector<int16_t> b(735 * 2); pc::mixFn(b.data(), 735); }
+            if (f > 2 && g.introPendingBlock < 0 && g.introLoading < 0) worst = std::max(worst, g.lastUpdMs);
+            (void)a;
+        }
+        double intro = sys::timeSec() - t0;
+        // skip: X / START ends the movie; time to the menu's first drawn frame
+        double s0 = sys::timeSec(); int sf = 0;
+        { Pad q{}; q.start = true; g.frame(1.0f / 60, q); sf++; }
+        while (g.screen == SCR_INTRO && sf < 30) { Pad q{}; g.frame(1.0f / 60, q); sf++; }
+        for (int i = 0; i < 3; i++) { Pad q{}; g.frame(1.0f / 60, q); }
+        double toMenu = sys::timeSec() - s0;
+        printf("boottime: the movie's first %d frames in %.0f ms (the longest update on screen %.1f ms); skipped to the menu (screen %d) in %.0f ms\n",
+               f, intro * 1000, worst, (int)g.screen, toMenu * 1000);
+        bool ok = g.screen != SCR_INTRO && worst < 25;    // (a loose bound: the memory-checking build is slower)
+        printf("boottime: %s\n", ok ? "ok" : "FAIL");
+        return ok ? 0 : 1;
+    }
     if (mode != "intro") { sound::musicFile(nullptr); g.screen = SCR_TITLE; }
     if (getenv("EMR_TRIM")) g.R.trimAlways = true;   // (the Vita: the AI cars' own models trimmed, see Model::trimForMesh)
     g.walkMenus = mode == "walk";   // (the old menus everywhere else: the scripts below press through the lists)
@@ -565,13 +595,18 @@ int main(int argc, char** argv) {
         if (script == 0) g.introBegin(0);
         else for (int i = 0; i < 60 * 40 && g.screen == SCR_TITLE; i++) { Pad q{}; g.frame(1.0f / 60, q); }   // idle until it starts
         int secs = argc > 2 ? atoi(argv[2]) : 60;
-        int slow = 0; double loadMs = 0, loadMax = 0;
+        int slow = 0, visLoads = 0, visUp = 0, sliceN = 0; long visBytes = 0, visUpTexels = 0, visDef = 0; double loadMs = 0, loadMax = 0, sliceMax = 0;
         double up = 0, dr = 0, upMax = 0, drMax = 0, calls = 0, verts = 0, cars = 0, held = 0; int n = 0, loads = 0, lastBlock = g.introBlock, heldMax = 0;
         for (int f = 0; f < 60 * secs && g.screen == SCR_INTRO; f++) {
+            long f0 = sys::filesRead, b0 = sys::bytesRead;
             Pad q{}; g.frame(1.0f / 60, q);
             if (pc::mixFn) { std::vector<int16_t> b(735 * 2); pc::mixFn(b.data(), 735); }
+            long fl = sys::filesRead - f0, fb = sys::bytesRead - b0;
+            if (g.introPendingBlock >= 0 || g.introLoading >= 0) { sliceMax = std::max(sliceMax, g.lastUpdMs); sliceN++; loadMs += g.lastUpdMs; continue; }   // (behind a title card)
             if (g.introBlock != lastBlock) { loads++; lastBlock = g.introBlock; loadMs += g.lastUpdMs; loadMax = std::max(loadMax, g.lastUpdMs); continue; }
             if (g.lastUpdMs > 16.7) slow++;
+            { gfx::TexStats ts = gfx::texStats(); if (ts.uploads + ts.upgraded) { visUp++; visUpTexels = std::max(visUpTexels, ts.texels); } visDef += ts.deferred; }
+            if (fl) { visLoads++; visBytes += fb; printf("attractperf: frame %d loads %ld files (%.0f KB) on screen: draw %.0f ms, update %.0f ms, shot %d, music %.2f s\n", f, fl, fb / 1024.0, g.lastDrawMs, g.lastUpdMs, g.introShot, g.introPos); }
             if (g.lastDrawMs > 400) printf("attractperf: long frame %d: draw %.0f ms, update %.0f ms, shot %d, music %.2f s\n", f, g.lastDrawMs, g.lastUpdMs, g.introShot, g.introPos);
             if (f < 10) continue;
             up += g.lastUpdMs; dr += g.lastDrawMs; upMax = std::max(upMax, g.lastUpdMs); drMax = std::max(drMax, g.lastDrawMs);
@@ -580,6 +615,8 @@ int main(int argc, char** argv) {
         printf("attractperf: music at %.1f s, shot %d\n", g.introPos, g.introShot);
         printf("attractperf: %d frames: update %.2f ms (max %.2f), draw %.2f ms (max %.2f), calls %.0f, verts %.0f, cars drawn %.1f, cars loaded %.1f (max %d), circuit loads %d (%.0f ms, longest %.0f ms), updates over 16.7 ms %d, field %d cars, heap %.1f MB\n",
                n, up / n, upMax, dr / n, drMax, calls / n, verts / n, cars / n, held / n, heldMax, loads, loadMs, loadMax, slow, (int)g.race.cars.size(), sys::memUsedKB() / 1024.0);
+        printf("attractperf: frames on screen that read files: %d (%.0f KB); that uploaded textures: %d (largest %.2f Mtexels), stand-ins %ld\n", visLoads, visBytes / 1024.0, visUp, visUpTexels / 1e6, visDef);
+        printf("attractperf: loading behind title cards: %d frames, the longest %.1f ms (all loading %.0f ms)\n", sliceN, sliceMax, loadMs);
         return 0;
     }
     if (mode == "garagerain") {   // garagerain <outdir|x>: heavy rain; no streaks on foot in our garage, streaks in the pit lane and racing
@@ -702,6 +739,77 @@ int main(int argc, char** argv) {
             g.R.freeCars();
         }
         printf("doors: %d of %d cars open their doors; %s\n", with, CAR_PICK, bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
+    }
+    if (mode == "streamcheck") {
+        // streamcheck [track] [laps]: a session loaded behind the slideshow as the game does it, then a lap
+        // (chase camera, the cockpit from halfway): the scene's pictures went up while loading (none left
+        // for the first frame), no frame uploads more than the budget (a single picture at most past it),
+        // the stand-ins are all replaced by the end, the chunks of road just ahead are always drawn and
+        // the heap stays put (nothing streamed in and kept growing)
+        std::string tid = argc > 2 ? argv[2] : "imola";
+        float laps = argc > 3 ? (float)atof(argv[3]) : 1;
+        bool noPrep = argc > 4 && !strcmp(argv[4], "noprep");   // (nothing put up while loading: every picture streams in during the lap)
+        if (noPrep) g.R.prepareOff = true;
+        for (int i = 0; i < TRACK_COUNT; i++) if (tid == TRACKS[i].id) g.set.track = i;
+        sound::musicFile(nullptr);
+        g.set.car = 0; g.set.opponents = 19; g.set.weather = WX_DRY; g.set.weekend = false; g.set.laps = 3;
+        g.set.startType = START_STANDING;        // (no formation lap: straight into the lap)
+        g.aiDrivesPlayer = true; g.asyncLoad = true;
+        if (g.raceLoaded) { g.leaveRace(); g.introBlock = -1; }
+        g.startRace();
+        int lf = 0;
+        while (g.screen == SCR_LOADING && lf < 3000) { Pad q{}; g.frame(1.0f / 30, q); lf++; }
+        int bad = 0;
+        if (g.screen != SCR_RACE) { printf("streamcheck: FAIL not racing after loading (screen %d)\n", (int)g.screen); return 1; }
+        printf("streamcheck: loaded in %d frames, %d of %d pictures prepared\n", lf, g.R.prepared(), g.R.preparing());
+        if (!noPrep && g.R.prepared() < g.R.preparing()) { bad++; printf("streamcheck: FAIL loading ended with pictures not prepared\n"); }
+        const long BUDGET = 512 * 512;
+        long lazyN = 0, lazyTx = 0, maxTx = 0, standIns = 0; int overFrames = 0, frames = 0, missing = 0, firstFrameUps = -1;
+        int heap0 = 0, heapMax = 0;
+        float L = g.race.track.length;
+        float total0 = g.race.player().total;
+        while (frames < 30 * 600) {
+            Pad q{}; g.screen = SCR_RACE;
+            const Car& me = g.race.player();
+            float done = (me.total - total0) / L;     // (laps driven)
+            g.cam = done > laps * 0.5f ? CAM_COCKPIT : CAM_CHASE;
+            g.frame(1.0f / 30, q);
+            frames++;
+            gfx::TexStats ts = gfx::texStats();
+            if (firstFrameUps < 0) firstFrameUps = ts.uploads;
+            lazyN += ts.uploads; lazyTx += ts.texels; standIns += ts.deferred; maxTx = std::max(maxTx, ts.texels);
+            // (one big picture may go past the budget on its own -- it can't be split -- never two or more)
+            if (ts.bigTexels > BUDGET && ts.bigCount > 1) { overFrames++; printf("streamcheck: FAIL frame %d uploaded %.2f Mtexels of big pictures\n", frames, ts.bigTexels / 1e6); }
+            // the road just ahead: every chunk holding a point 10, 25 or 40 m in front of the camera is drawn
+            const Camera& c = g.R.mainCam;
+            for (float k : {10.0f, 25.0f, 40.0f}) {
+                V3 p = c.eye + c.fwd * k;
+                for (int i = 0; i < (int)g.race.track.chunks.size(); i++) {
+                    const Chunk& ch = g.race.track.chunks[i];
+                    if (len(ch.centre - p) > ch.radius * 0.8f) continue;
+                    if (std::find(g.R.mainChunks.begin(), g.R.mainChunks.end(), i) == g.R.mainChunks.end()) {
+                        if (missing < 5) printf("streamcheck: FAIL chunk %d (%.0f m ahead) not drawn at frame %d\n", i, k, frames);
+                        missing++;
+                    }
+                }
+            }
+            if (frames == 60) heap0 = sys::memUsedKB();
+            if (frames > 60) heapMax = std::max(heapMax, sys::memUsedKB());
+            if (done >= laps) break;
+        }
+        for (int i = 0; i < 30; i++) { Pad q{}; g.screen = SCR_RACE; g.frame(1.0f / 30, q); }   // (the last stand-ins go up)
+        gfx::TexStats end = gfx::texStats();
+        printf("streamcheck: %s %.1f lap(s) in %d frames: first frame uploaded %d pictures; during the lap %ld pictures (%.2f Mtexels), the most in a frame %.2f Mtexels, stand-ins %ld, still waiting %d; heap %.1f -> max %.1f MB; road chunks missing %d\n",
+               tid.c_str(), laps, frames, firstFrameUps, lazyN, lazyTx / 1e6, maxTx / 1e6, standIns, end.pending, heap0 / 1024.0, heapMax / 1024.0, missing);
+        printf("streamcheck: team-coloured pictures made: %d of %d; pictures on the GPU at the end: %d (%.2f M texels)\n", g.R.crewPalCount, Renderer::CREW_PALS, end.cached, end.cachedTexels / 1e6);
+        if (!noPrep && firstFrameUps > 4) { bad++; printf("streamcheck: FAIL the first frame uploaded %d pictures (they should have gone up while loading)\n", firstFrameUps); }
+        if (noPrep && standIns == 0) { bad++; printf("streamcheck: FAIL nothing prepared, yet no stand-ins (the budget isn't working)\n"); }
+        if (overFrames) bad++;
+        if (end.pending) { bad++; printf("streamcheck: FAIL %d stand-ins never replaced\n", end.pending); }
+        if (missing) bad++;
+        if (heapMax > heap0 + 3 * 1024) { bad++; printf("streamcheck: FAIL the heap grew %.1f MB over the lap\n", (heapMax - heap0) / 1024.0); }
+        printf("streamcheck: %s\n", bad ? "FAIL" : "ok");
         return bad ? 1 : 0;
     }
     if (mode == "memscenes") {
@@ -3172,14 +3280,26 @@ int main(int argc, char** argv) {
         for (int cm = 0; cm < 3; cm++) {
             g.cam = cm; g.R.camInit = false;
             double up = 0, dr = 0, upMax = 0, drMax = 0, calls = 0, verts = 0, arenaMax = 0; int n = 0, misses = 0;
+            long upTotal = 0, deferredTotal = 0, upMaxTexels = 0; int upFrames = 0; double bindsSum = 0;
+            long vboN = 0, vboB = 0, vboMax = 0; int vboFrames = 0;
             int frames = (int)(secs * 60 / 3);
             for (int f = 0; f < frames; f++) {
                 Pad p{}; g.screen = SCR_RACE; g.frame(1.0f / 60, p);
+                {
+                    gfx::TexStats ts = gfx::texStats();
+                    if (ts.uploads + ts.upgraded) { upFrames++; upMaxTexels = std::max(upMaxTexels, ts.texels); }
+                    upTotal += ts.uploads + ts.upgraded; deferredTotal += ts.deferred; bindsSum += ts.binds;
+                    vboN += ts.vbos; vboB += ts.vboBytes; if (ts.vbos) { vboFrames++; vboMax = std::max(vboMax, ts.vboBytes); }
+                }
                 if (f < 10) continue;
                 up += g.lastUpdMs; dr += g.lastDrawMs; upMax = std::max(upMax, g.lastUpdMs); drMax = std::max(drMax, g.lastDrawMs);
                 calls += perfstat::calls; verts += perfstat::verts; n++;
                 arenaMax = std::max(arenaMax, (double)perfstat::arena); if (perfstat::arenaMiss) misses++;
             }
+            fprintf(stderr, "perf %-8s %-7s texture uploads %ld in %d frames (largest frame %.2f Mtexels), stand-ins %ld, binds %.0f per frame\n",
+                    tid.c_str(), cn[cm], upTotal, upFrames, upMaxTexels / 1e6, deferredTotal, frames ? bindsSum / frames : 0.0);
+            fprintf(stderr, "perf %-8s %-7s vertex arrays to the GPU %ld (%.0f KB) in %d frames (largest frame %.0f KB)\n",
+                    tid.c_str(), cn[cm], vboN, vboB / 1024.0, vboFrames, vboMax / 1024.0);
             fprintf(stderr, "perf %-8s %-7s update %6.2f ms (max %6.2f)  draw %6.2f ms (max %6.2f)  calls %6.0f  verts %8.0f  arena %.1f MB (full %d)  heap %.1f MB\n",
                     tid.c_str(), cn[cm], up / n, upMax, dr / n, drMax, calls / n, verts / n, arenaMax / 1048576.0, misses, sys::memUsedKB() / 1024.0);
         }

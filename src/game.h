@@ -259,6 +259,15 @@ struct Game {
     bool introLite = false;
 #endif
     int introWarmBlock = -1;             // the attract movie's circuit whose textures are already on the GPU
+    // a circuit loading behind a title card, a slice a frame (introLoadStart / introLoadStep)
+    int introLoading = -1, introLoadPhase = 0, introCarNext = 0; std::vector<int> introCars;
+#ifdef PLATFORM_DESKTOP
+    static constexpr double INTRO_SLICE_MS = 8;
+#else
+    static constexpr double INTRO_SLICE_MS = 12;    // (the Vita: a 60 fps card frame keeps a few ms of its own)
+#endif
+    void introLoadStart(int b);
+    bool introLoadStep(double maxMs);
 private:
     void update(float dt, const Pad& pad);
     void updateRace(float dt, const Pad& p);

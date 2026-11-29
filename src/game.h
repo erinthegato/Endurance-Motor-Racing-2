@@ -190,6 +190,10 @@ struct Game {
     int introScript = 0; float introLastPos = 0;
     int introShot = -1, introBlock = -1, introPendingBlock = -1, introCardFrames = 0;
     float introShotT0 = 0, introCamS = 0; int introFocus = 0, introFocus2 = 1; bool introCrashDone = false;
+    // EMR HD: the boot intro is the prerendered CODE 4 Studios card and the engine card (DATA/intro/*.tex,
+    // tools/gen_intro_cards.py) faded in and out to the sting (DATA/music/sting.emu, made with ElevenLabs)
+    bool logoIntro = false;
+    TexFile logoCard[2];
     void introBegin(int script = 0);     // 0: the boot intro, 1: the attract movie (title screen left alone)
     void introEnd();
     void introUpdate(float dt, bool skip);

@@ -90,7 +90,22 @@ float hash1(int k) { uint32_t h = (uint32_t)k * 2654435761u; h ^= h >> 13; h *= 
 
 float Game::introBarTime(int bar) const { return introBeat0 + bar * 4 * introPeriod; }
 
+// EMR HD's boot intro: the two prerendered cards on black, timed to the sting (7.0 s: a swell from
+// 0.6 s, the build at 1.7 s, the peak about 2.7 s, gone by 5.2 s). Card: fade in, fully in, fade out.
+static const float LOGO_LEN = 6.6f;
+static const float LOGO_CARD[2][4] = {{0.6f, 1.7f, 3.0f, 3.4f},    // CODE 4 STUDIOS, in on the build
+                                      {3.5f, 4.1f, 5.6f, 6.3f}};   // POWERED BY THE FORMULA LEGENDS ENGINE
+
 void Game::introBegin(int script) {
+    if (script == 0) {
+        curScript = 0; introScript = 0;
+        bool ok = logoCard[0].load("DATA/intro/code4.tex") && logoCard[1].load("DATA/intro/engine.tex");
+        if (!ok) { logoCard[0].unload(); logoCard[1].unload(); screen = hqChosen ? SCR_TITLE : SCR_HQ; idle = 0; return; }
+        logoIntro = true;
+        screen = SCR_INTRO; t = 0; introPos = 0; introLastPos = 0; introLength = LOGO_LEN; introShot = -1;
+        sound::musicFile("sting.emu", true);
+        return;
+    }
     // DATA/music/<intro|attract>.txt: the music's first beat, the beat length, the piece's length
     curScript = script; introScript = script;
     const Script& sc = SCRIPTS[script];
@@ -111,6 +126,13 @@ void Game::introBegin(int script) {
 }
 
 void Game::introEnd() {
+    if (logoIntro) {
+        logoIntro = false;
+        for (TexFile& c : logoCard) {
+            if (c.blob) { gfx::flushCache(c.tex.pixels, c.tex.w * c.tex.h); gfx::flushCache(c.tex.palette, 1024); }
+            c.unload();
+        }
+    }
     sound::musicFile(nullptr);
     introLoading = -1; introPendingBlock = -1;
     cfg.apply(autoLevel);
@@ -344,6 +366,13 @@ void Game::introDirect(int k, float st) {
 }
 
 void Game::introUpdate(float dt, bool skip) {
+    if (logoIntro) {
+        // the cards follow the sting's own clock once it plays (the frame clock before that)
+        float mp = sound::musicPos();
+        introPos = mp > 0.05f ? mp : t;
+        if (skip || introPos >= LOGO_LEN || t > LOGO_LEN + 3) introEnd();
+        return;
+    }
     introPos = sound::musicPos();
     const Script& sc = SCRIPTS[curScript];
     if (skip || (!sc.loop && introPos >= introLength - 0.05f) || t > introLength + 30) { introEnd(); return; }
@@ -485,6 +514,22 @@ static void bigText(Renderer& R, float cx, float y, const char* s, u32 col, floa
 void Game::drawIntro() {
     float p = introPos;
     const u32 BLACK = RGBA(0, 0, 0);
+    if (logoIntro) {
+        gfx::beginFrame(BLACK);
+        gfx::setDepthTest(false); gfx::setBlend(true);
+        for (int i = 0; i < 2; i++) {
+            const float* k = LOGO_CARD[i];
+            float a = sstep(k[0], k[1], p) * (1 - sstep(k[2], k[3], p));
+            if (a <= 0.004f || !logoCard[i].blob) continue;
+            float s = 256.0f * (1 + 0.03f * sstep(k[0], k[3], p));     // 512 texels on the Vita's 544 lines; a slow push in
+            gfx::bindTexture(&logoCard[i].tex);
+            gfx::drawRect2D(SCREEN_W * 0.5f - s * 0.5f, SCREEN_H * 0.5f - s * 0.5f, s, s, 0, 0, 1, 1, RGBA(255, 255, 255, (int)(255 * a)));
+        }
+        gfx::bindTexture(nullptr);
+        gfx::setBlend(false); gfx::setDepthTest(true);
+        finishFrame();
+        return;
+    }
     // The first frame drawn on a newly loaded circuit uploads its textures and vertex copies (the
     // Vita unswizzles every car texture and builds its mipmaps then): a long frame, the lag at each cut.
     // Done here instead, behind a title card (which then covers it): the card holds still meanwhile.

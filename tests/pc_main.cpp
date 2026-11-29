@@ -123,7 +123,8 @@ int main(int argc, char** argv) {
         for (; f < 60 * 12 && g.screen == SCR_INTRO; f++) {     // the logo and the first shots
             Pad q{}; double a = sys::timeSec(); g.frame(1.0f / 60, q);
             if (pc::mixFn) { std::vector<int16_t> b(735 * 2); pc::mixFn(b.data(), 735); }
-            if (f > 2 && g.introPendingBlock < 0 && g.introLoading < 0) worst = std::max(worst, g.lastUpdMs);
+            // (the frame the intro ends on loads the menu: that is the skip's time, measured below)
+            if (f > 2 && g.screen == SCR_INTRO && g.introPendingBlock < 0 && g.introLoading < 0) worst = std::max(worst, g.lastUpdMs);
             (void)a;
         }
         double intro = sys::timeSec() - t0;

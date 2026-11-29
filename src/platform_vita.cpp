@@ -81,14 +81,46 @@ static void mapPath(const char* in, char* out, int n, bool hdFirst) {
     snprintf(out, n, "%s/%s", SAVE_DIR, in);
 }
 
+// Files that are byte-for-byte the same as another (every car's tyre pictures, a livery's per-level
+// copies) go into the VPK once: tools/make_vpk.py lists the left-out ones in app0:alias.txt
+// ("left-out path<TAB>the copy kept", app0-relative, one a line), so installing has a third fewer files
+static const std::unordered_map<std::string, std::string>& aliases() {
+    static std::unordered_map<std::string, std::string> map = [] {
+        std::unordered_map<std::string, std::string> m;
+        if (FILE* f = __real_fopen("app0:alias.txt", "r")) {
+            char line[600];
+            while (fgets(line, sizeof line, f)) {
+                char* tab = strchr(line, '\t');
+                if (!tab) continue;
+                *tab = 0;
+                char* to = tab + 1; to[strcspn(to, "\r\n")] = 0;
+                m[line] = to;
+            }
+            fclose(f);
+        }
+        return m;
+    }();
+    return map;
+}
+// open an app0: path, or the copy kept in its place
+static FILE* openApp(const char* p, const char* mode) {
+    if (FILE* f = __real_fopen(p, mode)) return f;
+    if (strncmp(p, "app0:", 5)) return nullptr;
+    const auto& m = aliases();
+    auto it = m.find(p + 5);
+    if (it == m.end()) return nullptr;
+    char q[512]; snprintf(q, sizeof q, "app0:%s", it->second.c_str());
+    return __real_fopen(q, mode);
+}
+
 extern "C" FILE* __wrap_fopen(const char* path, const char* mode) {
     char p[512];
     bool reading = mode && mode[0] == 'r';
     if (reading && !strncmp(path, "DATA/", 5)) {
         mapPath(path, p, sizeof p, true);
-        if (FILE* f = __real_fopen(p, mode)) return f;
+        if (FILE* f = openApp(p, mode)) return f;
         mapPath(path, p, sizeof p, false);
-        if (FILE* f = __real_fopen(p, mode)) return f;
+        if (FILE* f = openApp(p, mode)) return f;
         // not in the app: the data packs installed beside the saves (the music pack puts the
         // race music in uma0:data/EnduranceMotorRacing2/DATA/music/, so the VPK stays small)
         snprintf(p, sizeof p, "%s/%s", SAVE_DIR, path);

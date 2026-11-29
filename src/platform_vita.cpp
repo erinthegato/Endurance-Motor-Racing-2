@@ -19,6 +19,7 @@
 #include <cerrno>
 #include <cmath>
 #include <malloc.h>
+#include "epk.h"
 #include <vector>
 #include <unordered_map>
 #include <string>
@@ -1667,14 +1668,43 @@ void quit() { runningFlag = false; }
 int memUsedKB() { struct mallinfo mi = mallinfo(); return (int)(mi.uordblks / 1024); }
 double timeSec() { return sceKernelGetProcessTimeWide() / 1000000.0; }
 long filesRead = 0, bytesRead = 0;
+// (EMR HD) the data pack in the app (app0:data.epk, tools/make_vpk.py --pack): opened once, its index kept
+static SceUID packFd = -1;
+static std::unordered_map<std::string, epk::Entry> packIdx;
+static const epk::Entry* packFind(const char* path) {
+    static bool tried = false;
+    if (!tried) {
+        tried = true;
+        packFd = sceIoOpen("app0:data.epk", SCE_O_RDONLY, 0);
+        if (packFd >= 0) {
+            auto rd = [](uint32_t off, void* b, uint32_t n) -> long { return (long)sceIoPread(packFd, b, n, off); };
+            if (!epk::parse(rd, packIdx)) { packIdx.clear(); sceIoClose(packFd); packFd = -1; }
+            else sys::log("data pack: %d files\n", (int)packIdx.size());
+        }
+    }
+    if (packFd < 0 || strncmp(path, "DATA/", 5)) return nullptr;
+    auto it = packIdx.find(std::string("HD/") + (path + 5));       // (the Vita's HD/ copy first, as __wrap_fopen)
+    if (it == packIdx.end()) it = packIdx.find(path);
+    return it == packIdx.end() ? nullptr : &it->second;
+}
+
 void* loadFile(const char* path, int* size) {
+    void* p = nullptr;
+    long n = 0;
+    if (const epk::Entry* e = packFind(path)) {
+        n = (long)e->size;
+        p = memalign(64, (n + 63) & ~63);
+        if (!p) return nullptr;
+        if (sceIoPread(packFd, p, e->size, e->off) != (SceSSize)e->size) { free(p); return nullptr; }
+    } else {
     FILE* f = fopen(path, "rb");    // wrapped: DATA/ -> app0:HD/ then app0:DATA/
     if (!f) return nullptr;
-    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
-    void* p = memalign(64, (n + 63) & ~63);
+    fseek(f, 0, SEEK_END); n = ftell(f); fseek(f, 0, SEEK_SET);
+    p = memalign(64, (n + 63) & ~63);
     if (!p) { fclose(f); return nullptr; }
     if (fread(p, 1, n, f) != (size_t)n) { fclose(f); free(p); return nullptr; }
     fclose(f);
+    }
     filesRead++; bytesRead += n;
     // 'FLZ1' u32 size, then a zlib stream: packed on the memory card (tools/pack_files.py), unpacked here
     if (n >= 8 && !memcmp(p, "FLZ1", 4)) {

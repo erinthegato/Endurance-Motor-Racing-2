@@ -50,7 +50,8 @@ vita_create_self(eboot.bin ${PROJECT_NAME} UNSAFE)
 # Packed by tools/make_vpk.py rather than vita_create_vpk: data that is already compressed goes in
 # as it is (no unzipping while installing), and the music is left out. It comes in its own pack,
 # EnduranceMotorRacing2-music.zip (tools/make_music_pack.py), installed once to uma0:data/EnduranceMotorRacing2/ (ux0: without uma0),
-# so a game update installs in seconds.
+# so a game update installs in seconds. (EMR HD) --pack: the game data goes in as one stored file,
+# data.epk (src/epk.h), read by sys::loadFile, so installing writes ~14 files and unzips nothing.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 separate_arguments(SFO_FLAGS UNIX_COMMAND "${VITA_MKSFOEX_FLAGS}")
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/param.sfo
@@ -67,7 +68,8 @@ endif()
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}.vpk
   COMMAND ${Python3_EXECUTABLE} ${ROOT}/tools/make_vpk.py ${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}.vpk
           ${CMAKE_CURRENT_BINARY_DIR}/eboot.bin.out ${CMAKE_CURRENT_BINARY_DIR}/param.sfo ${VPK_PAIRS}
-          --skip "DATA/music/*.emu" --keep "DATA/music/intro.emu" --keep "DATA/music/sting.emu" --keep "DATA/music/hq_*.emu"
+          --skip "DATA/music/*.emu" --keep "DATA/music/sting.emu" --keep "DATA/music/hq_*.emu"
+          --pack data.epk
   DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/eboot.bin.out ${CMAKE_CURRENT_BINARY_DIR}/param.sfo ${ROOT}/tools/make_vpk.py
   VERBATIM)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}-music.zip

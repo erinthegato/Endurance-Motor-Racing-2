@@ -3,6 +3,7 @@
 // walks from one to the next. The same panel code draws the settings flat over a paused race.
 #include "setupeng.h"
 #include "trophies.h"
+#include "records.h"
 #include "setups.h"
 #include "game.h"
 #include "clip.h"
@@ -457,6 +458,7 @@ void Game::drawMenus(float dt) {
         case SCR_LOAD: screenLoad(pWall); break;
         case SCR_HELP: screenHelp(pWall); break;
         case SCR_TROPHIES: screenTrophies(pWall); break;
+        case SCR_RECORDS: screenRecords(pWall); break;
         case SCR_OPTIONS: screenOptions(pWall); break;
         case SCR_CONTROLS: screenControls(pWall); break;
         case SCR_REALISM: screenRealism(pWall); break;
@@ -1061,11 +1063,11 @@ void Game::screenTitle(Panel& P) {
     char b[48]; snprintf(b, sizeof b, "MAIN MENU  %s", ERA_SHORT[era]);
     P.text(8, 3, b, WHITE, 0.9f);
     const char* items[TITLE_N] = {"QUICK RACE", "CHAMPIONSHIP", "CAREER", "LOAD RACE", "SETTINGS", "CREDITS", "TIME TRIAL",
-                                  "TROPHIES", "SHOWROOM", "HEADQUARTERS"};
+                                  "TROPHIES", "SHOWROOM", "HEADQUARTERS", "RECORDS"};
     for (int i = 0; i < TITLE_N; i++) {
         int id = TITLE_ORDER[i];
-        float y = 26 + i * 12.6f;
-        if (id == sel) P.fill(8, y - 1.5f, P.vw - 16, 12.6f, RGBA(255, 150, 40, 230));
+        float y = 26 + i * 11.8f;
+        if (id == sel) P.fill(8, y - 1.5f, P.vw - 16, 11.8f, RGBA(255, 150, 40, 230));
         P.textC(P.vw / 2, y, items[id], id == sel ? INK : WHITE, 0.74f);
     }
     P.textC(P.vw / 2, 158, walkMenus ? "O  back to walking (headquarters: by the door)" : "O  headquarters (change class)", DIM, 0.58f);   // [walk]
@@ -1268,6 +1270,39 @@ void Game::screenTrophies(Panel& P) {
         P.text(x + 20, y + 11, t.how, got ? GOLD : RGBA(120, 125, 135), 0.54f);
     }
     P.textC(240, 255, "X or O  back", DIM, 0.75f);
+}
+
+void Game::screenRecords(Panel& P) {
+    const TrackDef& td = TRACKS[recTrack % TRACK_COUNT];
+    char b[96];
+    header(P, "RECORDS");
+    snprintf(b, sizeof b, "< %s >", td.name); P.textR(470, 5, b, GOLD, 0.8f);
+    snprintf(b, sizeof b, "%s   %s", REC_SESSION_NAME[recSes % REC_SESSIONS], ERA_SHORT[recCls % ERA_COUNT]); P.textR(470, 20, b, WHITE, 0.62f);
+    P.fill(8, 42, 464, 206, RGBA(0, 0, 0, 160));
+    const LapRecord* rows[24];
+    int n = records::table(td.id, recSes % REC_SESSIONS, recCls % ERA_COUNT, rows, 24);
+    const float CX[6] = {16, 40, 200, 272, 380, 436};
+    const char* H[6] = {"#", "Car", "Time", "Driver", "Date", ""};
+    for (int k = 0; k < 5; k++) P.text(CX[k], 48, H[k], ACC, 0.6f);
+    float y = 64;
+    for (int i = 0; i < n && i < 12; i++) {
+        const LapRecord& r = *rows[i];
+        const char* make = r.car; const char* model = "";
+        for (int c = 0; c < CAR_COUNT; c++) if (!strcmp(CARS[c].id, r.car)) { make = CARS[c].make; model = CARS[c].model; }
+        u32 col = i == 0 ? RGBA(200, 140, 255) : WHITE;
+        snprintf(b, sizeof b, "%d", i + 1); P.text(CX[0], y, b, col, 0.62f);
+        snprintf(b, sizeof b, "%s %s", make, model); P.text(CX[1], y, b, col, 0.62f);
+        char t[16]; formatTime(t, r.time); P.text(CX[2], y, t, col, 0.62f);
+        P.text(CX[3], y, r.driver, DIM, 0.6f);
+        snprintf(b, sizeof b, "%04d-%02d-%02d", r.date / 10000, (r.date / 100) % 100, r.date % 100); P.text(CX[4] - 4, y, r.date ? b : "-", DIM, 0.56f);
+        if (r.wet) P.text(CX[5] + 8, y, "WET", RGBA(70, 140, 240), 0.56f);
+        y += 14.5f;
+    }
+    if (!n) {
+        P.textC(240, 120, "No laps here yet", DIM, 0.8f);
+        P.textC(240, 140, "Your best laps in races, qualifying and time trials go in this table", DIM, 0.6f);
+    }
+    P.text(14, P.vh - 17, "LEFT/RIGHT track  UP/DOWN session  L/R class  O back", DIM, 0.6f);
 }
 
 void Game::screenOptions(Panel& P) {
@@ -1697,12 +1732,18 @@ void Game::screenCareer(Panel& P) {
     const Career& c = career;
     snprintf(b, sizeof b, "%s", TEAM_NAMES[c.name % TEAM_NAME_COUNT]);
     header(P, b);
-    snprintf(b, sizeof b, "SEASON %d", c.season); P.textR(470, 12, b, DIM, 0.75f);
+    snprintf(b, sizeof b, "SEASON %d", c.season); P.textR(470, 5, b, DIM, 0.75f);
+    // the season's rival, and how the head-to-head stands (finishes ahead - behind)
+    if (c.cur.rivalNum) {
+        snprintf(b, sizeof b, "RIVAL %s #%d  %d-%d", c.rivalName(), c.cur.rivalNum, c.cur.rivalAhead, c.cur.rivalBehind);
+        P.textR(470, 20, b, RGBA(255, 170, 80), 0.6f);
+    }
     // left: the menu of this page
     P.fill(8, 42, 200, 206, RGBA(0, 0, 0, 120));
+    const float rh = careerPage == 0 ? 21.0f : 27.0f;      // (the main page has nine rows)
     auto row = [&](int i, const char* s, u32 col) {
-        float y = 50 + i * 27;
-        if (i == sel) P.fill(12, y - 3, 192, 21, RGBA(255, 150, 40, 230));
+        float y = 50 + i * rh;
+        if (i == sel) P.fill(12, y - 3, 192, rh - 2, RGBA(255, 150, 40, 230));
         P.text(20, y, s, i == sel ? INK : col, 0.74f);
     };
     // right: details
@@ -1722,10 +1763,10 @@ void Game::screenCareer(Panel& P) {
             else if (c.raceMin <= -RACE_FULL) snprintf(len, sizeof len, "Full length");
             else snprintf(len, sizeof len, "%s a 6 h", fmtLenShort(-c.raceMin));
             snprintf(b, sizeof b, "Races: < %s >", len);
-            P.text(20, 50 + 7 * 27 - 6, b, sel == 0 ? GOLD : DIM, 0.62f);
+            P.text(20, 50 + CAREER_ROWS * rh - 5, b, sel == 0 ? GOLD : DIM, 0.62f);
         }
-        const char* items[6] = {"Sponsors", "Drivers", "Upgrades", "Livery", "Standings", "Save and quit"};
-        for (int i = 0; i < 6; i++) row(i + 1, items[i], WHITE);
+        const char* items[CAREER_ROWS - 1] = {"Sponsors", "Drivers", "Upgrades", "Livery", "Standings", "Team history", "Delete career", "Save and quit"};
+        for (int i = 0; i < CAREER_ROWS - 1; i++) row(i + 1, items[i], i == 6 ? RGBA(255, 120, 100) : WHITE);
         const bool modal = c.broke() || (c.money < 0 && !c.debt.warned);
         if (!modal) {
         money(m, sizeof m, c.money);
@@ -1791,7 +1832,12 @@ void Game::screenCareer(Panel& P) {
             snprintf(b, sizeof b, "Budget %s", m); P.textC(343, 96, b, WHITE, 0.8f);
             P.textC(343, 122, c.debt.why == 2 ? "The debt grew past the limit" : "Three races in a row in debt", DIM, 0.66f);
             P.textC(343, 138, "and the creditors have closed the team.", DIM, 0.66f);
-            P.textC(343, 172, "X: start a new team", GOLD, 0.72f);
+            CareerLife L = c.lifetime();
+            snprintf(b, sizeof b, "%d season%s, %d races: %d wins, %d podiums", L.seasons + (c.cur.done ? 0 : 1), L.seasons + (c.cur.done ? 0 : 1) == 1 ? "" : "s", L.races, L.wins, L.podiums);
+            P.textC(343, 156, b, WHITE, 0.6f);
+            snprintf(b, sizeof b, "%d poles, %d titles, %d rivals beaten", L.poles, L.titles, L.rivalsBeaten);
+            P.textC(343, 170, b, WHITE, 0.6f);
+            P.textC(343, 196, "X: start a new team", GOLD, 0.72f);
         } else if (c.money < 0 && !c.debt.warned) {
             P.fill(214, 42, 258, 206, RGBA(40, 0, 0, 235));
             P.textC(343, 52, "IN DEBT", RED, 1.3f);
@@ -1876,6 +1922,59 @@ void Game::screenCareer(Panel& P) {
         snprintf(b, sizeof b, "Power %.0f kW   Mass %.0f kg", d.powerKW, d.massKg); line(b, DIM);
         snprintf(b, sizeof b, "Grip x%.3f", d.grip); line(b, DIM);
         line("Upgrades last the whole career.", DIM);
+    } else if (careerPage == 6) {
+        // the team's history: a row per season (the one being run last), the totals under it
+        P.fill(8, 42, 464, 206, RGBA(0, 0, 0, 200));
+        row(0, "Back", WHITE);
+        float ty = 76;
+        const float CX[10] = {14, 44, 84, 112, 138, 162, 190, 218, 246, 330};
+        const char* H[10] = {"Yr", "Class", "Pos", "Rc", "W", "Pole", "Pod", "DNF", "Budget", "Rival"};
+        for (int k = 0; k < 10; k++) P.text(CX[k], ty, H[k], ACC, 0.58f);
+        ty += 14;
+        auto seasonRow = [&](const SeasonStat& st, bool running) {
+            char v[10][28];
+            snprintf(v[0], 28, "%d", st.season); snprintf(v[1], 28, "%s", ERA_SHORT[st.cls % ERA_COUNT]);
+            if (running) snprintf(v[2], 28, "now"); else if (st.classPos) snprintf(v[2], 28, "P%d", st.classPos); else snprintf(v[2], 28, "-");
+            snprintf(v[3], 28, "%d", st.races); snprintf(v[4], 28, "%d", st.wins); snprintf(v[5], 28, "%d", st.poles);
+            snprintf(v[6], 28, "%d", st.podiums); snprintf(v[7], 28, "%d", st.dnfs);
+            char a[16], z[16]; money(a, sizeof a, st.moneyStart); money(z, sizeof z, running ? c.money : st.moneyEnd);
+            snprintf(v[8], 28, "%s>%s", a, z);
+            const char* rn = st.rivalCar >= 0 && st.rivalCar < CAR_COUNT ? CARS[st.rivalCar].make : "-";
+            if (!st.rivalNum) snprintf(v[9], 28, "-");
+            else if (st.rivalResult > 0) snprintf(v[9], 28, "%s #%d beaten", rn, st.rivalNum);
+            else if (st.rivalResult < 0) snprintf(v[9], 28, "%s #%d ahead", rn, st.rivalNum);
+            else snprintf(v[9], 28, "%s #%d %d-%d", rn, st.rivalNum, st.rivalAhead, st.rivalBehind);
+            u32 col = running ? GOLD : (st.classPos == 1 ? RGBA(250, 205, 60) : WHITE);
+            for (int k = 0; k < 10; k++) P.text(CX[k], ty, v[k], col, 0.58f);
+            ty += 13;
+        };
+        int first = std::max(0, c.histN - 8);       // (the last 8 seasons fit, with the one being run)
+        for (int i = first; i < c.histN; i++) seasonRow(c.hist[i], false);
+        if (!c.cur.done) seasonRow(c.cur, true);
+        if (!c.histN && c.cur.done) P.text(14, ty, "No seasons yet", DIM, 0.6f);
+        CareerLife L = c.lifetime();
+        float by = 206;
+        P.fill(12, by - 4, 456, 1, ACC);
+        snprintf(b, sizeof b, "CAREER  %d season%s  %d races  %d wins  %d poles  %d podiums  %d DNF", L.seasons, L.seasons == 1 ? "" : "s", L.races, L.wins, L.poles, L.podiums, L.dnfs);
+        P.text(14, by, b, WHITE, 0.6f);
+        if (L.bestPos) snprintf(b, sizeof b, "Titles %d   best P%d   drivers hired %d   sponsors signed %d   rivals beaten %d of %d", L.titles, L.bestPos, L.hired, L.signedUp, L.rivalsBeaten, L.rivalsBeaten + L.rivalsLost);
+        else snprintf(b, sizeof b, "Titles %d   drivers hired %d   sponsors signed %d   rivals beaten %d of %d", L.titles, L.hired, L.signedUp, L.rivalsBeaten, L.rivalsBeaten + L.rivalsLost);
+        P.text(14, by + 14, b, DIM, 0.56f);
+    } else if (careerPage == 7) {
+        // deleting the career: two questions, the cursor on "No" each time
+        P.fill(8, 42, 464, 206, RGBA(40, 0, 0, 225));
+        const u32 RED = RGBA(255, 90, 60);
+        P.textC(240, 52, careerDelStep == 2 ? "ARE YOU SURE?" : "DELETE CAREER?", RED, 1.2f);
+        snprintf(b, sizeof b, "%s  -  season %d", TEAM_NAMES[c.name % TEAM_NAME_COUNT], c.season); P.textC(240, 82, b, WHITE, 0.72f);
+        money(m, sizeof m, c.money); snprintf(b, sizeof b, "Budget %s   %s #%d", m, ERA_SHORT[c.cls % ERA_COUNT], c.number); P.textC(240, 98, b, WHITE, 0.66f);
+        P.textC(240, 118, careerDelStep == 2 ? "The team, its history and its save go for good." : "This can't be undone.", DIM, 0.66f);
+        P.textC(240, 132, "Your lap records and trophies are kept.", DIM, 0.6f);
+        const char* opt[2] = {careerDelStep == 2 ? "No, keep my career" : "No", careerDelStep == 2 ? "Delete forever" : "Yes, delete"};
+        for (int i = 0; i < 2; i++) {
+            float yy = 158 + i * 28;
+            if (i == sel) P.fill(150, yy - 3, 180, 22, i == 1 ? RED : RGBA(255, 150, 40, 230));
+            P.textC(240, yy, opt[i], i == sel ? INK : (i == 1 ? RED : WHITE), 0.76f);
+        }
     } else if (careerPage == 5) {
         row(0, "Back", WHITE);
         int idx[48]; int n = c.champ.standings((CarClass)c.cls, idx, 48);
@@ -1888,7 +1987,7 @@ void Game::screenCareer(Panel& P) {
         if (!n) line("No races run yet this season", DIM);
     }
     if (noteT > 0) { P.fill(0, P.vh - 20, P.vw, 20, RGBA(0, 0, 0, 200)); P.textC(240, P.vh - 17, note, GOLD, 0.72f); }
-    else P.textC(240, P.vh - 17, careerPage == 2 ? "X / SQUARE hire   O back" : (careerPage == 0 && sel == 0 ? "LEFT/RIGHT race length   X race   O back" : "UP/DOWN choose   X select   O back"), DIM, 0.68f);
+    else P.textC(240, P.vh - 17, careerPage == 7 ? "UP/DOWN choose   X confirm   O cancel" : careerPage == 2 ? "X / SQUARE hire   O back" : (careerPage == 0 && sel == 0 ? "LEFT/RIGHT race length   X race   O back" : "UP/DOWN choose   X select   O back"), DIM, 0.68f);
 }
 
 // ------------------------------------------------------------------ settings > controls > car realism

@@ -5,6 +5,7 @@
 #include "clip.h"
 #include "settings.h"
 #include "png.h"
+#include "records.h"
 #undef FAR      // (zlib's, from png.h)
 #include <cstdio>
 #include <cstring>
@@ -1786,9 +1787,23 @@ void Renderer::drawTimeTrialHud(const Race& r) {
         snprintf(b, sizeof b, "%c%d.%03d", r.ttDelta >= 0 ? '+' : '-', ms / 1000, ms % 1000);
         font.drawCentre(SCREEN_W / 2, 20, b, r.lapInvalid ? RGBA(150, 150, 150) : (r.ttDelta >= 0 ? RGBA(255, 90, 70) : RGBA(80, 255, 110)), 1.05f);
     }
+    float yb = r.ttDeltaOn ? 44 : 26;
     if (r.lapInvalid && !c.outLap) {
-        gfx::drawFill2D(SCREEN_W / 2 - 54, r.ttDeltaOn ? 44 : 26, 108, 14, RGBA(160, 40, 20, 200));
-        font.drawCentre(SCREEN_W / 2, r.ttDeltaOn ? 45 : 27, "LAP INVALID", RGBA(255, 255, 255), 0.7f);
+        gfx::drawFill2D(SCREEN_W / 2 - 54, yb, 108, 14, RGBA(160, 40, 20, 200));
+        font.drawCentre(SCREEN_W / 2, yb + 1, "LAP INVALID", RGBA(255, 255, 255), 0.7f);
+        yb += 16;
+    }
+    // the class's best time trial lap here (any car, from the records), when it beats your own record
+    if (r.track.def) {
+        const LapRecord* cb = records::bestClass(r.track.def->id, c.def->cls, REC_TT);
+        if (cb && (r.ghostLap <= 0 || cb->time < r.ghostLap - 0.0005f)) {
+            const char* make = cb->car;
+            for (int i = 0; i < CAR_COUNT; i++) if (!strcmp(CARS[i].id, cb->car)) make = CARS[i].make;
+            formatTime(t, cb->time);
+            snprintf(b, sizeof b, "CLASS RECORD %s  %s", t, make);
+            gfx::drawFill2D(SCREEN_W / 2 - 80, yb, 160, 13, RGBA(0, 0, 0, 130));
+            font.drawCentre(SCREEN_W / 2, yb + 1, b, RGBA(250, 205, 60), 0.6f);
+        }
     }
     gfx::setBlend(false); gfx::setDepthTest(true);
 }

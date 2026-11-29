@@ -13,7 +13,8 @@
 // the walkable areas
 enum { WALK_HUB = 0, WALK_HQ, WALK_PIT };
 // station ids the game gives meaning to (the main menu's stations use the title item ids 0..9)
-enum { WST_LIST = 100, WST_ENGINEER = 200, WST_CAR = 201, WST_SETUP = 210, WST_SESSION, WST_PLANS, WST_SETUPENG };
+enum { WST_LIST = 100, WST_ENGINEER = 200, WST_CAR = 201, WST_SETUP = 210, WST_SESSION, WST_PLANS, WST_SETUPENG,
+       WST_RECORDS = 300, WST_HISTORY };     // headquarters: the records and team history monitors
 
 // an obstacle: a box on the ground (h: its height -- low ones up to STEP_H are stepped onto, tall ones
 // over CAM_H also stop the camera), a turned box (a car), a post

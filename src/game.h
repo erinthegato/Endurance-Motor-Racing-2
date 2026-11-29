@@ -21,8 +21,8 @@ enum { OC_SOUND = 0, OC_DISPLAY, OC_CAMERA, OC_CONTROLS, OC_REALISM, OC_BACK, OP
 static const char* const OPT_CAT_NAME[OPT_CATS] = {"Sound", "Display and performance", "Camera and cockpit", "Controls", "Car realism", "Back"};
 //   // Controls page rows (0..ACT_COUNT-1: buttons)
 // the main menu (after the era is picked at headquarters): ids 8 showroom, 9 back to headquarters
-static const int TITLE_N = 10;
-static const int TITLE_ORDER[TITLE_N] = {0, 6, 1, 2, 8, 3, 7, 4, 5, 9};   // 7: trophies
+static const int TITLE_N = 11;
+static const int TITLE_ORDER[TITLE_N] = {0, 6, 1, 2, 8, 3, 7, 10, 4, 5, 9};   // 7: trophies, 10: records
 // pause menu: item ids in the order shown (7 replay, 8 photo mode)
 static const int PAUSE_ORDER[9] = {0, 1, 2, 7, 8, 3, 4, 5, 6};
 const char* eraSave(const char* kind, int era);   // "career_2016.sav": one save per era
@@ -32,7 +32,8 @@ enum Screen { SCR_TITLE, SCR_TRACK, SCR_CAR, SCR_SETTINGS, SCR_HELP, SCR_RACE, S
               SCR_CAREER, SCR_CAREER_NEW, SCR_LIVERY, SCR_TROPHIES, SCR_REPLAY, SCR_PHOTO, SCR_REALISM,
               SCR_HQ, SCR_SHOWROOM,
               SCR_WALK,       // [walk] on foot in the garage and the pits (walk.cpp)
-              SCR_LOADING };  // the loading slideshow while a session is built over several frames (loading.cpp)
+              SCR_LOADING,    // the loading slideshow while a session is built over several frames (loading.cpp)
+              SCR_RECORDS };  // lap records and leaderboards (records.cpp)
 
 struct Game {
     Screen screen = SCR_TITLE;
@@ -49,7 +50,14 @@ struct Game {
     setupeng::Ui engUi;           // the setup engineer in the garage (practice / qualifying): her conversation
     float weekendRubber = 0.1f;   // the track rubber carried from practice to qualifying to the race
     void ghostPath(char* out, int n) const;
-    int careerPage = 0;           // team screen page: 0 main, 1 sponsors, 2 drivers, 3 upgrades, 5 standings
+    int careerPage = 0;           // team screen page: 0 main, 1 sponsors, 2 drivers, 3 upgrades, 5 standings, 6 history, 7 delete
+    int careerDelStep = 0;        // deleting the career: 1 the first question, 2 "are you sure"
+    int recTrack = 0, recSes = 0, recCls = 0; Screen recFrom = SCR_TITLE;   // the records screen: what it shows, where O goes
+    void checkLapRecord();        // records: the player's new best laps into the table
+    float recSeen = 0;            // the player's best lap already looked at this session
+    void checkRival(float dt);    // career: the engineer's word on the season's rival
+    int rivalLastDiff = 999; float rivalMsgT = 0; bool rivalOutSaid = false;
+    static const int CAREER_ROWS = 9;   // the team screen's menu: next race .. save and quit
     int newName = 0, newCls = ERA_HYPER, newDiff = 1, newMin = 5;   // newCls: the class; newMin: laps per race (> 0), or -minutes for a 6 h round, -RACE_FULL the real length
     void careerLivery();          // push the career car's livery to the renderer
     // performance: with "Show FPS" on (or in the benchmark) a line every 2 s goes to perf.log
@@ -185,6 +193,7 @@ struct Game {
     void updateRealism(int dx, int dy, bool ok, bool back);     // the rows the Controls page shows (CR_* ids), in order
     void chooseEra(int e);
     std::string hqTheme;                 // the headquarters theme playing ("" none)
+    Career hqHist; bool hqHistLoaded = false;   // headquarters: the class's career, for the history monitor
     int hqSel = 3; bool hqChosen = false; float hqLook = 3;   // (headquarters: the era looked at, picked yet)
     // [walk] on foot (walk.cpp): the main menu garage, the headquarters and the pits are walked round
     Walker walker;
@@ -250,6 +259,7 @@ private:
     void screenLoad(Panel& P);
     void screenHelp(Panel& P);
     void screenTrophies(Panel& P);
+    void screenRecords(Panel& P);
     // trophies: what happened in this race (see checkRaceTrophies)
     int gridPos = 0; bool sawNight = false; bool qteWasOn = false;
     void checkRaceTrophies();

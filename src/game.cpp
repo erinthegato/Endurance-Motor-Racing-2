@@ -1,4 +1,5 @@
 #include "trophies.h"
+#include "records.h"
 #include "setups.h"
 #include "game.h"
 #include "clip.h"
@@ -49,6 +50,7 @@ bool Game::init() {
     cfg.load(); cfg.apply();
     set.sessionMin = cfg.sessionMin;
     trophies.load();
+    records::load();
     setups.load();
     migrateSaves();
     set.car = 1; set.track = 1;
@@ -109,6 +111,8 @@ Session Game::sessionPrep(Session ses, RaceSettings& s, std::vector<int>& grid) 
     if (raceLoaded) race.end();
     raceLoaded = false;
     pitPlanSel = -1; pitPlanArm = false; radioQ.clear();      // [walk] no pit plan called yet in this session
+    recSeen = 0;                                               // (records: no lap of this session looked at yet)
+    rivalLastDiff = 999; rivalMsgT = 0; rivalOutSaid = false;   // (career: nothing said about the rival yet)
     if (!ttMode && (ses == SES_PRACTICE || (ses == SES_RACE && !set.weekend))) setups.get(set.track, CARS[set.car].era, set.setup, race.playerChassis);   // a new weekend: the remembered setup
     grid.clear();
     if (ses == SES_RACE && set.weekend && !ttMode) grid = qualiGrid;
@@ -126,7 +130,14 @@ Session Game::sessionPrep(Session ses, RaceSettings& s, std::vector<int>& grid) 
 
 // the session is loaded: the ghost, the manager, into the garage or onto the grid
 void Game::sessionFinish(Session ses) {
-    if (ttMode) { char gp[64]; ghostPath(gp, sizeof gp); race.loadGhost(gp); }
+    if (ttMode) {
+        char gp[64]; ghostPath(gp, sizeof gp);
+        // a ghost from before the records table: its lap goes in as the time trial record
+        if (race.loadGhost(gp) && race.ghostLap > 0 && !records::best(TRACKS[set.track].id, CARS[set.car].id, REC_TT)) {
+            const Car& me = race.player(); char dn[24]; Race::driverName(me, me.driver, dn, sizeof dn, true);
+            records::submit(TRACKS[set.track].id, CARS[set.car].id, CARS[set.car].cls, REC_TT, false, race.ghostLap, dn);
+        }
+    }
     // team manager: the race starts with our drivers in both cars, seen from the pit wall
     if (mgrMode && ses == SES_RACE && !ttMode && !aiDrivesPlayer) { race.startManager(); mgrCam = 0; mgrSel = 0; mgrRow = 0; }
     screen = SCR_RACE;
@@ -695,12 +706,14 @@ void Game::updateRace(float dt, const Pad& p) {
         race.spinsOn = cfg.help() < 2;            // steering help Strong: no slides or spins at all
         race.update(STEP, steer, thr, brk, shift, aiDrivesPlayer);
         if (race.newRecord) { race.newRecord = false; char gp[64]; ghostPath(gp, sizeof gp); race.saveGhost(gp); if (race.set.timeTrial) trophies.award(TR_TT_RECORD); }
+        checkLapRecord();
         events.insert(events.end(), race.sfxEvents.begin(), race.sfxEvents.end());
         shift = 0; accum -= STEP;
         if (race.playerAtBox() || race.inGarage() || race.over) { accum = 0; break; }
     }
     race.sfxEvents = events;
     replayRecord();
+    checkRival(dt);
     // trophies during the race
     if (race.session == SES_RACE) {
         if (race.time < 2 || gridPos == 0) gridPos = me.position;
@@ -723,6 +736,56 @@ void Game::updateRace(float dt, const Pad& p) {
     }
     if (race.inGarage()) { screen = SCR_GARAGE; setupSel = SR_DRIVE; race.timeAccel = 1; sound::silence(); if (walkMenus) walkPitBegin(true); }   // [walk] climbs out
     if (race.over) finishRace();
+}
+
+// records: a new best lap of the player's (not the AI's driving) in the race, qualifying or a time
+// trial goes in the table; a personal best or a class record gets a message
+void Game::checkLapRecord() {
+    if (!raceLoaded || race.cars.empty() || aiDrivesPlayer) return;
+    const Car& me = race.player();
+    if (me.bestLap <= 0 || me.bestLap == recSeen || !race.track.def) return;
+    recSeen = me.bestLap;
+    int ses = race.set.timeTrial ? REC_TT : race.session == SES_QUALI ? REC_QUALI : race.session == SES_RACE ? REC_RACE : -1;
+    if (ses < 0) return;                         // (practice laps aren't kept)
+    char dn[24]; Race::driverName(me, me.driver, dn, sizeof dn, true);
+    if (me.driver == 0) snprintf(dn, sizeof dn, "You");
+    int r = records::submit(race.track.def->id, me.def->id, me.def->cls, ses, race.wet > 0.3f, me.bestLap, dn);
+    if (r && !race.set.timeTrial) {              // (a time trial already says "NEW RECORD")
+        char t[16], m[64]; formatTime(t, me.bestLap);
+        snprintf(m, sizeof m, r == 2 ? "Class record: %s" : "Personal best here: %s", t);
+        race.message(m, RGBA(200, 140, 255));
+    }
+}
+
+// career: the engineer keeps you posted on the season's rival -- when the order between you changes
+// (at most every 90 s, sooner if one of you passes the other), and if they retire
+void Game::checkRival(float dt) {
+    rivalMsgT -= dt;
+    if (!careerMode || !career.active || !raceLoaded || race.cars.empty() || race.session != SES_RACE || race.set.timeTrial || !career.cur.rivalNum) return;
+    const Car& me = race.player();
+    const Car* rv = nullptr;
+    for (auto& c : race.cars) if (!c.player && c.number == career.cur.rivalNum) rv = &c;
+    if (!rv || me.lap < 1) return;
+    char m[72];
+    const char* nm = career.rivalName();
+    if (rv->rel.retired) {
+        if (!rivalOutSaid) { rivalOutSaid = true; snprintf(m, sizeof m, "Your rival %s #%d is out of the race", nm, rv->number); race.message(m, RGBA(120, 230, 120)); }
+        return;
+    }
+    int mp = 1, rp = 1;
+    for (auto& o : race.cars) if (o.def->cls == me.def->cls) { if (o.position < me.position) mp++; if (o.position < rv->position) rp++; }
+    int diff = mp - rp;                       // > 0: the rival is ahead by that many places
+    if (diff == rivalLastDiff) return;
+    bool flipped = rivalLastDiff != 999 && (rivalLastDiff > 0) != (diff > 0);
+    if (rivalMsgT > 0 && !flipped) return;
+    rivalLastDiff = diff; rivalMsgT = 90;
+    int k = diff > 0 ? diff : -diff;
+    const char* pl = k == 1 ? "" : "s";
+    if (diff > 0 && flipped) snprintf(m, sizeof m, "Rival %s #%d is past you, %d place%s ahead", nm, rv->number, k, pl);
+    else if (diff > 0) snprintf(m, sizeof m, "Rival %s #%d is %d place%s ahead", nm, rv->number, k, pl);
+    else if (flipped) snprintf(m, sizeof m, "You're past rival %s #%d, %d place%s clear", nm, rv->number, k, pl);
+    else snprintf(m, sizeof m, "You're %d place%s ahead of rival %s #%d", k, pl, nm, rv->number);
+    race.message(m, diff > 0 ? RGBA(255, 170, 80) : RGBA(120, 230, 120));
 }
 
 void Game::checkRaceTrophies() {
@@ -830,8 +893,20 @@ void Game::update(float dt, const Pad& p) {
                 showroomCar = CARS[set.car].era == era ? set.car : eraFirstCar(era);
                 showYaw = 0.6f; showDist = 5.2f; showSpin = true;
             } else if (sel == 9) { screen = SCR_HQ; hqSel = era; }
+            else if (sel == 10) { screen = SCR_RECORDS; recFrom = SCR_TITLE; recTrack = set.track; recSes = 0; recCls = era; }
         }
         break;
+    case SCR_RECORDS: {
+        // left / right: the track; up / down: the session; L / R: the class
+        if (dx) recTrack = (recTrack + dx + TRACK_COUNT) % TRACK_COUNT;
+        if (dy) recSes = (recSes + dy + REC_SESSIONS) % REC_SESSIONS;
+        if (pressed(p, &Pad::l) || pressed(p, &Pad::r)) recCls = (recCls + 1) % ERA_COUNT;
+        if (back || ok) {
+            if (recFrom == SCR_HQ) { screen = SCR_HQ; t = 0; }
+            else { screen = SCR_TITLE; sel = 10; t = 0; }
+        }
+        break;
+    }
     case SCR_HQ:
         if (walkMenus) { updateWalkHQ(dt, p); break; }      // [walk] the office on foot (walk.cpp)
         // team headquarters: the four eras' cars on the desk
@@ -1694,10 +1769,10 @@ void Game::updateCareer(int dx, int dy, bool ok, bool back, bool square) {
             if (ok || back) { career.debt.warned = 1; saveIt(); }
             return;
         }
-        sel = (sel + dy + 7) % 7;
+        sel = (sel + dy + CAREER_ROWS) % CAREER_ROWS;
         // a folded team: only a new start (X) or leaving
-        if (career.broke() && ok && sel != 6) { remove(eraSave("career", career.cls)); career.active = false; screen = SCR_CAREER_NEW; sel = 0; return; }
-        if (back || (ok && sel == 6)) { saveIt(); screen = SCR_TITLE; sel = 2; t = 0; return; }
+        if (career.broke() && ok && sel != CAREER_ROWS - 1) { remove(eraSave("career", career.cls)); career.active = false; screen = SCR_CAREER_NEW; sel = 0; return; }
+        if (back || (ok && sel == CAREER_ROWS - 1)) { saveIt(); screen = SCR_TITLE; sel = 2; t = 0; return; }
         if (dx && sel == 0) {
             // left / right on the next race: the length of the races from here on (laps, timed or the real length)
             career.raceMin = nextCareerLen(career.raceMin, dx);
@@ -1717,7 +1792,22 @@ void Game::updateCareer(int dx, int dy, bool ok, bool back, bool square) {
             return;
         }
         if (sel == 4) { screen = SCR_LIVERY; sel = 0; t = 0; return; }
+        if (sel == 7) { careerPage = 7; careerDelStep = 1; sel = 0; return; }     // delete: "No" is where the cursor starts
         careerPage = sel; sel = 0;
+        return;
+    }
+    if (careerPage == 7) {
+        // delete the career: two questions, "No" first on both; O or "No" backs out, nothing is touched
+        // until "Delete forever" on the second
+        sel = (sel + dy + 2) % 2;
+        if (back || (ok && sel == 0)) { careerPage = 0; sel = 7; careerDelStep = 0; return; }
+        if (ok && sel == 1) {
+            if (careerDelStep == 1) { careerDelStep = 2; sel = 0; return; }
+            remove(eraSave("career", career.cls));
+            career.active = false; careerDelStep = 0; careerPage = 0;
+            screen = SCR_TITLE; sel = 2; t = 0;
+            snprintf(note, sizeof note, "Career deleted (your lap records are kept)"); noteT = 3;
+        }
         return;
     }
     int rows = careerPage == 1 ? 4 : careerPage == 2 ? 7 : careerPage == 3 ? 5 : 1;

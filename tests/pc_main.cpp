@@ -1,5 +1,6 @@
 #include "../src/setupeng.h"
 #include "../src/trophies.h"
+#include "../src/records.h"
 #include <unistd.h>
 #include <algorithm>
 // PC test program: runs the real game code with the software renderer.
@@ -1045,6 +1046,223 @@ int main(int argc, char** argv) {
             cfg.proximity = false; shot(g, out + "/prox_off.ppm", 1e-4f); cfg.proximity = true;
         }
         printf("proximity: %s\n", bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
+    }
+    if (mode == "records") {
+        // records <outdir|x>: personal bests saved and loaded back, a damaged file put aside (the game carries
+        // on with an empty table), a race lap's PB message, the time trial showing the class record, the screen
+        std::string out = argv[2]; bool shots = out != "x";
+        int bad = 0;
+        auto check = [&](bool okc, const char* what) { printf("records: %s %s\n", okc ? "ok  " : "FAIL", what); if (!okc) bad++; };
+        remove(records::path()); remove("records.bad"); records::clear();
+        const char* TR = TRACKS[0].id; const char* C1 = CARS[0].id; const char* C2 = CARS[1].id; int cls = CARS[0].cls;
+        check(records::submit(TR, C1, cls, REC_QUALI, false, 92.5f, "You") == 2, "first lap: a class record");
+        check(records::submit(TR, C1, cls, REC_QUALI, false, 93.0f, "You") == 0, "slower lap: nothing new");
+        check(records::submit(TR, C2, cls, REC_QUALI, true, 94.0f, "A. Rossi") == 1, "another car, slower: its own personal best only");
+        check(records::submit(TR, C1, cls, REC_QUALI, false, 92.1f, "You") == 2, "quicker: a new class record");
+        check(records::submit(TR, C1, cls, REC_TT, false, 91.8f, "You") == 2, "the time trial is its own table");
+        records::load();
+        const LapRecord* b1 = records::best(TR, C1, REC_QUALI);
+        const LapRecord* b2 = records::best(TR, C2, REC_QUALI);
+        check(records::count() == 3 && b1 && fabsf(b1->time - 92.1f) < 1e-4f && b2 && b2->wet == 1 && !strcmp(b2->driver, "A. Rossi") && b1->date > 20200101,
+              "saved and loaded back (time, wet, driver, date)");
+        const LapRecord* tb[8]; int tn = records::table(TR, REC_QUALI, cls, tb, 8);
+        check(tn == 2 && tb[0]->time < tb[1]->time, "the table: one line a car, quickest first");
+        // a damaged file: one byte flipped (the checksum catches it), then one cut short
+        {
+            FILE* f = fopen(records::path(), "r+b"); fseek(f, 20, SEEK_SET); int ch = fgetc(f); fseek(f, 20, SEEK_SET); fputc(ch ^ 0x5A, f); fclose(f);
+            records::load();
+            FILE* bf = fopen("records.bad", "rb"); if (bf) fclose(bf);
+            check(records::count() == 0 && bf, "a damaged file: put aside as records.bad, an empty table");
+            check(records::submit(TR, C1, cls, REC_RACE, false, 95.0f, "You") == 2, "...and the game carries on saving");
+            FILE* t = fopen(records::path(), "wb"); fwrite("EMRR", 1, 4, t); fclose(t);
+            records::load(); check(records::count() == 0, "a cut-short file: an empty table, no crash");
+        }
+        // a race lap: the player's best lap goes in with a message
+        remove(records::path()); records::clear();
+        g.set.track = 0; g.set.car = 0; g.set.opponents = 3; g.set.laps = 3; g.set.weekend = false; g.set.startType = START_STANDING;
+        g.aiDrivesPlayer = false; g.startRace();
+        Race& r = g.race; r.msgs.clear();
+        r.player().bestLap = 101.25f; g.checkLapRecord();
+        const LapRecord* rr = records::best(TRACKS[0].id, CARS[0].id, REC_RACE);
+        bool said = false; for (auto& m : r.msgs) if (strstr(m.text, "1:41.250")) said = true;
+        check(rr && fabsf(rr->time - 101.25f) < 1e-3f && said, "a race lap: saved, and the PB message on screen");
+        r.msgs.clear(); r.player().bestLap = 101.25f; g.checkLapRecord();
+        check(r.msgs.empty(), "the same lap again: no second message");
+        g.aiDrivesPlayer = true; r.player().bestLap = 99.0f; g.checkLapRecord();
+        check(fabsf(records::best(TRACKS[0].id, CARS[0].id, REC_RACE)->time - 101.25f) < 1e-3f, "laps the AI drove for you don't count");
+        g.leaveRace();
+        // a time trial: another car's class record shows as the time to beat; an old ghost comes in as a record
+        remove(records::path()); records::clear();
+        records::submit(TRACKS[0].id, CARS[1].id, CARS[1].cls, REC_TT, false, 88.765f, "A. Rossi");
+        g.ttMode = true; g.set.track = 0; g.set.car = 0; g.aiDrivesPlayer = true; g.startRace();
+        for (int i = 0; i < 30 * 4; i++) { Pad z{}; g.step(1.0f / 30, z); }
+        const LapRecord* cbr = records::bestClass(TRACKS[0].id, CARS[0].cls, REC_TT);
+        check(cbr && !strcmp(cbr->car, CARS[1].id), "time trial: the class record to beat is there");
+        if (shots) { g.cam = CAM_CHASE; Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/rec_tt.ppm"); }
+        g.leaveRace(); g.ttMode = false;
+        // the screen
+        records::submit(TRACKS[0].id, CARS[0].id, CARS[0].cls, REC_QUALI, false, 90.111f, "You");
+        records::submit(TRACKS[0].id, CARS[2].id, CARS[2].cls, REC_QUALI, true, 91.402f, "M. Weber");
+        records::submit(TRACKS[0].id, CARS[3].id, CARS[3].cls, REC_QUALI, false, 90.877f, "You");
+        g.screen = SCR_TITLE; g.sel = 10; press(g, &Pad::cross);
+        check(g.screen == SCR_RECORDS, "RECORDS on the main menu opens the table");
+        g.recTrack = 0; g.recSes = REC_QUALI; g.recCls = CARS[0].era;
+        if (shots) { for (int i = 0; i < 20; i++) { Pad z{}; g.frame(1.0f / 30, z); } shot(g, out + "/rec_screen.ppm"); }
+        press(g, &Pad::circle);
+        check(g.screen == SCR_TITLE && g.sel == 10, "O: back to the menu");
+        remove(records::path()); remove("records.bad"); records::clear();
+        printf("records: %s\n", bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
+    }
+    if (mode == "careerrival" || mode == "careerhist") {
+        // careerrival: a rival is chosen in our class, sharpened in the race, the head-to-head counted, the
+        // engineer says where they are, a bonus for beating them over the season, a new one each season.
+        // careerhist: the season numbers and the totals, the history page, versions 1 and 2 loading, and
+        // deleting a career (cancel keeps it; confirm removes the save, keeps the lap records).
+        bool hist = mode == "careerhist";
+        std::string out = argv[2]; bool shots = out != "x";
+        int bad = 0;
+        const char* tag = hist ? "careerhist" : "careerrival";
+        auto check = [&](bool okc, const char* what) { printf("%s: %s %s\n", tag, okc ? "ok  " : "FAIL", what); if (!okc) bad++; };
+        Career& c = g.career;
+        c.begin(2, ERA_GT3, 1, 5); g.careerMode = true; c.apply();
+        int r1 = c.cur.rivalNum, rc1 = c.cur.rivalCar;
+        check(r1 > 0 && rc1 >= 0 && CARS[rc1].era == ERA_GT3 && r1 != c.number && rc1 != c.skipCar && rc1 != c.carIndex(), "a rival in our class (not us, not the entry we took over)");
+        printf("%s: rival %s #%d\n", tag, c.rivalName(), r1);
+        // a fake finish: us P3 in class, the rival P5, then P6 / P2
+        auto fakeRace = [&](Race& r, int myPos, int rivalPos, bool pole) {
+            r.cars.clear();
+            int me = c.carIndex(); std::vector<int> others;
+            for (int i = 0; i < CAR_PICK; i++) if (CARS[i].era == ERA_GT3 && !CARS[i].career && i != c.skipCar && i != rc1) others.push_back(i);
+            int n = 8, oi = 0;
+            for (int p = 1; p <= n; p++) {
+                Car x; x.position = p; x.lap = 10;
+                if (p == myPos) { x.def = &CARS[me]; x.number = c.number; x.player = true; }
+                else if (p == rivalPos) { x.def = &CARS[rc1]; x.number = r1; }
+                else { x.def = &CARS[others[oi % others.size()]]; x.number = 200 + oi; oi++; }
+                r.cars.push_back(x);
+                if (x.player) r.playerIdx = (int)r.cars.size() - 1;
+            }
+            std::vector<int> q; if (pole) q.push_back(c.number); else q.push_back(r1);
+            return q;
+        };
+        int moneyBefore = c.money;
+        { Race r; auto q = fakeRace(r, 3, 5, true); c.afterRace(r, q); }
+        check(c.cur.races == 1 && c.cur.podiums == 1 && c.cur.poles == 1 && c.cur.wins == 0 && c.cur.rivalAhead == 1 && c.cur.rivalBehind == 0, "race 1: P3, pole, ahead of the rival");
+        { Race r; auto q = fakeRace(r, 6, 2, false); c.afterRace(r, q); }
+        check(c.cur.races == 2 && c.cur.rivalAhead == 1 && c.cur.rivalBehind == 1, "race 2: behind the rival (1-1)");
+        { Race r; auto q = fakeRace(r, 1, 4, false); c.afterRace(r, q); }
+        check(c.cur.wins == 1 && c.cur.podiums == 2 && c.cur.rivalAhead == 2, "race 3: a win (2-1)");
+        (void)moneyBefore;
+        if (!hist) {
+            // the rival is a little sharper in the race (career rounds only)
+            g_careerRival = r1;
+            g.set = c.roundSettings(); g.set.weekend = false; g.set.laps = 2; g.set.opponents = 39; g.aiDrivesPlayer = true; g.startRace();
+            const Car* rv = nullptr; float other = 0; int no = 0;
+            for (auto& x : g.race.cars) { if (x.number == r1) rv = &x; else if (!x.player && x.def->era == ERA_GT3) { other += x.skill; no++; } }
+            check(rv && g_careerRival == r1, "the rival is on the grid");
+            if (rv) printf("careerrival: rival skill %.4f, the class average %.4f\n", rv->skill, no ? other / no : 0.0f);
+            // (Normal: 0.88 x a random 0.985..1.015; the rival's x 1.012 on top, so never under 0.88 x 0.985 x 1.012)
+            check(rv && rv->skill >= 0.88f * 0.985f * RIVAL_SKILL - 1e-4f && rv->skill <= 0.88f * 1.015f * RIVAL_SKILL + 1e-4f, "...with the rival's edge on its drivers");
+            // the engineer: where the rival is, and when one passes the other
+            Race& r = g.race;
+            for (int i = 0; i < 30 * 3; i++) { Pad z{}; g.step(1.0f / 30, z); }
+            r.player().lap = 1; r.msgs.clear(); g.rivalLastDiff = 999; g.rivalMsgT = 0;
+            Car& me = r.player(); Car* rvm = nullptr; for (auto& x : r.cars) if (x.number == r1) rvm = &x;
+            if (rvm) {
+                int a = me.position, b = rvm->position; me.position = 1; rvm->position = 2;
+                for (auto& x : r.cars) if (&x != &me && &x != rvm && x.position <= 2) x.position = 3 + (x.position == 1 ? 0 : 1);
+                g.checkRival(0.0f);
+                bool s1 = false; for (auto& m : r.msgs) if (strstr(m.text, "ahead of rival")) s1 = true;
+                check(s1, "radio: \"You're 1 place ahead of rival ...\"");
+                r.msgs.clear(); me.position = 2; rvm->position = 1; g.checkRival(1.0f);
+                bool s2 = false; for (auto& m : r.msgs) if (strstr(m.text, "is past you")) s2 = true;
+                check(s2, "radio: the rival gets past (said at once, not 90 s later)");
+                r.msgs.clear(); g.checkRival(1.0f);
+                check(r.msgs.empty(), "...and not said again while nothing changes");
+                me.position = a; rvm->position = b;
+            }
+            g.leaveRace();
+            g_careerRival = 0;
+        }
+        // the season's end: ahead of the rival in the standings pays a bonus
+        while (!c.champ.over()) { Race r; auto q = fakeRace(r, 1, 6, false); c.afterRace(r, q); }
+        int cp = c.classPos(), rp = c.cur.rivalPos;
+        printf("%s: season over: P%d, rival P%d, result %d, bonus %d\n", tag, cp, rp, c.cur.rivalResult, c.cur.rivalBonus);
+        check(c.cur.done && c.cur.rivalResult == 1 && c.cur.rivalBonus == 250 && c.histN == 1 && c.life.rivalsBeaten == 1, "season over: rival beaten, $250k bonus, into the history");
+        check(c.life.seasons == 1 && c.life.races == CHAMP_ROUND_COUNT && c.life.titles == (cp == 1 ? 1 : 0) && c.life.bestPos == cp, "the totals: one season, every round");
+        int last = c.cur.rivalNum;
+        c.newSeason();
+        check(c.cur.rivalNum > 0 && c.cur.rivalNum != last && c.cur.season == 2 && c.cur.races == 0 && !c.cur.done, "a new season: a new rival, fresh numbers");
+        check(c.lifetime().races == CHAMP_ROUND_COUNT && c.lifetime().wins == c.life.wins, "lifetime = the history + the season being run");
+        // losing to the rival costs nothing but the bonus
+        {
+            Career l; l.begin(5, ERA_HYPER, 1, 5);
+            int rv = l.cur.rivalNum; int rvc = l.cur.rivalCar;
+            int rep0 = 0;
+            while (!l.champ.over()) {
+                Race r; r.cars.clear();
+                Car a; a.def = &CARS[rvc]; a.number = rv; a.position = 1; a.lap = 10; r.cars.push_back(a);
+                Car b; b.def = &CARS[l.carIndex()]; b.number = l.number; b.position = 2; b.lap = 10; b.player = true; r.cars.push_back(b);
+                r.playerIdx = 1; std::vector<int> q{rv};
+                rep0 = l.reputation;
+                l.afterRace(r, q);
+            }
+            check(l.cur.rivalResult == -1 && l.cur.rivalBonus == 0 && l.life.rivalsLost == 1 && l.reputation >= rep0, "behind the rival at the end: no bonus, no penalty");
+        }
+        if (hist) {
+            // the save: version 3 round trip, versions 1 and 2 (saves from v3.5 / v3.6) still loading
+            check(c.save("ch_v3.sav"), "saved (version 3)");
+            Career w; check(w.load("ch_v3.sav") && w.histN == 1 && w.life.seasons == 1 && w.cur.rivalNum == c.cur.rivalNum && w.version == CAREER_VERSION, "version 3 loads back with its history");
+            remove("ch_v3.sav");
+            char cwd[512] = ""; if (!getcwd(cwd, sizeof cwd)) cwd[0] = 0;
+            std::string fx = std::string(cwd) + "/tests/fixtures/";
+            if (const char* e = getenv("EMR_FIXTURES")) fx = std::string(e) + "/";
+            Career v1; bool l1 = v1.load((fx + "career_v1_hyper.sav").c_str());
+            check(l1 && v1.version == CAREER_VERSION && v1.money == 3472 && v1.number == 65 && v1.histN == 0 && v1.cur.rivalNum > 0 && v1.cur.season == v1.season, "a version 1 save loads (empty history, a rival)");
+            Career v2; bool l2 = v2.load((fx + "career_v2_gt3.sav").c_str());
+            check(l2 && v2.version == CAREER_VERSION && v2.money == 777 && v2.number == 49 && v2.reputation == 4 && v2.up[0] == 2 && v2.debt.races == 1 &&
+                  v2.histN == 0 && v2.cur.rivalNum > 0 && CARS[v2.cur.rivalCar].era == ERA_GT3, "a version 2 save loads (debt kept, empty history, a rival)");
+            // the history page
+            g.screen = SCR_CAREER; g.careerPage = 0; g.sel = 6; press(g, &Pad::cross);
+            check(g.careerPage == 6, "Team history opens its page");
+            if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/ch_history.ppm"); }
+            press(g, &Pad::circle);
+            check(g.careerPage == 0 && g.sel == 6, "O: back to the team screen");
+            if (shots) { g.sel = 0; Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/ch_team.ppm"); }
+            // delete: cancel keeps it, the second question too, confirm removes the save (records stay)
+            remove(records::path()); records::clear();
+            records::submit(TRACKS[0].id, CARS[0].id, CARS[0].cls, REC_RACE, false, 99.0f, "You");
+            const char* sv = eraSave("career", c.cls);
+            auto exists = [](const char* p2) { FILE* f = fopen(p2, "rb"); if (f) fclose(f); return f != nullptr; };
+            c.save(sv);
+            g.screen = SCR_CAREER; g.careerPage = 0; g.sel = 7; press(g, &Pad::cross);
+            check(g.careerPage == 7 && g.careerDelStep == 1 && g.sel == 0, "Delete career: the question, the cursor on No");
+            if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/ch_delete1.ppm"); }
+            press(g, &Pad::cross);
+            check(g.careerPage == 0 && exists(sv) && c.active, "X on No: nothing deleted");
+            g.sel = 7; press(g, &Pad::cross); press(g, &Pad::down); press(g, &Pad::circle);
+            check(g.careerPage == 0 && exists(sv) && c.active, "O: cancelled, nothing deleted");
+            g.sel = 7; press(g, &Pad::cross); press(g, &Pad::down); press(g, &Pad::cross);
+            check(g.careerPage == 7 && g.careerDelStep == 2 && g.sel == 0 && exists(sv), "Yes: a second question, the cursor back on No, still saved");
+            if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/ch_delete2.ppm"); }
+            press(g, &Pad::up); press(g, &Pad::up);       // (moving past the rows does nothing)
+            check(exists(sv) && c.active, "moving the cursor deletes nothing");
+            g.sel = 0; press(g, &Pad::cross);
+            check(exists(sv) && g.careerPage == 0, "No on the second question: kept");
+            g.sel = 7; press(g, &Pad::cross); press(g, &Pad::down); press(g, &Pad::cross); press(g, &Pad::down); press(g, &Pad::cross);
+            check(!exists(sv) && !c.active && g.screen == SCR_TITLE && g.sel == 2, "Delete forever: the save is gone, back to the menu on CAREER");
+            records::load();
+            check(records::best(TRACKS[0].id, CARS[0].id, REC_RACE) != nullptr, "the lap records are kept");
+            remove(records::path()); records::clear();
+            g.era = c.cls; g.sel = 2; press(g, &Pad::cross);     // (the class whose career went)
+            check(g.screen == SCR_CAREER_NEW, "CAREER now starts a new one");
+        } else if (shots) {
+            c.lastValid = true;
+            g.screen = SCR_CAREER; g.careerPage = 0; g.sel = 0; Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/cr_team.ppm");
+        }
+        printf("%s: %s\n", tag, bad ? "FAIL" : "ok");
         return bad ? 1 : 0;
     }
     if (mode == "careerdebt") {

@@ -46,7 +46,7 @@ unsigned int sceUserMainThreadStackSize = 2 * 1024 * 1024;
 // short of the data segment. This read-only block moves the end of the code segment; if that error
 // ever comes back after a code change, change VITA_PAD (any multiple of 1 KB).
 #ifndef VITA_PAD
-#define VITA_PAD 6144
+#define VITA_PAD 7168
 #endif
 extern "C" __attribute__((used, aligned(16))) const unsigned char emr_segment_pad[VITA_PAD] = {1};
 

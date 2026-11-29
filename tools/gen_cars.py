@@ -1496,7 +1496,7 @@ def hd_hyper_interior():
 
 
 def hd_gt_interior():
-    """Two-seat tub, driver on the right: carbon door cards, padded cage with a window net, dash with
+    """Two-seat tub, driver on the right: carbon door cards, dash with
     the cluster binnacle and a centre screen on a mount, switch panel -- after ref_cockpit_gt3.png."""
     m = Mesh(4.7)
     iw = 0.76; belt = 0.87; fl = 0.22
@@ -1531,30 +1531,8 @@ def hd_gt_interior():
         m.box((-0.62, -0.38 + s * 1.15 - 0.03, 0.86), (-0.40, -0.38 + s * 1.15 + 0.03, 1.14), uv='carbon', shade=0.5)
     for y in (-0.46, -0.30):
         m.quad((-0.55, y - 0.025, 1.0), (-0.55, y + 0.025, 1.0), (-0.30, y + 0.025, 0.55), (-0.30, y - 0.025, 0.55), uv='blue', shade=1.0)
-    # roll cage: rounder, thicker tubes, padding (orange) where a helmet could touch
-    r = 0.026; cg = 'grey'
-    roof = 1.215; yr = 0.565
-    A = lambda s: [(0.74, s * 0.70, 0.89), (0.10, s * yr, roof), (-0.58, s * yr, roof), (-0.60, s * 0.70, fl)]
-    for s in (-1, 1):
-        m.tube(A(s), r, sides=8, uv=cg)
-        m.tube([(0.40, s * 0.72, 0.36), (-0.58, s * 0.72, 0.80)], r * 0.9, sides=8, uv=cg)
-        m.tube([(0.40, s * 0.72, 0.80), (-0.58, s * 0.72, 0.36)], r * 0.9, sides=8, uv=cg)
-    m.tube([(-0.58, -yr, roof), (-0.58, yr, roof)], r, sides=8, uv=cg)
-    m.tube([(-0.22, -yr, roof), (-0.22, yr, roof)], r * 0.9, sides=8, uv=cg)
-    m.tube([(-0.58, -yr, roof), (0.10, yr, roof)], r * 0.8, sides=8, uv=cg)
-    m.tube([(-0.60, -0.70, fl), (-0.59, 0.66, roof - 0.04)], r * 0.9, sides=8, uv=cg)
-    m.tube([(-0.59, -0.68, 0.74), (-0.59, 0.68, 0.74)], r * 0.9, sides=8, uv=cg)
-    m.tube([(-0.40, -yr + 0.01, roof - 0.01), (0.0, -yr + 0.02, roof - 0.04)], r * 1.6, sides=8, uv='orange', shade=0.9)   # padding
-    # window net on the driver's door (a grid of straps between the cage bars)
-    for k in range(6):
-        z = 0.90 + k * 0.05
-        m.tube([(-0.45, -0.715, z), (0.20, -0.70, z + 0.02)], 0.004, sides=4, uv='rubber', shade=0.8)
-    for k in range(7):
-        x = -0.45 + k * 0.11
-        m.tube([(x, -0.715, 0.90), (x + 0.02, -0.705, 1.17)], 0.004, sides=4, uv='rubber', shade=0.8)
-    # passenger side: floor bars and the old instrument pod's bar (no seat)
-    m.tube([(0.40, 0.10, 0.30), (-0.58, 0.70, 0.30)], r * 0.8, sides=8, uv=cg)
-    m.tube([(0.40, 0.70, 0.30), (-0.58, 0.10, 0.30)], r * 0.8, sides=8, uv=cg)
+    # (no roll cage, window net or passenger floor bars: the cage's hoops and roof bars followed a generic
+    # cabin, not each car's, and on the cars drawn with this cockpit they showed above the roof)
     return m
 
 

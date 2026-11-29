@@ -4,6 +4,8 @@
 #include "team_colours.h"
 #include "clip.h"
 #include "settings.h"
+#include "png.h"
+#undef FAR      // (zlib's, from png.h)
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -151,17 +153,21 @@ void Renderer::loadCar(int idx) {
     // Out of memory (the Vita's heap is fixed): no Blender car, the game's own model is drawn instead
     // (std::bad_alloc from the mesh's or a texture's buffers used to abort the game)
     bool mesh = false;
-    if (carLoaded[idx] && !CARS[idx].career) {
+    // your career car: the model of the Blender car it is based on (CAREER_BASE), in your own livery
+    const char* mid = CARS[idx].career ? CAREER_BASE[CARS[idx].era % ERA_COUNT] : CARS[idx].id;
+    bool own = CARS[idx].career;
+    if (carLoaded[idx] && !plainOnly) {
 #if defined(__cpp_exceptions)
-        try { mesh = carMesh[idx].load(CARS[idx].id, hd); }
-        catch (const std::bad_alloc&) { carMesh[idx].unload(); mesh = false; sys::log("car %s: out of memory for its Blender model, the plain one is used\n", CARS[idx].id); }
+        try { mesh = carMesh[idx].load(mid, hd, own); }
+        catch (const std::bad_alloc&) { carMesh[idx].unload(); mesh = false; sys::log("car %s: out of memory for its Blender model, the plain one is used\n", mid); }
 #else
         // (the Vita is built without exceptions, so a failed allocation can't be caught: check the room
         // first -- a Blender car with its textures needs well under 12 MB of the 80 MB heap)
-        if (sys::memUsedKB() > 80 * 1024 - 12 * 1024) sys::log("car %s: heap nearly full (%d KB used), the plain model is used\n", CARS[idx].id, sys::memUsedKB());
-        else mesh = carMesh[idx].load(CARS[idx].id, hd);
+        if (sys::memUsedKB() > 80 * 1024 - 12 * 1024) sys::log("car %s: heap nearly full (%d KB used), the plain model is used\n", mid, sys::memUsedKB());
+        else mesh = carMesh[idx].load(mid, hd, own);
 #endif
     }
+    if (mesh && own) careerSkin(idx);
     if (mesh) {
         // the cockpit camera and cabin go where this model's driver sits
         carModel[idx].cabX = carMesh[idx].head[0] - COCKPIT[CARS[idx].era % ERA_COUNT].eye.x;
@@ -171,8 +177,76 @@ void Renderer::loadCar(int idx) {
 void Renderer::setLivery(int idx, int style, u32 a, u32 b, u32 c) {
     if (idx < 0 || idx >= CAR_COUNT || !CARS[idx].career) return;
     int k = idx - CAR_PICK;
+    bool same = lvyStyle[k] == style && lvyCol[k][0] == a && lvyCol[k][1] == b && lvyCol[k][2] == c && skinNumber[k] == CARS[idx].numbers[0];
     lvyStyle[k] = style; lvyCol[k][0] = a; lvyCol[k][1] = b; lvyCol[k][2] = c;
     if (carLoaded[idx]) applyLivery(idx);
+    if (!same && carMesh[idx].loaded()) careerSkin(idx);
+}
+
+// The career cars' Blender models: the Montagne MA-27's for your hypercar, the Woking W720's for your LMGT3
+// (tools/gen_career_liveries.py paints your liveries in their texture layout)
+const char* const Renderer::CAREER_BASE[ERA_COUNT] = {"montagne27", "woking720"};
+
+// Your livery (DATA/models/careerlvy_<car>_<style>.clv: colour indices, your three colours swapped in) and
+// your number on the board (the class's board colour, the digits from DATA/models/board_digits.png)
+void Renderer::careerSkin(int idx) {
+    int k = idx - CAR_PICK;
+    if (k < 0 || k >= ERA_COUNT) return;
+    CarMesh& cm = carMesh[idx];
+    int liv = 0, board = 0;
+    char p[96];
+    snprintf(p, sizeof p, "DATA/models/careerlvy_%s_%d.clv", CARS[idx].id, lvyStyle[k] < 0 ? 0 : lvyStyle[k] % 6);
+    int size = 0; void* f = sys::loadFile(p, &size);
+    if (f) {
+        const u8* a = (const u8*)f;
+        u32 S = 0, nr = 0;
+        if (size >= 12 + 256 * 8 && !memcmp(a, "CLV1", 4)) { memcpy(&S, a + 4, 4); memcpy(&nr, a + 8, 4); }
+        if (S >= 64 && S <= 4096 && (size_t)size >= 12 + 256 * 8 + (size_t)S * S) {
+            u32 pal[256];
+            u32 A = lvyCol[k][0], B = lvyCol[k][1], C = lvyCol[k][2];
+            auto dark = [](u32 c, float m) { return RGBA((int)((c & 255) * m), (int)(((c >> 8) & 255) * m), (int)(((c >> 16) & 255) * m)); };
+            for (int i = 0; i < 256; i++) {
+                u32 kind, abgr; memcpy(&kind, a + 12 + i * 8, 4); memcpy(&abgr, a + 16 + i * 8, 4);
+                u32 c = kind == 1 ? A : kind == 2 ? B : kind == 3 ? C : kind == 4 ? dark(A, 0.45f) : abgr;
+                pal[i] = c | 0xFF000000u;
+            }
+            const u8* ix = a + 12 + 256 * 8;
+            // (the Vita: your car close up at 1024 px is 4 MB; other cars are never drawn with this)
+            std::vector<u32> px((size_t)S * S);
+            for (size_t i = 0; i < px.size(); i++) px[i] = pal[ix[i]];
+            liv = gfx::createTextureRGBA((const u8*)px.data(), (int)S, (int)S);
+        }
+        sys::freeFile(f);
+    }
+    // the number board: the class's colour (the Blender cars' boards), white digits in the same box
+    int dsz = 0; void* df = sys::loadFile("DATA/models/board_digits.png", &dsz);
+    std::vector<uint8_t> dg; int dw = 0, dh = 0;
+    if (df) { png::decode(df, (size_t)dsz, dg, dw, dh); sys::freeFile(df); }
+    if (dw >= 10 && dh > 0) {
+        const int BW = 512, BH = 512;
+        u32 bg = CARS[idx].era % ERA_COUNT == 0 ? RGBA(205, 25, 35) : RGBA(30, 125, 60);
+        std::vector<u32> bp((size_t)BW * BH, bg | 0xFF000000u);
+        char num[8]; snprintf(num, sizeof num, "%d", CARS[idx].numbers[0] % 1000);
+        int n = (int)strlen(num);
+        float cw = std::min(0.225f, 0.84f / n - 0.04f), gap = 0.04f, ch = 0.59f;
+        float x0 = 0.5f - (n * cw + (n - 1) * gap) * 0.5f, y0 = 0.205f;
+        int cell = dw / 10;
+        for (int d = 0; d < n; d++) {
+            int g = num[d] - '0';
+            int px0 = (int)((x0 + d * (cw + gap)) * BW), pw = (int)(cw * BW), py0 = (int)(y0 * BH), ph = (int)(ch * BH);
+            for (int y = 0; y < ph; y++) for (int x = 0; x < pw; x++) {
+                int sx = g * cell + x * cell / pw, sy = y * dh / ph;
+                int v = dg[((size_t)sy * dw + sx) * 4];                  // (white on black: the red channel is the coverage)
+                u32& o = bp[(size_t)(py0 + y) * BW + px0 + x];
+                int r = o & 255, gg = (o >> 8) & 255, b = (o >> 16) & 255;
+                o = RGBA(r + (255 - r) * v / 255, gg + (255 - gg) * v / 255, b + (255 - b) * v / 255) | 0xFF000000u;
+            }
+        }
+        board = gfx::createTextureRGBA((const u8*)bp.data(), BW, BH);
+    }
+    cm.setSkin(liv, board);
+    skinNumber[k] = CARS[idx].numbers[0];
+    sys::log("career car: %s model, style %d, number %d%s\n", CAREER_BASE[CARS[idx].era % ERA_COUNT], lvyStyle[k], CARS[idx].numbers[0], liv ? "" : " (livery missing)");
 }
 
 void Renderer::applyLivery(int idx) {

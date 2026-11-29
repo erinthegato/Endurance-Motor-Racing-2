@@ -1269,8 +1269,8 @@ GT_WHEEL = (0.14, 0.38, 0.86)
 
 
 def gt_interior():
-    """the LMGT3 cockpit: the production car's cabin with the FIA GT3 cage, seat, window net and the
-    compulsory rear-view camera screen; left-hand drive"""
+    """the LMGT3 cockpit: the production car's cabin with the seat and the compulsory rear-view camera
+    screen, left-hand drive (no roll cage: it showed through the roof of the cars drawn with it)"""
     m = mirror_y(G.hd_gt_interior())
     m.box((0.66, -0.13, 1.045), (0.70, 0.13, 1.115), uv="grey", shade=0.45)    # the rear-view camera screen
     return m

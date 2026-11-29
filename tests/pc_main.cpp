@@ -1459,6 +1459,8 @@ int main(int argc, char** argv) {
         std::vector<int> cars;
         for (int k = 3; k < argc; k++) cars.push_back(atoi(argv[k]));
         if (cars.empty()) for (int i = 0; i < CAR_COUNT; i++) if (!CARS[i].career) cars.push_back(i);
+        g.R.plainOnly = getenv("EMR_PLAIN") != nullptr;      // (the plain models: the low-memory fallback)
+        if (g.R.plainOnly) g.R.freeCars();
         const float ASPECT = (float)SCREEN_W / SCREEN_H;
         struct View { const char* name; V3 eye; float fovy; };
         const View views[4] = {
@@ -1468,6 +1470,11 @@ int main(int argc, char** argv) {
             {"d100", V3(0.0f, 100.0f, 1.0f), 2 * atanf(1.7f / 100) * 57.2958f},
         };
         for (int idx : cars) {
+            if (CARS[idx].career) {          // your car: a livery and number of your own (EMR_STYLE, default 0)
+                int st = getenv("EMR_STYLE") ? atoi(getenv("EMR_STYLE")) : 0;
+                CARS[idx].numbers[0] = CARS[idx].era == ERA_HYPER ? 7 : 42;
+                g.R.setLivery(idx, st, LIVERY_COLOURS[3], LIVERY_COLOURS[0], LIVERY_COLOURS[5]);
+            }
             g.R.loadCar(idx);
             for (int v = 0; v < 4; v++) {
                 gfx::beginFrame(RGBA(70, 80, 95));

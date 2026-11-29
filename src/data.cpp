@@ -172,7 +172,7 @@ uint64_t texKey(const void* p, int n, bool hd) {
     return h;
 }
 }
-bool CarMesh::load(const char* id, bool hd) {
+bool CarMesh::load(const char* id, bool hd, bool ownSkin) {
     unload();
     if (!gfx::meshesSupported()) return false;
     char path[160];
@@ -195,6 +195,7 @@ bool CarMesh::load(const char* id, bool hd) {
             uint32_t n = r.get<uint32_t>();
             const uint8_t* name = r.take(n);
             if (!r.ok || n > 120) { good = false; break; }
+            if (ownSkin && (t.role == TEX_LIVERY || t.role == TEX_BOARD)) continue;   // (the career car's own)
             char tp[300]; snprintf(tp, sizeof tp, "DATA/cars/%s/%.*s", id, (int)n, (const char*)name);
             int ts = 0; void* tb = sys::loadFile(tp, &ts);
             // the same picture twice (the liveries' per-level copies, a class's tyres on every car): one texture
@@ -295,12 +296,20 @@ void CarMesh::unload() {
         for (auto it = texCache().begin(); it != texCache().end(); ++it)
             if (it->second.id == t.id) { if (--it->second.refs <= 0) { gfx::freeTextureRGBA(t.id); texCache().erase(it); } break; }
     }
+    setSkin(0, 0);
     texs.clear(); mats.clear(); draws.clear(); glassVerts.clear();
     for (Lod& l : lod) l.cabin = false;
     lodCount = 0; textureKB = 0; doorCount = 0;
 }
+void CarMesh::setSkin(int livery, int board) {
+    if (skinLivery && skinLivery != livery) gfx::freeTextureRGBA(skinLivery);
+    if (skinBoard && skinBoard != board) gfx::freeTextureRGBA(skinBoard);
+    skinLivery = livery; skinBoard = board;
+}
 int CarMesh::texFor(const Mat& m, int number, int compound) const {
     int want = (m.flags & MAT_LIVERY) ? TEX_LIVERY : (m.flags & MAT_BOARD) ? TEX_BOARD : (m.flags & MAT_TYRE) ? TEX_TYRE : -1;
+    if (want == TEX_LIVERY && skinLivery) return skinLivery;
+    if (want == TEX_BOARD && skinBoard) return skinBoard;
     if (want >= 0) {
         // a livery baked for one level of detail carries that level in its arg's high bits (number |
         // level << 16): the other car numbers' pictures of the same level go with this material

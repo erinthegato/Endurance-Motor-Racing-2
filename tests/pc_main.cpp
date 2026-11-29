@@ -984,6 +984,83 @@ int main(int argc, char** argv) {
         printf("dryline: %s\n", bad ? "FAIL" : "ok");
         return bad ? 1 : 0;
     }
+    if (mode == "askradio") {
+        // askradio <shots dir>: the radio menu (hold the pit button, up / down, let go) and its answers;
+        // a quick press still boxes; the engine map / DRS don't move while it's open; the touch corners
+        // (the pit plans) still work and don't touch the menu
+        std::string out = argc > 2 ? argv[2] : "/tmp";
+        int bad = 0;
+        for (int i = 0; i < TRACK_COUNT; i++) if (!strcmp(TRACKS[i].id, "imola")) g.set.track = i;
+        g.set.car = 3; g.set.opponents = 11; g.set.weather = WX_DRY; g.set.weekend = false; g.set.laps = 10; g.set.raceMin = 0;
+        g.aiDrivesPlayer = true; g.cam = CAM_CHASE; g.mgrMode = false;
+        { Config d; for (int a = 0; a < ACT_COUNT; a++) cfg.bind[a] = d.bind[a]; }   // the default buttons (SELECT: the pit button)
+        g.startRace();
+        auto frame = [&](Pad q) { g.frame(1.0f / 30, q); };
+        for (int i = 0; i < 60 * 90; i++) { g.race.update(1.0f / 60, 0, 0, 0, 0, true); g.race.sfxEvents.clear(); }   // past the start, a lap or so in
+        for (int i = 0; i < 5; i++) { Pad q{}; frame(q); }
+        Car& me = g.race.player();
+        if (g.screen != SCR_RACE) { printf("askradio FAIL: not racing (screen %d)\n", (int)g.screen); return 1; }
+        int map0 = me.su.map;
+        Pad sel{}; sel.select = true;
+        for (int i = 0; i < 15; i++) frame(sel);                          // held half a second: the menu
+        bool opened = g.askOpen;
+        Pad up = sel; up.up = true;
+        frame(up); frame(sel);                                            // up while it's open: not the engine map
+        Pad dn = sel; dn.down = true;
+        frame(dn); frame(sel); frame(dn); frame(sel); frame(dn); frame(sel);   // weather (up once, down three times: 0 -> 4 -> 0 -> 1 -> 2)
+        int picked = g.askSel;
+        if (opened) { frame(sel); pc::saveShot((out + "/askradio_menu.ppm").c_str()); }   // (still held: the menu on screen)
+        { Pad q{}; frame(q); }                                            // let go: asked
+        std::string said = g.race.msgs.empty() ? "" : g.race.msgs.back().text;
+        printf("askradio: menu opened %d, picked %d (%s), map %d -> %d, the answer \"%s\", %d clips queued (%s)\n", (int)opened, picked,
+               picked == Game::ASK_WEATHER ? "weather" : "?", map0, me.su.map, said.c_str(), (int)g.radioQ.size(), g.radioQ.empty() ? "-" : g.radioQ[0].c_str());
+        if (!opened || picked != Game::ASK_WEATHER || me.su.map != map0 || g.askOpen) { bad++; printf("askradio FAIL: the menu\n"); }
+        if (said.find("orecast") == std::string::npos && said.find("Dry") == std::string::npos && said.find("dry") == std::string::npos && said.find("ain") == std::string::npos) { bad++; printf("askradio FAIL: the weather answer\n"); }
+        // a quick press: box this lap, another: stay out
+        bool w0 = me.wantPit;
+        for (int i = 0; i < 3; i++) frame(sel);
+        { Pad q{}; frame(q); }
+        bool w1 = me.wantPit;
+        for (int i = 0; i < 3; i++) frame(sel);
+        { Pad q{}; frame(q); }
+        printf("askradio: quick press: box %d -> %d -> %d, menu %d\n", (int)w0, (int)w1, (int)me.wantPit, (int)g.askOpen);
+        if (w1 == w0 || me.wantPit != w0 || g.askOpen) { bad++; printf("askradio FAIL: the quick press\n"); }
+        // the answers against the race
+        char b[96]; std::vector<std::string> clips;
+        g.askAnswer(Game::ASK_FUEL, b, sizeof b, clips);
+        float laps = me.fuel / g.race.lapFuel(me); char want[24]; snprintf(want, sizeof want, "%.1f laps", laps);
+        printf("askradio: fuel \"%s\" (%s)\n", b, clips.empty() ? "-" : clips[0].c_str());
+        if (!strstr(b, want)) { bad++; printf("askradio FAIL: fuel (want %s)\n", want); }
+        g.askAnswer(Game::ASK_GAPS, b, sizeof b, clips);
+        const Car* ahead = nullptr;
+        for (const Car& c : g.race.cars) if (&c != &me && c.def->cls == me.def->cls && !c.finished && c.total > me.total && (!ahead || c.total < ahead->total)) ahead = &c;
+        char num[12]; snprintf(num, sizeof num, "#%d", ahead ? ahead->number : -1);
+        printf("askradio: gaps \"%s\"\n", b);
+        if (ahead ? !strstr(b, num) : !strstr(b, "lead")) { bad++; printf("askradio FAIL: gaps\n"); }
+        g.askAnswer(Game::ASK_TYRES, b, sizeof b, clips);
+        printf("askradio: tyres \"%s\"\n", b);
+        if (!strstr(b, TYRE_NAME[me.tyre])) { bad++; printf("askradio FAIL: tyres\n"); }
+        g.pitPlanSel = -1; g.askAnswer(Game::ASK_PLAN, b, sizeof b, clips);
+        printf("askradio: plan (none) \"%s\"\n", b);
+        if (!strstr(b, "No plan")) { bad++; printf("askradio FAIL: plan none\n"); }
+        g.pitPlanSel = 1; g.pitPlans[1] = PitPlan(); g.pitPlans[1].tyre = TY_HARD; g.pitPlans[1].fuel = 0.5f;
+        g.askAnswer(Game::ASK_PLAN, b, sizeof b, clips);
+        printf("askradio: plan 2 \"%s\" (%s)\n", b, clips.empty() ? "-" : clips[0].c_str());
+        if (!strstr(b, "Plan 2") || !strstr(b, TYRE_NAME[TY_HARD]) || clips.empty() || clips[0] != "16_plan_2") { bad++; printf("askradio FAIL: plan 2\n"); }
+        g.pitPlanSel = -1;
+        // the touch corners: a plan corner with the menu open picks the plan, the menu stays as it was
+        for (int i = 0; i < 15; i++) frame(sel);
+        bool open2 = g.askOpen;
+        int hud0 = cfg.hudMode;
+        Pad tc = sel; tc.touches = 1; tc.tx[0] = 8; tc.ty[0] = 8;
+        frame(tc); frame(sel);
+        std::string said2 = g.race.msgs.empty() ? "" : g.race.msgs.back().text;
+        printf("askradio: a corner touched with the menu open: menu %d -> %d, hud %d -> %d, plan %d, \"%s\"\n", (int)open2, (int)g.askOpen, hud0, cfg.hudMode, g.pitPlanSel, said2.c_str());
+        if (!open2 || !g.askOpen || cfg.hudMode != hud0 || (g.pitPlanSel != 0 && said2.find("Plan 1") == std::string::npos)) { bad++; printf("askradio FAIL: the corner\n"); }
+        { Pad q{}; frame(q); }
+        printf("askradio: %s\n", bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
+    }
     if (mode == "careereng") {     // a new career, its first round's practice: does the setup engineer get her laps?
         std::string out = argc > 2 ? argv[2] : "/tmp";
         remove(eraSave("career", g.era));

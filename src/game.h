@@ -211,6 +211,14 @@ struct Game {
     bool pitPlanTouch(const Pad& p, bool manage);  // a new touch in a corner (in a race): true if it was taken
     void pitPlanApply();                           // at the box: the chosen plan, the car released
     void radioTick();
+    // Ask the engineer (on the radio, while driving): hold the pit button (SELECT) for a moment, pick with
+    // up / down, let go to ask; a quick press of it is still "box this lap". He answers in words on the
+    // screen and in his voice where he has the clip (tools/radio: the "ask" group; none yet: just the words)
+    enum AskItem { ASK_GAPS = 0, ASK_FUEL, ASK_WEATHER, ASK_TYRES, ASK_PLAN, ASK_COUNT };
+    float askHold = 0; bool askOpen = false; int askSel = 0; bool askPitHeld = false;
+    void askAnswer(int item, char* text, int n, std::vector<std::string>& clips) const;
+    void askEngineer(int item);
+    void drawAskMenu();
     void walkPitBegin(bool climbOut);    // [walk] on foot in our garage (public for the tests)
     int walkSightBlocked() const;        // (tests) sight lines to our garage's monitors through furniture
     void leaveRace();                    // back to the menus: the race and its cars go (public for the tests)

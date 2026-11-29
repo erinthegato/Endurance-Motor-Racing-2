@@ -597,7 +597,30 @@ void Game::updateRace(float dt, const Pad& p) {
                 if (input::hasTouch() && tapIn(p, SCREEN_W / 2 - 130 + b * 65, 240, SCREEN_W / 2 - 130 + b * 65 + 60, 272)) race.qtePress(b);
         } else if (bindPressed(p, ACT_CAMERA)) cam = (cam + 1) % CAM_COUNT;
     }
-    if (bindPressed(p, ACT_MAP) && !manage && !race.qte.on) race.cycleMap();
+    // the pit button: a quick press asks to box (on letting go); held a moment, the radio menu opens
+    // (up / down pick while it's held, letting go asks the engineer). Up and down don't change the
+    // engine map or the DRS while it's open
+    {
+        bool pitHeld = held(p, ACT_PIT) && !manage && !race.qte.on;
+        if (pitHeld) {
+            askHold += dt;
+            if (!askOpen && askHold >= 0.35f) askOpen = true;
+            if (askOpen) {
+                if (pressed(p, &Pad::up)) askSel = (askSel + ASK_COUNT - 1) % ASK_COUNT;
+                if (pressed(p, &Pad::down)) askSel = (askSel + 1) % ASK_COUNT;
+            }
+        } else if (askPitHeld) {
+            if (askOpen) askEngineer(askSel);
+            else if (me.pit == PIT_NONE && !me.finished && !manage) {       // a quick press: box this lap (again: stay out)
+                me.wantPit = !me.wantPit;
+                race.message(me.wantPit ? (race.session == SES_RACE ? "Box this lap - copy" : "Come in - to the garage") : "Stay out", RGBA(255, 220, 60), me.wantPit ? RADIO_BOX_ACK : -1);
+            }
+            askOpen = false; askHold = 0;
+        }
+        if (!pitHeld) askHold = 0;
+        askPitHeld = pitHeld;
+    }
+    if (bindPressed(p, ACT_MAP) && !manage && !race.qte.on && !askOpen) race.cycleMap();
     // the HUD: light -> full -> telemetry (its button, the PC's H, or a tap on the Vita's screen)
     {
         bool corner = pitPlanTouch(p, manage);      // [walk] the screen's corners call the pit plans (walk.cpp)
@@ -608,12 +631,8 @@ void Game::updateRace(float dt, const Pad& p) {
             race.message(HN[cfg.hudMode], RGBA(150, 200, 255));
         }
     }
-    if (bindPressed(p, ACT_DRS) && !manage && !race.qte.on) race.drsPress = true;
-    // pit request: box this lap (press again to cancel)
-    if (bindPressed(p, ACT_PIT) && me.pit == PIT_NONE && !me.finished && !manage) {
-        me.wantPit = !me.wantPit;
-        race.message(me.wantPit ? (race.session == SES_RACE ? "Box this lap - copy" : "Come in - to the garage") : "Stay out", RGBA(255, 220, 60), me.wantPit ? RADIO_BOX_ACK : -1);
-    }
+    if (bindPressed(p, ACT_DRS) && !manage && !race.qte.on && !askOpen) race.drsPress = true;
+    // (the pit request -- box this lap, press again to cancel -- is a quick press of the pit button, above)
     // steering: analogue stick, or the d-pad with a little smoothing
     float target = 0;
     bool digital = false;
@@ -1470,6 +1489,7 @@ void Game::draw() {
         if (screen == SCR_RACE) {
             if (dashNow) { int w = race.teamCar(mgrSel); drawDashOverlay(w >= 0 ? w : race.playerIdx); }
             else if (!wallNow) { R.hudManage = manage; R.drawHUD(race, manage ? CAM_TV : (cineNow ? CAM_COCKPIT : this->cam)); R.hudManage = false; }   // the pit wall has its own screens
+            if (askOpen && !manage) drawAskMenu();
             if (manage) drawManage(wallNow || dashNow);
             if (cfg.showFps) drawFps();
         }
@@ -1929,4 +1949,97 @@ void Game::updateRealism(int dx, int dy, bool ok, bool back) {
         if (sel == 9 && (dx || ok)) { R.damagePct += (dx ? dx : 1) * 25; if (R.damagePct > 200) R.damagePct = ok && !dx ? 0 : 200; if (R.damagePct < 0) R.damagePct = 0; }
     }
     if (change) { cfg.save(); if (raceLoaded) race.real = cfg.real; }
+}
+
+// ------------------------------------------------------------------ asking the engineer on the radio
+static const char* ASK_NAME[Game::ASK_COUNT] = {"Gaps", "Fuel", "Weather", "Tyres", "Pit plan"};
+
+void Game::askAnswer(int item, char* text, int n, std::vector<std::string>& clips) const {
+    clips.clear();
+    const Car& me = race.player();
+    auto clip = [&](const char* c) { clips.push_back(std::string("16_ask_") + c); };
+    switch (item) {
+    case ASK_GAPS: {
+        if (race.session != SES_RACE) {
+            // practice / qualifying: the best lap against the class's fastest
+            const Car* top = nullptr;
+            for (const Car& c : race.cars) if (c.def->cls == me.def->cls && c.bestLap > 0 && (!top || c.bestLap < top->bestLap)) top = &c;
+            if (me.bestLap <= 0) { snprintf(text, n, "No time from you yet%s", top ? "" : " - nobody has one"); clip("gap_notime"); }
+            else if (top == &me) { snprintf(text, n, "You're fastest in class, %d:%06.3f", (int)(me.bestLap / 60), fmodf(me.bestLap, 60)); clip("gap_fastest"); }
+            else { snprintf(text, n, "+%.3f to the fastest in class, #%d", me.bestLap - top->bestLap, top->number); clip("gap_off"); }
+            break;
+        }
+        // the race: the class cars just ahead and just behind on the road, in seconds at our pace
+        const Car *ahead = nullptr, *behind = nullptr;
+        for (const Car& c : race.cars) {
+            if (&c == &me || c.def->cls != me.def->cls || c.finished) continue;
+            if (c.total > me.total && (!ahead || c.total < ahead->total)) ahead = &c;
+            if (c.total < me.total && (!behind || c.total > behind->total)) behind = &c;
+        }
+        float vAvg = me.lastLap > 0 ? race.track.length / me.lastLap : 45.0f;
+        float ga = ahead ? (ahead->total - me.total) / vAvg : -1, gb = behind ? (me.total - behind->total) / vAvg : -1;
+        char a[40], b[40];
+        if (ahead) snprintf(a, sizeof a, "%.1f s to #%d", ga, ahead->number); else snprintf(a, sizeof a, "you lead the class");
+        if (behind) snprintf(b, sizeof b, "#%d %.1f s behind", behind->number, gb); else snprintf(b, sizeof b, "nobody behind");
+        snprintf(text, n, "Gaps: %s, %s", a, b);
+        clip(ahead && ga < 1.0f ? "gap_close_ahead" : (behind && gb < 1.0f ? "gap_close_behind" : (ahead ? "gap_hold" : "gap_lead")));
+        break;
+    }
+    case ASK_FUEL: {
+        float lf = race.lapFuel(me);
+        float laps = lf > 0 ? me.fuel / lf : 99;
+        if (!race.real.on(race.real.fuel)) { snprintf(text, n, "Fuel's not being used today"); clip("fuel_ok"); break; }
+        snprintf(text, n, "Fuel: %.0f %% - about %.1f laps left", me.fuel * 100, laps);
+        clip(laps < 2.2f ? "fuel_box" : (laps < 5 ? "fuel_soon" : "fuel_ok"));
+        break;
+    }
+    case ASK_WEATHER: {
+        char now[48], next[48], ty[48];
+        race.forecast(now, next, ty);
+        snprintf(text, n, "%s. %s", now, next);
+        bool rainNext = race.rain < 0.1f && strstr(next, "ain") != nullptr;
+        clip(race.rain > 0.15f ? (race.rainTarget < race.rain ? "wx_easing" : "wx_wet") : (rainNext ? "wx_rain_coming" : "wx_dry"));
+        break;
+    }
+    case ASK_TYRES: {
+        float T = me.tyreTemp();
+        snprintf(text, n, "%s tyres: %.0f %% worn, %.0f C", TYRE_NAME[me.tyre], me.wear * 100, T);
+        clip(me.wear > 0.75f ? "tyres_worn" : (T < 70 ? "tyres_cold" : (T > 110 ? "tyres_hot" : "tyres_good")));
+        break;
+    }
+    default: {
+        if (pitPlanSel >= 0 && pitPlanSel < PLANS) {
+            const PitPlan& q = pitPlans[pitPlanSel];
+            snprintf(text, n, "Plan %d at the stop: %s, fuel %.0f %%%s", pitPlanSel + 1, q.tyres ? TYRE_NAME[q.tyre] : "no tyres", q.fuel * 100, q.swapDriver ? ", driver change" : "");
+            char b[24]; snprintf(b, sizeof b, "16_plan_%d", pitPlanSel + 1); clips.push_back(b);
+        } else {
+            snprintf(text, n, "No plan called - touch a corner to pick one");
+            clips.push_back("16_plan_empty");
+        }
+        break;
+    }
+    }
+}
+
+void Game::askEngineer(int item) {
+    char b[96]; std::vector<std::string> clips;
+    askAnswer(item, b, sizeof b, clips);
+    race.message(b, RGBA(140, 200, 255));
+    // his voice: each clip as he gets to it (one not recorded yet: skipped, the words are on the screen)
+    radioQ.clear();
+    for (auto& c : clips) radioQ.push_back(c);
+}
+
+void Game::drawAskMenu() {
+    gfx::setDepthTest(false); gfx::setBlend(true);
+    float w = 150, h = 18.0f * ASK_COUNT + 38, x = SCREEN_W - w - 12, y = 76;   // (between the lap timer and the speed panel)
+    gfx::drawFill2D(x, y, w, h, RGBA(8, 12, 20, 210));
+    gfx::drawFill2D(x, y, w, 2, RGBA(80, 180, 255));
+    R.font.draw(x + 8, y + 5, "RADIO - ASK", RGBA(140, 200, 255), 0.66f);
+    for (int k = 0; k < ASK_COUNT; k++) {
+        float ry = y + 22 + k * 18.0f;
+        if (k == askSel) gfx::drawFill2D(x + 4, ry - 1, w - 8, 16, RGBA(80, 180, 255, 220));
+        R.font.draw(x + 10, ry, ASK_NAME[k], k == askSel ? RGBA(10, 14, 20) : WHITE, 0.72f);
+    }
+    R.font.draw(x + 8, y + h - 13, "up / down, let go to ask", DIM, 0.52f);
 }

@@ -12,7 +12,7 @@ static const float L_SHOW = 0.3f;     // loading takes longer than this: the sli
 static const float L_SLIDE = 4.0f;    // each picture's time on screen
 
 static const char* const TIPS[] = {
-    "Tap the rear touch pad in the race for the pit radio: swipe up or down, tap again to call a pit plan or ask the engineer.",
+    "Push the right stick left in the race for the pit radio: up or down to pick, right to call a pit plan or ask the engineer.",
     "Set your pit plans at the engineer's desk in the garage during practice.",
     "The setup engineer needs two clean laps before she can tell you what the car wants.",
     "Hypercars are faster everywhere: in a GT3, keep to your line and let them by.",

@@ -334,7 +334,7 @@ void Game::drawGarageDesk(int which, const V3& pos, const V3& facing, const V3& 
             char l2[150]; snprintf(l2, sizeof l2, "%s  |  %s", st.line[1], st.line[2]);
             p.textC(p.vw / 2, 193, l2, RGBA(150, 210, 255), 0.46f);
         }
-        p.textC(p.vw / 2, 205, "In the race: the PIT RADIO (tap the rear pad, or hold SELECT) calls a plan", DIM, 0.44f);
+        p.textC(p.vw / 2, 205, "In the race: the PIT RADIO (right stick left, or hold SELECT) calls a plan", DIM, 0.44f);
         p.textC(p.vw / 2, 216, "UP/DOWN  row   LEFT/RIGHT  change   X  select   O  back", DIM, 0.5f);
     } else if (!live || which == 2) {
         p.textC(p.vw / 2, p.vh / 2 - 34, TITLE[which], WHITE, 1.3f);

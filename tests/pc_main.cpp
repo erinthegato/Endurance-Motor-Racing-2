@@ -226,6 +226,11 @@ int main(int argc, char** argv) {
         g.hqMenuSel = ERA_COUNT;
         press(g, &Pad::cross);
         for (int i = 0; i < 8; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_settings");
+        g.sel = OC_SOUND;
+        press(g, &Pad::cross);                     // (the Sound page on the real screen)
+        { int ids[12]; int n = g.optRows(ids); for (int i = 0; i < n; i++) if (ids[i] == 27) g.sel = i; }
+        press(g, &Pad::cross);                     // (Music)
+        for (int i = 0; i < 8; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_music");
         return 0;
     }
     if (mode == "hqvoice") {

@@ -329,7 +329,6 @@ private:
     void drawPitWall(const Camera& cam);
     void drawMenus(float dt);
     // team headquarters: the room (and, from the console, the real settings screens over it) (menu.cpp)
-    void drawHQBackdrop(float dt);
     void drawHQ(float dt);
     // the showroom: the era's cars in the garage, the camera walking round them (menu.cpp)
     int showroomCar = 0; float showYaw = 0.6f, showDist = 5.2f; bool showSpin = true;

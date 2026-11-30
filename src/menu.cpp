@@ -2335,7 +2335,7 @@ void Game::chooseEra(int e) {
     if (!inCal) set.track = eraTrack(e, 0);
 }
 
-void Game::drawHQBackdrop(float dt) {
+void Game::drawHQ(float dt) {
     if (!hqBuilt) buildHQ();
     // the camera follows along the desk to the model being looked at
     hqLook += (HQ_CAR_X[hqSel] - hqLook) * (1 - expf(-dt * 4.0f));
@@ -2379,15 +2379,12 @@ void Game::drawHQBackdrop(float dt) {
     }
     // [walk] the screens' words and the stations (not when the room is only the backdrop for Settings)
     if (walkMenus && screen == SCR_HQ) drawWalkHQ(eye, fwd);
-}
 
-void Game::drawHQ(float dt) {
-    drawHQBackdrop(dt);
+    // from the console: the real Settings screens over the room (settings live in one place)
     if (screen != SCR_HQ) {
-        // opened from the console: the real Settings screens over the room (settings live in one place)
         drawOptionsFlat();
-        // the console's line over the screen, as on foot (the screen itself stays exactly the main menu's)
-        if (noteT > 0) { gfx::setDepthTest(false); gfx::setBlend(true); R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 34, note, GOLD, 0.8f); gfx::setBlend(false); gfx::setDepthTest(true); }
+        // the console's line over the category list, as on foot (the pages have their own bottom bars)
+        if (noteT > 0 && optCat < 0) { gfx::setDepthTest(false); gfx::setBlend(true); R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 34, note, GOLD, 0.8f); gfx::setBlend(false); gfx::setDepthTest(true); }
         if (cfg.showFps) drawFps();
         finishFrame();
         return;

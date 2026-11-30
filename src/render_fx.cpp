@@ -100,9 +100,9 @@ void Renderer::buildPit(const Race& r) {
     }
     // garages: one 16 m box per team of this era (+ the career team), door in the team colour
     int era = r.era;
-    for (int team = 0; team <= TEAMS_PER_ERA; team++) {
+    for (int team = 0; team < GARAGES; team++) {
         float a = PIT_BOX0 + team * 16.0f - 7.5f, b = a + 15.0f;
-        const CarDef& cd = team < TEAMS_PER_ERA ? CARS[eraFirstCar(era) + team] : CARS[careerCarIndex(era)];
+        const CarDef& cd = garageCar(team, era);
         u32 door = cd.colour | 0xFF000000u;
         // open garage: team-colour lintel over the door, floor, side and back walls, ceiling
         addBox(pitVerts, P(a, garage, 3.6f), P(b, garage, 3.6f), P(b, garage, 4.6f), P(a, garage, 4.6f), door);
@@ -134,7 +134,7 @@ void Renderer::buildPit(const Race& r) {
         addBox(pitVerts, P(b - 2.3f, r.boxD - 2.2f, 0.09f), P(b - 2, r.boxD - 2.2f, 0.09f), P(b - 2, r.boxD + 2.2f, 0.09f), P(b - 2.3f, r.boxD + 2.2f, 0.09f), RGBA(250, 210, 40));
     }
     // pit building above the garages
-    for (float a = PIT_BOX0 - 20; a < PIT_BOX0 + 16 * (TEAMS_PER_ERA + 1); a += 20)
+    for (float a = PIT_BOX0 - 20; a < PIT_BOX0 + 16 * GARAGES; a += 20)
         addBox(pitVerts, P(a, garage + 1, 4.6f), P(a + 20, garage + 1, 4.6f), P(a + 20, garage + 1, 11), P(a, garage + 1, 11), RGBA(70, 90, 120));
     // start-light gantry over the track just past the line (boxes where the Blender gantry is missing)
     if (!prop[PROP_GANTRY].lodCount) {
@@ -376,12 +376,12 @@ void Renderer::drawPit(const Race& r, const Camera& cam) {
     // track over the wall, in their team's colours
     {
         float wallD = r.track.pts[0].hw + 2.3f, d = wallD + 1.45f;
-        for (int team = 0; team <= TEAMS_PER_ERA; team++) {
+        for (int team = 0; team < GARAGES; team++) {
             float a = PIT_BOX0 + team * 16.0f - 7.5f, sa = a + 3.5f, sb = a + 11.5f;
             V3 mid = r.track.world(r.pitIn + (sa + sb) * 0.5f, d);
             V3 rel = mid - cam.eye;
             if (dot(rel, rel) > 60.0f * 60.0f) continue;
-            const CarDef& cd = team < TEAMS_PER_ERA ? CARS[eraFirstCar(r.era) + team] : CARS[careerCarIndex(r.era)];
+            const CarDef& cd = garageCar(team, r.era);
             u32 tm, ts; teamColours(&cd, tm, ts);
             for (int k = 0; k < 3; k++) {
                 float rs = sa + 1.4f + k * 2.6f;

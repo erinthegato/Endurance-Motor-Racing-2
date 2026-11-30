@@ -463,7 +463,11 @@ void Race::blueFlags(float dt) {
 }
 
 float Race::boxS(const Car& c) const {
-    return track.wrap(pitIn + PIT_BOX0 + pitSlot(c.def) * 16.0f + (c.number % 2) * 6.0f);
+    // the team's two cars side by side in the garage: the first in the field on the left, the second 6 m on
+    // (not by the number's odd / even: two odd numbers parked on top of each other)
+    int k = 0;
+    for (const Car& o : cars) { if (&o == &c) break; if (o.def == c.def) k = 1; }
+    return track.wrap(pitIn + PIT_BOX0 + pitSlot(c.def) * 16.0f + k * 6.0f);
 }
 
 int Race::teamCar(int k) const {

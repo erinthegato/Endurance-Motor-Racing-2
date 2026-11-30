@@ -620,6 +620,21 @@ int main(int argc, char** argv) {
         printf("attractperf: loading behind title cards: %d frames, the longest %.1f ms (all loading %.0f ms)\n", sliceN, sliceMax, loadMs);
         return 0;
     }
+    if (mode == "boxclash") {   // boxclash: every car you can pick, a practice weekend: no two cars given the same pit box
+        int bad = 0;
+        for (int car = 0; car < CAR_PICK; car++) {
+            g.leaveRace(); g.screen = SCR_TITLE;
+            g.set.track = 0; g.set.car = car; g.set.weekend = true; g.set.sessionMin = 30; g.walkMenus = true;
+            g.startRace();
+            const Race& r = g.race;
+            for (size_t i = 0; i < r.cars.size(); i++) for (size_t j = i + 1; j < r.cars.size(); j++) {
+                float d = fabsf(r.boxS(r.cars[i]) - r.boxS(r.cars[j]));
+                if (d < 5) { bad++; printf("boxclash: car pick %d: #%d %s and #%d %s share a box\n", car, r.cars[i].number, r.cars[i].def->model, r.cars[j].number, r.cars[j].def->model); }
+            }
+        }
+        printf("boxclash: %s\n", bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
+    }
     if (mode == "garagerain") {   // garagerain <outdir|x>: heavy rain; no streaks on foot in our garage, streaks in the pit lane and racing
         std::string out = argc > 2 && std::string(argv[2]) != "x" ? argv[2] : "";
         int bad = 0;

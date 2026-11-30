@@ -44,7 +44,11 @@ enum { PROP_GRANDSTAND, PROP_TREE_PINE, PROP_TREE_ROUND, PROP_TYRES, PROP_BILLBO
 const float PIT_IN_BEFORE = 290, PIT_LANE_LEN = 480, PIT_BOX0 = 105;
 const float PIT_FROM = -320, PIT_TO = 215, PIT_W = 32;
 // a car's garage slot in its era's pit lane: 0..9 the teams, 10 the career team
-inline int pitSlot(const CarDef* d) { int i = (int)(d - CARS); return i >= CAR_PICK ? TEAMS_PER_ERA : i % TEAMS_PER_ERA; }
+// one 16 m garage per team: the Hypercar makes, then the LMGT3 makes, then the career team (the classes
+// used to share, so a make's Hypercar and GT3 parked on top of each other)
+static const int GARAGES = 2 * TEAMS_PER_ERA + 1;
+inline int pitSlot(const CarDef* d) { int i = (int)(d - CARS); return i >= CAR_PICK ? 2 * TEAMS_PER_ERA : i; }
+inline const CarDef& garageCar(int slot, int era) { return slot < 2 * TEAMS_PER_ERA ? CARS[slot] : CARS[careerCarIndex(era)]; }
 
 struct Track {
     const TrackDef* def = nullptr;

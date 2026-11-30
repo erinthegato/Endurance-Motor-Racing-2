@@ -505,7 +505,7 @@ void Game::walkPitLayout() {
     w.boundsAreWalls = false;
     float hw = race.track.pts[0].hw;
     float wallD = hw + 2.3f, garage = race.boxD + 3.6f;
-    int slots = TEAMS_PER_ERA + 1;
+    int slots = GARAGES;
     float first = PIT_BOX0 - 7.5f, last = PIT_BOX0 + (slots - 1) * 16.0f + 7.5f;
     w.minX = first - 14; w.maxX = last + 14;
     w.minY = wallD + 0.25f; w.maxY = garage + 11.9f;

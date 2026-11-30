@@ -59,8 +59,8 @@ endurance racing of the original EMR put back. Not for distribution.
   double at Le Mans, a point for class pole, classified at 70 %), career (your own two-car team in a
   class), race weekends (practice, qualifying, race), replays, photo mode, trophies.
 * **The trackside headquarters on foot**: a clean, sterile team room over the pit lane -- white wallpaper
-  with a fine seam every metre, a pale stone floor (no rug, nothing hung on the walls), full-height glass
-  on the circuit (the pit wall, the grass, the tree line, the start gantry) and a white slab desk with a
+  with a fine seam every metre, a pale stone floor (no rug, nothing hung on the walls), a tall glass wall
+  on the circuit (the pit lane, the grass, the track, the tree line and sky) and a white slab desk with a
   model of each class's car lit from below. Five flush screens on the far wall hold the timing, team
   history, the lap records and the circuit, and the middle one is the console you can use: pick your class
   there, or take its SETTINGS row into the real Settings screen (the same one as the main menu, so settings

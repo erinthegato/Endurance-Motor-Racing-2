@@ -2324,6 +2324,9 @@ void buildHQ() {
     const float cx = W - 0.36f, cy0 = -1.92f, cy1 = 0.72f, cz0 = 0.16f, cz1 = 0.50f;
     hqQuad(V3(cx, cy0, cz0), V3(cx, cy1, cz0), V3(cx, cy1, cz1), V3(cx, cy0, cz1), RGBA(242, 244, 246), RGBA(242, 244, 246));               // the front
     hqQuad(V3(cx, cy0, cz1), V3(cx, cy1, cz1), V3(W - 0.005f, cy1, cz1), V3(W - 0.005f, cy0, cz1), RGBA(251, 252, 253), RGBA(251, 252, 253));  // the top
+    hqQuad(V3(cx - 0.002f, cy0, cz1 - 0.010f), V3(cx - 0.002f, cy1, cz1 - 0.010f), V3(cx - 0.002f, cy1, cz1), V3(cx - 0.002f, cy0, cz1), RGBA(224, 227, 231), RGBA(224, 227, 231));   // its top edge
+    hqQuad(V3(cx - 0.002f, cy0, cz0), V3(cx - 0.002f, cy0, cz1), V3(cx - 0.002f, cy0 + 0.010f, cz1), V3(cx - 0.002f, cy0 + 0.010f, cz0), RGBA(228, 231, 235), RGBA(228, 231, 235));   // its end edges
+    hqQuad(V3(cx - 0.002f, cy1 - 0.010f, cz0), V3(cx - 0.002f, cy1 - 0.010f, cz1), V3(cx - 0.002f, cy1, cz1), V3(cx - 0.002f, cy1, cz0), RGBA(228, 231, 235), RGBA(228, 231, 235));
     hqQuad(V3(cx, cy0, cz0), V3(W - 0.005f, cy0, cz0), V3(W - 0.005f, cy0, cz1), V3(cx, cy0, cz1), RGBA(238, 240, 243), RGBA(238, 240, 243));  // the ends
     hqQuad(V3(cx, cy1, cz0), V3(W - 0.005f, cy1, cz0), V3(W - 0.005f, cy1, cz1), V3(cx, cy1, cz1), RGBA(240, 242, 245), RGBA(240, 242, 245));
     hqQuad(V3(cx - 0.001f, cy0, 0.30f), V3(cx - 0.001f, cy1, 0.30f), V3(cx - 0.001f, cy1, 0.308f), V3(cx - 0.001f, cy0, 0.308f), RGBA(228, 231, 235), RGBA(228, 231, 235));   // drawer seams
@@ -2366,6 +2369,10 @@ void buildHQ() {
     hqQuad(V3(-1.05f, -D + 0.014f, 2.36f), V3(1.05f, -D + 0.014f, 2.36f), V3(1.05f, -D + 0.014f, 2.38f), V3(-1.05f, -D + 0.014f, 2.38f), RGBA(198, 202, 207), RGBA(198, 202, 207));
     hqBox(V3(0.78f, -D + 0.006f, 0.95f), V3(0.82f, -D + 0.03f, 1.30f), RGBA(120, 126, 134));
     hqBox(V3(-0.07f, -D + 0.010f, 2.40f), V3(0.07f, -D + 0.018f, 2.44f), RGBA(90, 200, 130));   // the exit light
+    hqQuad(V3(-1.10f, -D + 0.008f, 0.02f), V3(-1.05f, -D + 0.008f, 0.02f), V3(-1.05f, -D + 0.008f, 2.42f), V3(-1.10f, -D + 0.008f, 2.42f), RGBA(212, 216, 221), RGBA(212, 216, 221));   // the reveal
+    hqQuad(V3(1.05f, -D + 0.008f, 0.02f), V3(1.10f, -D + 0.008f, 0.02f), V3(1.10f, -D + 0.008f, 2.42f), V3(1.05f, -D + 0.008f, 2.42f), RGBA(212, 216, 221), RGBA(212, 216, 221));
+    hqQuad(V3(-1.10f, -D + 0.008f, 2.38f), V3(1.10f, -D + 0.008f, 2.38f), V3(1.10f, -D + 0.008f, 2.42f), V3(-1.10f, -D + 0.008f, 2.42f), RGBA(212, 216, 221), RGBA(212, 216, 221));
+    hqQuad(V3(-1.05f, -D + 0.008f, 0.02f), V3(1.05f, -D + 0.008f, 0.02f), V3(1.05f, -D + 0.008f, 0.05f), V3(-1.05f, -D + 0.008f, 0.05f), RGBA(198, 202, 207), RGBA(198, 202, 207));
 }
 }   // namespace
 
@@ -2381,10 +2388,10 @@ void Game::drawHQ(float dt) {
     if (!hqBuilt) buildHQ();
     // the camera follows along the desk to the model being looked at
     hqLook += (HQ_CAR_X[hqSel] - hqLook) * (1 - expf(-dt * 4.0f));
-    V3 eye(hqLook * 0.85f + sinf(t * 0.4f) * 0.02f, -0.42f, 1.18f + sinf(t * 0.31f) * 0.008f);
-    V3 target(hqLook, HQ_DESK_Y + 0.20f, HQ_TOP + 0.20f);
+    V3 eye(hqLook * 0.85f + sinf(t * 0.4f) * 0.02f, -0.62f, 1.26f + sinf(t * 0.31f) * 0.008f);
+    V3 target(hqLook, HQ_DESK_Y + 0.26f, HQ_TOP + 0.34f);
     V3 fwd = norm(target - eye);
-    float fov = 42;
+    float fov = 44;
     if (walkMenus) walkMenuCamera(eye, fwd, fov);      // [walk] the office on foot
     gfx::beginFrame(RGBA(228, 231, 234));   // (the white room: a light clear colour behind it)
     M4 proj = M4::perspective(fov, (float)SCREEN_W / SCREEN_H, 0.05f, 120.0f), view = M4::lookDir(V3(0, 0, 0), fwd, Z);

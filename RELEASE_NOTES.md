@@ -31,7 +31,7 @@ built in code to the 2027 technical regulations, on the nine circuits of the 202
   opens on RELEASE THE CAR
 - Career: timed and full-length races (6 h to 24 h), chosen for a new career or changed in the team hub
 - The headquarters has been rebuilt clean: white wallpaper with fine vertical seams, a pale stone floor
-  (the rug and every framed board are gone), full-height glass on the circuit, recessed ceiling lights, a
+  (the rug and every framed board are gone), a tall glass wall on the circuit in daylight, recessed ceiling lights, a
   white glass-topped desk with the two model cars on lit plinths, a floating white cabinet and a lit niche
   with the trophies. Five flush screens on the far wall: the middle one is the console (pick your class
   there, or take its SETTINGS row to the real Settings screen), the others show timing, team history, the

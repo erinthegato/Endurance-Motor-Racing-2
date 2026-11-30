@@ -131,6 +131,15 @@ struct Game {
     float hudGrabX = 0, hudGrabY = 0; int hudGrabDx = 0, hudGrabDy = 0;
     bool hudPinch = false; float hudPinchD0 = 1, hudPinchCx = 0, hudPinchCy = 0; int hudPinchPct0 = 100;
     float hudMoveAcc[2] = {0, 0};
+    // career: the reporter after the race (interview.cpp)
+    struct Interview {
+        int outcome = 0, pos = 0; bool rain = false, longRace = false; char track[48] = "";
+        int q[3] = {0, 0, 0}, step = 0, phase = 0, row = 0, pick[2] = {1, 1}, react = 0, rep = 0, tones[3] = {0, 0, 0};
+        bool asked2 = false; float t = 0; char said[160] = "";
+    } iv;
+    void interviewBegin();
+    void updateInterview(float dt, const Pad& p, int dx, int dy, bool ok);
+    void drawInterview();
     bool hudFromMenu = false;            // opened from Settings > Camera & HUD (no race: a preview backdrop)
     void hudSnap(int id);                // on the 8-unit grid (cfg.hudGrid)
     void hudEditBegin();

@@ -1432,6 +1432,47 @@ int main(int argc, char** argv) {
         printf("msgqueue: %s\n", bad ? "FAIL" : "ok");
         return bad ? 1 : 0;
     }
+    if (mode == "interview") {
+        // interview <outdir>: a short career race, the podium, then the reporter: three questions answered
+        // (the first all fiery, the others humble), on to the career screen with the reputation moved
+        std::string out = argv[2];
+        int bad = 0;
+        auto check = [&](bool c, const char* what) { printf("  %s %s\n", c ? "ok  " : "FAIL", what); if (!c) bad++; };
+        g.career.begin(0, ERA_HYPER, 1, 3); g.career.apply(); g.careerMode = true;
+        g.set.track = 0; g.set.laps = 1; g.set.opponents = 7; g.set.weekend = false;
+        g.aiDrivesPlayer = true; g.startRace();
+        for (float st = 0; st < 900 && g.screen == SCR_RACE; st += 1.0f / 30) { Pad z{}; g.step(1.0f / 30, z); }
+        check(g.screen == SCR_RESULTS, "the race finished");
+        press(g, &Pad::cross);
+        check(g.screen == SCR_PODIUM, "the podium");
+        for (int f = 0; f < 80; f++) g.frame(1.0f / 30, Pad{});
+        int rep0 = g.career.reputation;
+        press(g, &Pad::cross);
+        check(g.screen == SCR_INTERVIEW, "the reporter after the podium");
+        printf("  outcome %d, P%d, questions %d %d %d\n", g.iv.outcome, g.iv.pos, g.iv.q[0], g.iv.q[1], g.iv.q[2]);
+        for (int f = 0; f < 400 && g.iv.phase != 1; f++) g.frame(1.0f / 30, Pad{});
+        check(g.iv.phase == 1 && g.iv.step == 0, "the first question, the answer builder up");
+        press(g, &Pad::right); press(g, &Pad::down); press(g, &Pad::right);   // both sections fiery
+        shot(g, out + "/interview_answer.ppm");
+        press(g, &Pad::cross);
+        check(g.iv.phase == 2 && g.iv.react == 1, "two fiery sections: bold words");
+        shot(g, out + "/interview_react.ppm");
+        for (int k = 1; k < 3; k++) {
+            for (int f = 0; f < 400 && !(g.iv.step == k && g.iv.phase == 1); f++) g.frame(1.0f / 30, Pad{});
+            check(g.iv.step == k && g.iv.phase == 1, "the next question");
+            press(g, &Pad::left); press(g, &Pad::down); press(g, &Pad::left);  // humble, humble
+            press(g, &Pad::cross);
+        }
+        for (int f = 0; f < 400 && g.iv.step < 3; f++) g.frame(1.0f / 30, Pad{});
+        check(g.iv.step == 3, "the goodbye");
+        for (int f = 0; f < 30; f++) g.frame(1.0f / 30, Pad{});
+        shot(g, out + "/interview_bye.ppm");
+        press(g, &Pad::cross);
+        printf("  reputation %d -> %d (interview %+d)\n", rep0, g.career.reputation, g.iv.rep);
+        check(g.screen == SCR_CAREER && g.career.reputation == rep0 + g.iv.rep, "on to the career screen, the reputation moved");
+        printf("interview: %s\n", bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
+    }
     if (mode == "menuhud") {
         // menuhud <outdir>: Settings > Sound > Music (a song off, saved, loaded back), Settings > Camera &
         // HUD > Customise HUD with no race loaded: the d-pad moves on the 8-unit grid

@@ -1187,6 +1187,7 @@ void Game::update(float dt, const Pad& p) {
         break;
     }
     case SCR_MUSIC: updateMusic(p, dy, ok, back); break;
+    case SCR_INTERVIEW: updateInterview(dt, p, dx, dy, ok); break;
     case SCR_OPTIONS:
         if (hudEdit) { updateHudEdit(dt, p); break; }     // Customise HUD from Settings (hud.cpp)
         // fall through
@@ -1242,8 +1243,11 @@ void Game::update(float dt, const Pad& p) {
             sound::loop(1, nullptr, 0);
             sound::musicPodium(false);
             qualiGrid.clear();
+            bool interview = careerMode && career.active;
+            if (interview) interviewBegin();            // (reads the race before it goes)
             leaveRace();
-            if (careerMode && career.active) { screen = SCR_CAREER; careerPage = 0; sel = 0; }
+            if (interview) { screen = SCR_INTERVIEW; t = 0; }   // the reporter, then the career screen
+            else if (careerMode && career.active) { screen = SCR_CAREER; careerPage = 0; sel = 0; }
             else if (champMode && champ.active) { screen = SCR_CHAMP; sel = 0; }
             else { screen = SCR_TITLE; sel = 0; }
             t = 0;
@@ -1568,6 +1572,7 @@ void Game::drawTeam() {
 
 void Game::draw() {
     if (screen == SCR_INTRO) { drawIntro(); return; }
+    if (screen == SCR_INTERVIEW) { drawInterview(); return; }
     if (screen == SCR_LOADING) { drawLoading(); return; }
     if (screen == SCR_PODIUM) { if (raceLoaded) drawPodium(); else { gfx::beginFrame(0); finishFrame(); } return; }
     if (screen == SCR_GARAGE) { if (raceLoaded) drawGarageView(); else { gfx::beginFrame(0); finishFrame(); } return; }

@@ -228,7 +228,7 @@ struct Game {
     void chooseEra(int e);
     std::string hqTheme;                 // the headquarters theme playing ("" none)
     Career hqHist; bool hqHistLoaded = false;   // headquarters: the class's career, for the history monitor
-    int hqSel = 3; bool hqChosen = false; float hqLook = 3;   // (headquarters: the era looked at, picked yet)
+    int hqSel = 0; bool hqChosen = false; float hqLook = 0;   // (headquarters: the era looked at, picked yet)
     // [walk] on foot (walk.cpp): the main menu garage, the headquarters and the pits are walked round
     Walker walker;
     bool walkMenus = true;       // the main menu and headquarters on foot (the PC tests turn it off for the old flow)
@@ -302,6 +302,9 @@ struct Game {
     int introLoading = -1, introLoadPhase = 0, introCarNext = 0; std::vector<int> introCars;
     bool careerFromRnd = false;    // [walk] the R&D page was opened from the office desk (O goes back on foot; the tests read it)
     char hqClip[24] = "";          // [walk] (tests) the last headquarters voice clip asked for
+    // [walk] the headquarters console: its screen's menu (0 the classes and SETTINGS, 1 the settings)
+    bool hqMenu = false;
+    int hqMenuSel = 0, hqMenuPage = 0;
 #ifdef PLATFORM_DESKTOP
     static constexpr double INTRO_SLICE_MS = 8;
 #else

@@ -214,6 +214,15 @@ int main(int argc, char** argv) {
         tap(&Pad::circle); run(1.0f);
         tap(&Pad::circle); run(1.5f);
         fprintf(stderr, "after O, O: screen %d (hq %d)\n", (int)g.screen, (int)SCR_HQ);
+        // on foot in the trackside headquarters: the room, the console, its menu
+        g.walkMenus = true; g.screen = SCR_HQ; g.hqChosen = true; g.walker.scene = -1; g.t = 0;
+        for (int i = 0; i < 20; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_room");
+        g.walker.place(3.2f, -0.4f, 3.14159f);
+        for (int i = 0; i < 8; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_window");
+        g.walker.place(0.0f, 4.55f, 1.5708f);
+        for (int i = 0; i < 10; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_console");
+        press(g, &Pad::cross);
+        for (int i = 0; i < 6; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_menu");
         return 0;
     }
     if (mode == "hqvoice") {
@@ -223,77 +232,71 @@ int main(int argc, char** argv) {
         g.walkMenus = true;
         int bad = 0;
         auto want = [&](const char* clip, const char* where) {
-            fprintf(stderr, "  %-12s asks %-18s %s\n", where, g.hqClip, g.noteT > 0 ? g.note : "");
+            fprintf(stderr, "  %-14s asks %-18s %s\n", where, g.hqClip, g.noteT > 0 ? g.note : "");
             if (strcmp(g.hqClip, clip)) { fprintf(stderr, "  FAIL %s: wanted %s\n", where, clip); bad++; }
         };
-        auto enter = [&](int scr) {
-            g.screen = (Screen)scr; g.t = 1.0f; g.walker.scene = -1;
-            Pad q{}; g.frame(1.0f / 30, q);
-        };
-        auto useSt = [&](int id) {
+        auto at = [&](int id) {
             g.screen = SCR_HQ; g.t = 1.0f; g.walker.scene = -1;
             Pad a{}; g.frame(1.0f / 30, a);
-            for (const WalkStation& s : g.walker.stations)
-                if (s.id == id) { g.walker.place(s.x, s.y - 0.45f, 0); g.t = 1.0f; }
-            Pad b{}; g.frame(1.0f / 30, b);            // nearSt found
-            Pad c{}; c.cross = true; g.frame(1.0f / 30, c);
-            Pad d{}; g.frame(1.0f / 30, d);
+            for (const WalkStation& s2 : g.walker.stations)
+                if (s2.id == id) { g.walker.place(s2.x, s2.y - 0.35f, 0); g.t = 1.0f; }
+            Pad b{}; g.frame(1.0f / 30, b);
         };
         g.hqChosen = true; g.hqSel = 0;
-        enter(SCR_HQ);
+        g.screen = SCR_HQ; g.t = 1.0f; g.walker.scene = -1;
+        { Pad q{}; g.frame(1.0f / 30, q); }
         want("hq_office", "office");
-        useSt(WST_RECORDS); want("hq_records", "records");
-        fprintf(stderr, "  records opened screen %d (SCR_RECORDS %d)\n", (int)g.screen, (int)SCR_RECORDS);
-        useSt(WST_HISTORY); want(g.screen == SCR_CAREER ? "hq_history" : "hq_no_career", "history");
-        useSt(0);           want("hq_era", "class");
-        useSt(WST_LIST);    want("hq_garage", "door");
-        enter(SCR_RND);
+        at(WST_CONSOLE); press(g, &Pad::cross); want("hq_console", "console");
+        press(g, &Pad::cross); want("hq_era", "class");
+        at(WST_CONSOLE); press(g, &Pad::cross);
+        press(g, &Pad::down); press(g, &Pad::down); press(g, &Pad::cross);   // (down to SETTINGS)
+        want("hq_settings", "settings");
+        press(g, &Pad::circle); press(g, &Pad::circle);
+        at(WST_LIST); press(g, &Pad::cross); want("hq_garage", "door");
+        g.screen = SCR_RND; g.t = 1.0f; g.walker.scene = -1;
+        { Pad q{}; g.frame(1.0f / 30, q); }
         want("hq_rnd_hello", "r+d hall");
-        for (const WalkStation& s : g.walker.stations)
-            if (s.id == WST_RND_OFFICE) { g.walker.place(s.x, s.y - 0.45f, 0); g.t = 1.0f; }
+        for (const WalkStation& s2 : g.walker.stations)
+            if (s2.id == WST_RND_OFFICE) { g.walker.place(s2.x, s2.y - 0.45f, 0); g.t = 1.0f; }
         { Pad a{}; g.frame(1.0f / 30, a); Pad b{}; b.cross = true; g.frame(1.0f / 30, b); Pad c{}; g.frame(1.0f / 30, c); }
         want("hq_rnd_office", "r+d office");
         fprintf(stderr, "hqvoice: %s (%d bad)\n", bad ? "FAIL" : "ok", bad);
         return bad ? 1 : 0;
     }
-    if (mode == "hqvoice") {
-        // hqvoice: the headquarters voice -- each station asks for its own clip (DATA/sfx/hq_<name>.raw;
-        // none made yet: the words show and the game carries on). Checks the clip asked for, not the sound
+    if (mode == "hqmenu") {
+        // hqmenu: the console's menu on the monitor -- the class picked there, the settings toggled
         sound::musicFile(nullptr);
         g.walkMenus = true;
         int bad = 0;
-        auto want = [&](const char* clip, const char* where) {
-            fprintf(stderr, "  %-12s asks %-18s %s\n", where, g.hqClip, g.noteT > 0 ? g.note : "");
-            if (strcmp(g.hqClip, clip)) { fprintf(stderr, "  FAIL %s: wanted %s\n", where, clip); bad++; }
+        auto check = [&](bool ok, const char* what) { fprintf(stderr, "  %-46s %s\n", what, ok ? "ok" : "FAIL"); if (!ok) bad++; };
+        auto frame = [&](bool Pad::*b) {
+            Pad q{}; if (b) q.*b = true; g.frame(1.0f / 30, q);
+            Pad z{}; g.frame(1.0f / 30, z);
         };
-        auto enter = [&](int scr) {
-            g.screen = (Screen)scr; g.t = 1.0f; g.walker.scene = -1;
-            Pad q{}; g.frame(1.0f / 30, q);
-        };
-        auto useSt = [&](int id) {
-            g.screen = SCR_HQ; g.t = 1.0f; g.walker.scene = -1;
-            Pad a{}; g.frame(1.0f / 30, a);
-            for (const WalkStation& s : g.walker.stations)
-                if (s.id == id) { g.walker.place(s.x, s.y - 0.45f, 0); g.t = 1.0f; }
-            Pad b{}; g.frame(1.0f / 30, b);            // nearSt found
-            Pad c{}; c.cross = true; g.frame(1.0f / 30, c);
-            Pad d{}; g.frame(1.0f / 30, d);
-        };
-        g.hqChosen = true; g.hqSel = 0;
-        enter(SCR_HQ);
-        want("hq_office", "office");
-        useSt(WST_RECORDS); want("hq_records", "records");
-        fprintf(stderr, "  records opened screen %d (SCR_RECORDS %d)\n", (int)g.screen, (int)SCR_RECORDS);
-        useSt(WST_HISTORY); want(g.screen == SCR_CAREER ? "hq_history" : "hq_no_career", "history");
-        useSt(0);           want("hq_era", "class");
-        useSt(WST_LIST);    want("hq_garage", "door");
-        enter(SCR_RND);
-        want("hq_rnd_hello", "r+d hall");
-        for (const WalkStation& s : g.walker.stations)
-            if (s.id == WST_RND_OFFICE) { g.walker.place(s.x, s.y - 0.45f, 0); g.t = 1.0f; }
-        { Pad a{}; g.frame(1.0f / 30, a); Pad b{}; b.cross = true; g.frame(1.0f / 30, b); Pad c{}; g.frame(1.0f / 30, c); }
-        want("hq_rnd_office", "r+d office");
-        fprintf(stderr, "hqvoice: %s (%d bad)\n", bad ? "FAIL" : "ok", bad);
+        g.screen = SCR_HQ; g.t = 1.0f; g.walker.scene = -1; g.hqChosen = true; g.hqMenu = false;
+        frame(nullptr);
+        for (const WalkStation& s2 : g.walker.stations)
+            if (s2.id == WST_CONSOLE) { g.walker.place(s2.x, s2.y - 0.35f, 0); g.t = 1.0f; }
+        frame(nullptr);
+        frame(&Pad::cross);
+        check(g.hqMenu && g.hqMenuPage == 0, "X at the console opens the class menu");
+        int before = g.era;
+        g.hqMenuSel = (before + 1) % ERA_COUNT;
+        frame(&Pad::cross);
+        check(!g.hqMenu && g.era == (before + 1) % ERA_COUNT && g.hqChosen, "X on a class row picks that class");
+        frame(&Pad::cross);
+        g.hqMenuSel = ERA_COUNT;
+        frame(&Pad::cross);
+        check(g.hqMenu && g.hqMenuPage == 1, "SETTINGS opens the settings page");
+        bool fps = cfg.showFps;
+        g.hqMenuSel = 0;
+        frame(&Pad::right);
+        check(cfg.showFps != fps, "a setting changes with LEFT/RIGHT");
+        frame(&Pad::circle);
+        check(g.hqMenu && g.hqMenuPage == 0, "O goes back to the class page");
+        frame(&Pad::circle);
+        check(!g.hqMenu, "O closes the menu");
+        fprintf(stderr, "hqmenu: %s (%d bad)\n", bad ? "FAIL" : "ok", bad);
         return bad ? 1 : 0;
     }
     if (mode == "duck") {
@@ -2428,10 +2431,15 @@ int main(int argc, char** argv) {
         { WalkStation q = stn(9); walkTo(q.x, q.y, 12, true, nullptr, 9); face(q.x, q.y - 1); } settle(3); shot(g, out + "/walk_hub_hqdoor.ppm"); press(g, &Pad::cross); settle(30);
         fprintf(stderr, "hq: screen %d (SCR_HQ %d)\n", (int)g.screen, (int)SCR_HQ);
         shot(g, out + "/walk_hq_start.ppm");
-        walkTo(0.6f, 0.15f, 8, false, nullptr, 9); face(0.6f, 0.95f); settle(6); shot(g, out + "/walk_hq_car.ppm");
+        walkTo(3.4f, -1.6f, 5, true, nullptr, 9);                // (round the desk and the chair)
+        walkTo(3.4f, 4.75f, 6, true, nullptr, 9);
+        { WalkStation c = stn(WST_CONSOLE); walkTo(c.x, c.y - 0.55f, 5, true, nullptr, 9); face(c.x, 6.3f); } settle(6); shot(g, out + "/walk_hq_console.ppm");
         fprintf(stderr, "hq: near %s\n", g.walker.nearSt >= 0 ? g.walker.stations[g.walker.nearSt].label : "-");
+        press(g, &Pad::cross); settle(8); shot(g, out + "/walk_hq_menu.ppm");
+        fprintf(stderr, "hq: X -> menu %d page %d (the console's menu)\n", (int)g.hqMenu, g.hqMenuPage);
+        int cls = g.era;
         press(g, &Pad::cross); settle(10);
-        fprintf(stderr, "hq: X -> screen %d era %d\n", (int)g.screen, g.era);
+        fprintf(stderr, "hq: X again -> menu %d, class %d (was %d), screen %d\n", (int)g.hqMenu, g.era, cls, (int)g.screen);
         // 3. practice: out of the garage on foot to the engineer's place, a pit plan made there
         const char* tid = argc > 3 ? argv[3] : "imola";
         for (int i = 0; i < TRACK_COUNT; i++) if (!strcmp(TRACKS[i].id, tid)) g.set.track = i;

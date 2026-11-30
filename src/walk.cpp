@@ -379,22 +379,34 @@ void Game::drawWalkHub(const V3& eye, const V3& fwd) {
 }
 
 // ------------------------------------------------------------------ headquarters on foot
+// The team's trackside headquarters: one big room over the pit lane. The long window on the left looks
+// out at the circuit; the pit wall's bank of screens is on the far wall, and in front of it the console --
+// the one monitor you can use: your class, and the settings. The room and the screen frames are built
+// once (menu.cpp buildHQ); only the words on the screens are drawn each frame.
+enum { HQ_SET_FPS = 0, HQ_SET_MIRROR, HQ_SET_WHEEL, HQ_SET_APEX, HQ_SET_BACK, HQ_SET_COUNT };
+static bool hqSetOn(const Config& c, int row) {
+    switch (row) {
+        case HQ_SET_FPS: return c.showFps;
+        case HQ_SET_MIRROR: return c.mirror;
+        case HQ_SET_WHEEL: return !c.hideWheel;
+        case HQ_SET_APEX: return c.lookApex;
+        default: return false;
+    }
+}
+
 void Game::walkHQLayout() {
     Walker& w = walker;
     w.clear(); w.scene = WALK_HQ;
-    w.minX = -5; w.maxX = 5; w.minY = -4; w.maxY = 4; w.ceiling = 3.2f;
-    w.boxes.push_back({-1.98f, 0.5f, 1.98f, 1.4f, 0.76f});    // the desk (low: the camera looks over it)
-    w.boxes.push_back({4.45f, -2.6f, 5.0f, 1.2f, 2.4f});      // the trophy cabinet
-    w.boxes.push_back({-0.3f, 2.5f, 0.3f, 3.1f, 1.05f});      // the principal's chair
-    static const float CX[ERA_COUNT] = {-0.6f, 0.6f};         // (menu.cpp HQ_CAR_X: the model cars on the desk)
-    for (int e = 0; e < ERA_COUNT; e++) w.stations.push_back({CX[e], 0.15f, 0.7f, e, ERA_SHORT[e], 1.25f});
-    if (hqChosen) w.stations.push_back({0.0f, -3.35f, 0.9f, WST_LIST, "MAIN MENU", 2.0f});
-    // the two monitors on the left wall: the lap records, and the team's history (its numbers on the screen)
-    w.stations.push_back({-3.85f, -1.6f, 0.9f, WST_RECORDS, "RECORDS", 1.75f});
-    w.stations.push_back({-3.85f, 1.6f, 0.9f, WST_HISTORY, "TEAM HISTORY", 1.75f});
+    w.minX = -7.6f; w.maxX = 7.6f; w.minY = -6.1f; w.maxY = 6.1f; w.ceiling = 3.6f;
+    w.boxes.push_back({-1.98f, 0.5f, 1.98f, 1.4f, 0.76f});     // the principal's desk (walk round it)
+    w.boxes.push_back({-0.3f, 2.5f, 0.3f, 3.1f, 1.05f});       // the chair behind it
+    w.boxes.push_back({7.45f, -2.6f, 7.98f, 1.2f, 2.4f});      // the trophy cabinet
+    w.boxes.push_back({-1.90f, 5.95f, 1.90f, 6.42f, 0.95f});   // the console counter
+    w.stations.push_back({0.0f, 5.30f, 1.35f, WST_CONSOLE, "TEAM CONSOLE", 1.10f});
+    if (hqChosen) w.stations.push_back({0.0f, -5.75f, 1.15f, WST_LIST, "MAIN MENU", 1.20f});
     hqHistLoaded = hqHist.load(eraSave("career", era));
-    w.place(0.0f, -2.3f, PI_ * 0.5f);
-    hqSay("office", "The cars on the desk are your classes. Pick the one you want to race.");
+    w.place(0.0f, -4.4f, PI_ * 0.5f);
+    hqSay("office", "The console has your class. The pit wall's screens are yours.");
 }
 
 // a voice in the headquarters: a person in the room, not the radio (no filter), on the garage's voice
@@ -408,29 +420,54 @@ void Game::hqSay(const char* clip, const char* subtitle) {
 
 void Game::updateWalkHQ(float dt, const Pad& p) {
     if (walker.scene != WALK_HQ) walkHQLayout();
+    // the console's menu has the pad while it is open: the walker stands still
+    if (hqMenu) {
+        int dy = pressed(p, &Pad::up) ? -1 : (pressed(p, &Pad::down) ? 1 : 0);
+        int dx = pressed(p, &Pad::left) ? -1 : (pressed(p, &Pad::right) ? 1 : 0);
+        if (hqMenuPage == 0) {
+            int n = ERA_COUNT + 1;
+            hqMenuSel = (hqMenuSel + dy + n) % n;
+            if (pressed(p, &Pad::cross)) {
+                if (hqMenuSel < ERA_COUNT) {
+                    chooseEra(hqMenuSel);
+                    hqMenu = false;
+                    hqSay("era", "That's our class, then. Good choice.");
+                } else {
+                    hqMenuPage = 1; hqMenuSel = 0;
+                    hqSay("settings", "Settings. Left or right changes a value.");
+                }
+            } else if (pressed(p, &Pad::circle)) hqMenu = false;
+        } else {
+            hqMenuSel = (hqMenuSel + dy + HQ_SET_COUNT) % HQ_SET_COUNT;
+            if (hqMenuSel == HQ_SET_BACK) {
+                if (dx || pressed(p, &Pad::cross)) { hqMenuPage = 0; hqMenuSel = ERA_COUNT; }
+            } else if (dx || pressed(p, &Pad::cross)) {
+                switch (hqMenuSel) {
+                    case HQ_SET_FPS: cfg.showFps = !cfg.showFps; break;
+                    case HQ_SET_MIRROR: cfg.mirror = !cfg.mirror; break;
+                    case HQ_SET_WHEEL: cfg.hideWheel = !cfg.hideWheel; break;
+                    default: cfg.lookApex = !cfg.lookApex; break;
+                }
+                cfg.save();
+            }
+            if (pressed(p, &Pad::circle)) { hqMenuPage = 0; hqMenuSel = ERA_COUNT; }
+        }
+        return;
+    }
     bool use = walker.update(dt, p, prev);
     if (walker.moving || fabsf(p.rstickX) > 0.15f || fabsf(p.rstickY) > 0.15f) idle = 0;
-    if (walker.nearSt >= 0 && walker.stations[walker.nearSt].id < ERA_COUNT) hqSel = walker.stations[walker.nearSt].id;
     if (use && t > 0.3f) {
         int id = walker.stations[walker.nearSt].id;
-        if (id == WST_RECORDS) {
-            hqSay("records", "Records. The best laps in this class at this circuit.");
-            screen = SCR_RECORDS; recFrom = SCR_HQ; recTrack = set.track; recSes = 0; recCls = era; walkList = false;
+        if (id == WST_CONSOLE) {
+            hqMenu = true; hqMenuPage = 0; hqMenuSel = era;
+            hqSay("console", "Class, or settings. Up and down, then X.");
             return;
         }
-        if (id == WST_HISTORY) {
-            // the team screen's history page (the career of this class), if there is one
-            if (career.load(eraSave("career", era))) {
-                hqSay("history", "Team history. Our seasons, wins and podiums.");
-                careerMode = true; champMode = false; career.apply(); careerLivery();
-                screen = SCR_CAREER; careerPage = 6; sel = 0; t = 0; walker.scene = -1;
-            } else hqSay("no_career", "No career in this class yet. Start one and it shows up here.");
+        if (id == WST_LIST) {
+            hqSay("garage", "The garage is through that door. Let's get to work.");
+            screen = SCR_TITLE; sel = 0; t = 0; walkList = false; walker.scene = -1;   // (the garage: in at the door)
             return;
         }
-        if (id < ERA_COUNT) { hqSay("era", "That's our class, then. Good choice."); chooseEra(id); }
-        else hqSay("garage", "The garage is through that door. Let's get to work.");
-        screen = SCR_TITLE; sel = 0; t = 0; walkList = false; walker.scene = -1;   // (the garage: in at the door)
-        return;
     }
     if (pressed(p, &Pad::circle) && hqChosen) {
         hqSay("garage", "The garage is through that door. Let's get to work.");
@@ -442,47 +479,116 @@ void Game::updateWalkHQ(float dt, const Pad& p) {
 
 void Game::drawWalkHQ(const V3& eye, const V3& fwd) {
     gfx::setDepthTest(true); gfx::setDepthWrite(true); gfx::setBlend(false); gfx::bindTexture(nullptr);
-    // the left wall's monitors: RECORDS (the class's best laps at the last track) and TEAM HISTORY
+    M4 rel = M4::translate(V3(0, 0, 0) - eye);
+    // the pit wall's five screens (their frames are part of the room): 0 the console, 1 timing,
+    // 2 team history, 3 records, 4 the circuit
+    static const float SX0[5] = {-1.60f, -4.60f, 3.00f, -6.00f, 5.00f};
+    static const float SX1[5] = {1.60f, -3.00f, 4.60f, -5.00f, 6.00f};
+    static const float SZ0[5] = {1.12f, 1.40f, 1.40f, 1.50f, 1.50f};
+    static const float SZ1[5] = {2.86f, 2.50f, 2.50f, 2.30f, 2.30f};
+    auto face = [&](int k) {
+        return rel * M4::basis(V3(1, 0, 0), V3(0, 0, 1), V3(0, -1, 0), V3((SX0[k] + SX1[k]) * 0.5f, 6.41f, (SZ0[k] + SZ1[k]) * 0.5f));
+    };
+    auto line = [&](int k, float y, const char* s, float size, u32 col) {
+        R.text3D(face(k) * M4::translate(V3(0, y, 0.008f)), s, size, col, true);
+    };
+    auto bar = [&](int k, float y, float w, float h, u32 col) {
+        gfx::setBlend(true); gfx::setDepthWrite(false);
+        R.quad3D(face(k) * M4::translate(V3(0, y, 0.004f)), -w, -h, w, h, col);
+        gfx::setBlend(false); gfx::setDepthWrite(true);
+    };
+    char b[64];
+    // ---- the console: the class you race, and the menu (the only screen you can use)
+    if (!hqMenu) {
+        line(0, 0.38f, "TEAM CONSOLE", 0.105f, W_GOLD);
+        line(0, 0.16f, "CLASS", 0.065f, W_DIM);
+        line(0, 0.00f, ERA_SHORT[era], 0.150f, W_WHITE);
+        line(0, -0.26f, TRACKS[set.track % TRACK_COUNT].name, 0.080f, W_DIM);
+        line(0, -0.52f, "X  OPEN", 0.090f, W_ACC);
+    } else if (hqMenuPage == 0) {
+        line(0, 0.38f, "TEAM CONSOLE", 0.095f, W_GOLD);
+        line(0, 0.17f, "CLASS", 0.060f, W_DIM);
+        for (int e = 0; e < ERA_COUNT; e++) {
+            float y = 0.00f - e * 0.22f;
+            bool on = hqMenuSel == e;
+            if (on) bar(0, y, 0.66f, 0.075f, RGBA(255, 150, 40, 200));
+            line(0, y, ERA_SHORT[e], 0.095f, on ? RGBA(20, 20, 24) : (e == era ? W_GOLD : W_WHITE));
+        }
+        {
+            float y = 0.00f - ERA_COUNT * 0.22f - 0.10f;
+            bool on = hqMenuSel == ERA_COUNT;
+            if (on) bar(0, y, 0.66f, 0.075f, RGBA(255, 150, 40, 200));
+            line(0, y, "SETTINGS", 0.095f, on ? RGBA(20, 20, 24) : W_WHITE);
+        }
+        
+    } else {
+        static const char* NAMES[HQ_SET_COUNT] = {"SHOW FPS", "REAR-VIEW MIRROR", "STEERING WHEEL", "LOOK TO APEX", "BACK"};
+        line(0, 0.38f, "SETTINGS", 0.095f, W_GOLD);
+        for (int i = 0; i < HQ_SET_COUNT; i++) {
+            float y = 0.14f - i * 0.20f;
+            bool on = hqMenuSel == i;
+            if (on) bar(0, y, 0.72f, 0.072f, RGBA(255, 150, 40, 200));
+            if (i == HQ_SET_BACK) snprintf(b, sizeof b, "%s", NAMES[i]);
+            else if (i == HQ_SET_WHEEL) snprintf(b, sizeof b, "%s   %s", NAMES[i], hqSetOn(cfg, i) ? "SHOWN" : "HIDDEN");
+            else snprintf(b, sizeof b, "%s   %s", NAMES[i], hqSetOn(cfg, i) ? "ON" : "OFF");
+            line(0, y, b, 0.070f, on ? RGBA(20, 20, 24) : W_WHITE);
+        }
+        
+    }
+    // ---- the other screens: timing, team history, records, the circuit
     {
-        M4 rel = M4::translate(V3(0, 0, 0) - eye);
-        for (int k = 0; k < 2; k++) {
-            float my = k == 0 ? -1.6f : 1.6f;
-            M4 face = rel * M4::basis(V3(0, -1, 0), V3(0, 0, 1), V3(1, 0, 0), V3(-4.95f, my, 1.75f));
-            R.box3D(face, V3(-0.62f, -0.38f, -0.05f), V3(0.62f, 0.38f, 0.0f), RGBA(30, 32, 38));
-            R.quad3D(face * M4::translate(V3(0, 0, 0.003f)), -0.58f, -0.34f, 0.58f, 0.34f, RGBA(14, 20, 34));
-            gfx::setBlend(true); gfx::setDepthWrite(false);
-            char l[4][64]; int nl = 0;
-            if (k == 0) {
-                snprintf(l[nl++], 64, "RECORDS  %s", TRACKS[set.track % TRACK_COUNT].name);
-                for (int s2 = 0; s2 < REC_SESSIONS && nl < 4; s2++) {
-                    const LapRecord* r = records::bestClass(TRACKS[set.track % TRACK_COUNT].id, era, s2);
-                    char t2[16]; if (r) formatTime(t2, r->time);
-                    snprintf(l[nl++], 64, "%s  %s", REC_SESSION_NAME[s2], r ? t2 : "-");
-                }
-            } else if (hqHistLoaded) {
-                CareerLife L = hqHist.lifetime();
-                snprintf(l[nl++], 64, "%s", TEAM_NAMES[hqHist.name % TEAM_NAME_COUNT]);
-                snprintf(l[nl++], 64, "Season %d  %d races", hqHist.season, L.races);
-                snprintf(l[nl++], 64, "Wins %d  Poles %d  Podiums %d", L.wins, L.poles, L.podiums);
-                if (hqHist.cur.rivalNum) snprintf(l[nl++], 64, "Rival %s #%d  %d-%d", hqHist.rivalName(), hqHist.cur.rivalNum, hqHist.cur.rivalAhead, hqHist.cur.rivalBehind);
-                else snprintf(l[nl++], 64, "Titles %d", L.titles);
-            } else { snprintf(l[nl++], 64, "TEAM HISTORY"); snprintf(l[nl++], 64, "No career in this class yet"); }
-            for (int i = 0; i < nl; i++)
-                R.text3D(face * M4::translate(V3(0, 0.22f - i * 0.15f, 0.008f)), l[i], i == 0 ? 0.085f : 0.07f, i == 0 ? W_GOLD : W_WHITE, true);
-            gfx::setBlend(false); gfx::setDepthWrite(true);
+        line(1, 0.42f, "TIMING", 0.075f, W_GOLD);
+        for (int i = 0; i < 5; i++) {
+            int ci = eraFirstCar(era % ERA_COUNT) + i;
+            if (ci >= CAR_COUNT) break;
+            snprintf(b, sizeof b, "%d  #%d  %s", i + 1, CARS[ci].numbers[0], CARS[ci].team);
+            line(1, 0.24f - i * 0.145f, b, 0.056f, i == 0 ? W_WHITE : W_DIM);
         }
     }
+    {
+        line(2, 0.42f, "TEAM HISTORY", 0.075f, W_GOLD);
+        if (hqHistLoaded) {
+            CareerLife L = hqHist.lifetime();
+            line(2, 0.22f, TEAM_NAMES[hqHist.name % TEAM_NAME_COUNT], 0.058f, W_WHITE);
+            snprintf(b, sizeof b, "SEASON %d   %d RACES", hqHist.season, L.races); line(2, 0.05f, b, 0.052f, W_DIM);
+            snprintf(b, sizeof b, "WINS %d  POLES %d  PODIUMS %d", L.wins, L.poles, L.podiums); line(2, -0.11f, b, 0.052f, W_DIM);
+            if (hqHist.cur.rivalNum) snprintf(b, sizeof b, "RIVAL #%d  %d-%d", hqHist.cur.rivalNum, hqHist.cur.rivalAhead, hqHist.cur.rivalBehind);
+            else snprintf(b, sizeof b, "TITLES %d", L.titles);
+            line(2, -0.28f, b, 0.052f, W_DIM);
+        } else {
+            line(2, 0.10f, "NO CAREER IN THIS CLASS", 0.052f, W_DIM);
+            line(2, -0.06f, "START ONE AND IT SHOWS HERE", 0.046f, W_DIM);
+        }
+    }
+    {
+        line(3, 0.32f, "RECORDS", 0.062f, W_GOLD);
+        line(3, 0.16f, TRACKS[set.track % TRACK_COUNT].name, 0.050f, W_WHITE);
+        for (int s2 = 0; s2 < REC_SESSIONS; s2++) {
+            const LapRecord* r = records::bestClass(TRACKS[set.track % TRACK_COUNT].id, era, s2);
+            char t2[16]; if (r) formatTime(t2, r->time);
+            snprintf(b, sizeof b, "%s  %s", REC_SESSION_NAME[s2], r ? t2 : "-");
+            line(3, -0.02f - s2 * 0.16f, b, 0.046f, W_DIM);
+        }
+    }
+    {
+        line(4, 0.30f, "CIRCUIT", 0.062f, W_GOLD);
+        line(4, 0.12f, TRACKS[set.track % TRACK_COUNT].name, 0.052f, W_WHITE);
+        line(4, -0.06f, ERA_SHORT[era], 0.048f, W_DIM);
+        line(4, -0.24f, "TRACKSIDE HQ", 0.044f, W_DIM);
+    }
+    // the stations you can use (the console and the way out)
     for (int i = 0; i < (int)walker.stations.size(); i++) {
         const WalkStation& s = walker.stations[i];
         bool on = i == walker.nearSt;
-        V3 at = s.id < ERA_COUNT ? V3(s.x, 0.95f, s.labelZ) : V3(s.x, s.y, s.labelZ);
+        V3 at(s.x, s.y, s.labelZ);
+        if (on) continue;                       // (at the station the prompt below is enough: no huge marker)
         Walker::marker(R, M4::translate(at - eye) * M4::scale(0.6f, 0.6f, 0.6f), walker.t + i, on);
         gfx::setBlend(true); gfx::setDepthWrite(false);
         label3D(R, at + V3(0, 0, 0.22f), eye, fwd, s.label, on);
         gfx::setBlend(false); gfx::setDepthWrite(true);
     }
     // what the headquarters is saying (the voice's words: the clip, or just these while it isn't made)
-    if (noteT > 0) { gfx::setDepthTest(false); gfx::setBlend(true); R.font.drawCentre(SCREEN_W / 2, 30, note, W_GOLD, 0.8f); gfx::setBlend(false); gfx::setDepthTest(true); }
+    if (noteT > 0) { gfx::setDepthTest(false); gfx::setBlend(true); R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 34, note, W_GOLD, 0.8f); gfx::setBlend(false); gfx::setDepthTest(true); }
 }
 
 // ------------------------------------------------------------------ the R&D headquarters on foot
@@ -888,7 +994,7 @@ void Game::drawWalkRnd() {
                 walker.run ? "Move: d-pad / left stick   L: walk   Right stick: look   X: use   O: team screens"
                            : "Move: d-pad / left stick   L: run   Right stick: look   X: use   O: team screens", info);
     }
-    if (noteT > 0) { gfx::setDepthTest(false); gfx::setBlend(true); R.font.drawCentre(SCREEN_W / 2, 30, note, W_GOLD, 0.8f); gfx::setBlend(false); gfx::setDepthTest(true); }
+    if (noteT > 0) { gfx::setDepthTest(false); gfx::setBlend(true); R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 34, note, W_GOLD, 0.8f); gfx::setBlend(false); gfx::setDepthTest(true); }
     if (cfg.showFps) drawFps();
     finishFrame();
 }
@@ -1552,7 +1658,7 @@ void Game::drawWalkPit() {
         walkHud(R, prompt, walker.run ? "Move: d-pad / left stick   L: walk   Right stick: look   X: use   START: pause"
                                       : "Move: d-pad / left stick   L: run   Right stick: look   X: use   START: pause", info);
     }
-    if (noteT > 0) { gfx::setDepthTest(false); gfx::setBlend(true); R.font.drawCentre(SCREEN_W / 2, 30, note, W_GOLD, 0.8f); gfx::setBlend(false); gfx::setDepthTest(true); }
+    if (noteT > 0) { gfx::setDepthTest(false); gfx::setBlend(true); R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 34, note, W_GOLD, 0.8f); gfx::setBlend(false); gfx::setDepthTest(true); }
     if (cfg.showFps) drawFps();
     finishFrame();
 }

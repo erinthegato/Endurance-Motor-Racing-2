@@ -2181,6 +2181,8 @@ std::vector<WorldVertex> hq;
 bool hqBuilt = false;
 const float HQ_CAR_X[ERA_COUNT] = {-0.6f, 0.6f};
 const float HQ_DESK_Y = 0.95f, HQ_TOP = 0.76f, HQ_PLINTH = 0.055f, HQ_SCALE = 0.12f;
+// the trackside headquarters: half its width and depth, its height (the pit wall of monitors is on +y)
+const float HQ_W = 8.0f, HQ_D = 6.5f, HQ_H = 3.6f;
 const char* HQ_LINE1[ERA_COUNT] = {"Hypercar: LMH and LMDh prototypes, ~500 kW hybrids",
                                     "LMGT3: production-based GT racers, ~400 kW"};
 const char* HQ_LINE2[ERA_COUNT] = {"Fighting for the overall win; lapping the GTs all race",
@@ -2201,9 +2203,9 @@ void hqBox(const V3& lo, const V3& hi, u32 col) {
 void buildHQ() {
     hqBuilt = true;
     hq.clear();
-    const float W = 5, D = 4, H = 3.2f;
+    const float W = HQ_W, D = HQ_D, H = HQ_H;
     // a dark wood floor in planks, a rug under the desk
-    for (int i = 0; i < 20; i++) {
+    for (int i = 0; i < (int)(2 * W / 0.5f); i++) {
         float x0 = -W + i * 0.5f;
         u32 c = (i % 3 == 0) ? RGBA(92, 62, 40) : (i % 3 == 1 ? RGBA(104, 70, 44) : RGBA(86, 58, 38));
         hqQuad(V3(x0, -D, 0), V3(x0 + 0.5f, -D, 0), V3(x0 + 0.5f, D, 0), V3(x0, D, 0), shade(c, 0.8f), c);
@@ -2217,26 +2219,49 @@ void buildHQ() {
     hqQuad(V3(W - 0.01f, -D, 0), V3(W - 0.01f, D, 0), V3(W - 0.01f, D, 1.0f), V3(W - 0.01f, -D, 1.0f), shade(panel, 0.7f), shade(panel, 0.85f));
     hqQuad(V3(-W, -D, 0), V3(W, -D, 0), V3(W, -D, H), V3(-W, -D, H), shade(wall, 0.6f), shade(wall, 0.7f));   // behind the camera
     // the left wall with a big window over the factory: wall round the opening, the frame, the view
-    const float wy0 = -2.6f, wy1 = 2.8f, wz0 = 0.9f, wz1 = 2.7f;
+    const float wy0 = -5.6f, wy1 = 5.6f, wz0 = 0.85f, wz1 = 2.9f;
     u32 lw = shade(wall, 0.75f), lwh = shade(wallHi, 0.75f);
     hqQuad(V3(-W, -D, 0), V3(-W, D, 0), V3(-W, D, wz0), V3(-W, -D, wz0), lw, lw);
     hqQuad(V3(-W, -D, wz1), V3(-W, D, wz1), V3(-W, D, H), V3(-W, -D, H), lwh, lwh);
     hqQuad(V3(-W, -D, wz0), V3(-W, wy0, wz0), V3(-W, wy0, wz1), V3(-W, -D, wz1), lw, lwh);
     hqQuad(V3(-W, wy1, wz0), V3(-W, D, wz0), V3(-W, D, wz1), V3(-W, wy1, wz1), lw, lwh);
-    for (float y = wy0; y <= wy1 + 0.01f; y += (wy1 - wy0) / 3) hqBox(V3(-W - 0.05f, y - 0.04f, wz0), V3(-W + 0.05f, y + 0.04f, wz1), RGBA(30, 32, 36));
+    for (float y = wy0; y <= wy1 + 0.01f; y += (wy1 - wy0) / 4) hqBox(V3(-W - 0.05f, y - 0.04f, wz0), V3(-W + 0.05f, y + 0.04f, wz1), RGBA(30, 32, 36));
     hqBox(V3(-W - 0.05f, wy0, wz0 - 0.06f), V3(-W + 0.12f, wy1, wz0), RGBA(36, 38, 44));
     hqBox(V3(-W - 0.05f, wy0, wz1), V3(-W + 0.05f, wy1, wz1 + 0.06f), RGBA(30, 32, 36));
-    // outside: an evening sky, the factory and the test track's grass
-    hqQuad(V3(-40, -40, -2), V3(-40, 40, -2), V3(-40, 40, 30), V3(-40, -40, 30), RGBA(250, 170, 110), RGBA(60, 90, 160));
-    hqQuad(V3(-40, -40, -0.5f), V3(-W, -40, -0.5f), V3(-W, 40, -0.5f), V3(-40, 40, -0.5f), RGBA(60, 100, 56), RGBA(70, 112, 62));
-    hqBox(V3(-30, -14, -0.5f), V3(-16, 6, 5.5f), RGBA(200, 204, 214));                        // the factory
-    hqBox(V3(-30, 7, -0.5f), V3(-20, 18, 3.5f), RGBA(170, 176, 190));
-    hqBox(V3(-16.1f, -13, 3.2f), V3(-16.0f, 5, 4.4f), RGBA(120, 170, 220));                  // its glass band
-    hqQuad(V3(-15.95f, -11, 4.6f), V3(-15.95f, 3, 4.6f), V3(-15.95f, 3, 5.3f), V3(-15.95f, -11, 5.3f), RGBA(255, 150, 40), RGBA(255, 150, 40));
-    for (int i = 0; i < 6; i++) hqBox(V3(-34, -26 + i * 9.0f, -0.5f), V3(-31, -23 + i * 9.0f, 4 + (i % 3) * 2.0f), RGBA(40, 64, 40));   // trees
+    // outside: the circuit seen over the pit lane -- the pit wall just below the window, the grass and
+    // the track behind it, the tree line across the way, a start gantry and the evening sky
+    hqQuad(V3(-80, -90, -3), V3(-80, 90, -3), V3(-80, 90, 60), V3(-80, -90, 60), RGBA(255, 182, 126), RGBA(56, 90, 164));   // the sky
+    hqQuad(V3(-60, -70, -0.22f), V3(-W, -70, -0.22f), V3(-W, 70, -0.22f), V3(-60, 70, -0.22f), RGBA(58, 96, 54), RGBA(70, 112, 62));   // the infield
+    // the pit lane right outside (level with the room): its tarmac, the white line, the pit wall
+    hqQuad(V3(-26, -70, -0.20f), V3(-8.05f, -70, -0.20f), V3(-8.05f, 70, -0.20f), V3(-26, 70, -0.20f), RGBA(78, 80, 84), RGBA(92, 94, 98));
+    hqQuad(V3(-14.0f, -70, -0.19f), V3(-13.7f, -70, -0.19f), V3(-13.7f, 70, -0.19f), V3(-14.0f, 70, -0.19f), RGBA(235, 235, 230), RGBA(235, 235, 230));
+    for (int i = 0; i < 8; i++) {   // the pit wall's boards, in the teams' colours, with white caps
+        float y0 = -46 + i * 12.0f;
+        u32 c = i % 2 ? RGBA(176, 44, 40) : RGBA(36, 56, 112);
+        hqBox(V3(-16.2f, y0, -0.2f), V3(-15.9f, y0 + 11.0f, 1.02f), c);
+        hqBox(V3(-16.25f, y0, 1.02f), V3(-15.85f, y0 + 11.0f, 1.10f), RGBA(224, 226, 230));
+    }
+    // the grass behind the pit wall, the track, and the verges
+    hqQuad(V3(-60, -70, -0.21f), V3(-30, -70, -0.21f), V3(-30, 70, -0.21f), V3(-60, 70, -0.21f), RGBA(64, 104, 58), RGBA(60, 98, 54));
+    hqQuad(V3(-46, -70, -0.19f), V3(-33, -70, -0.19f), V3(-33, 70, -0.19f), V3(-46, 70, -0.19f), RGBA(62, 62, 66), RGBA(74, 74, 78));
+    hqQuad(V3(-41.0f, -70, -0.18f), V3(-37.0f, -70, -0.18f), V3(-37.0f, 70, -0.18f), V3(-41.0f, 70, -0.18f), RGBA(198, 198, 192), RGBA(202, 202, 196));
+    // the tree line across the circuit: a dark band with a few taller crowns, so the horizon reads
+    hqBox(V3(-64, -70, -0.2f), V3(-58, 70, 4.2f), RGBA(36, 58, 38));
+    for (int i = 0; i < 9; i++) {
+        float y = -62 + i * 15.0f;
+        hqBox(V3(-63, y, -0.2f), V3(-58.5f, y + 6.0f, 6.0f + (i % 3) * 1.4f), RGBA(40, 64, 42));
+    }
+    // the start gantry over the straight: two pillars and the orange banner between them
+    hqBox(V3(-42, -3.0f, 0), V3(-41.6f, -2.6f, 13.0f), RGBA(120, 124, 132));
+    hqBox(V3(-42, 2.6f, 0), V3(-41.6f, 3.0f, 13.0f), RGBA(120, 124, 132));
+    hqBox(V3(-42.2f, -3.0f, 12.2f), V3(-41.4f, 3.0f, 13.2f), RGBA(40, 42, 48));
+    hqQuad(V3(-42.3f, -2.6f, 12.35f), V3(-42.3f, 2.6f, 12.35f), V3(-42.3f, 2.6f, 13.05f), V3(-42.3f, -2.6f, 13.05f), RGBA(255, 150, 40), RGBA(255, 150, 40));
+    hqQuad(V3(-41.95f, -3.0f, 12.9f), V3(-41.95f, 3.0f, 12.9f), V3(-41.95f, 3.0f, 13.1f), V3(-41.95f, -3.0f, 13.1f), RGBA(240, 240, 236), RGBA(240, 240, 236));
     // ceiling and its lights
     hqQuad(V3(-W, -D, H), V3(W, -D, H), V3(W, D, H), V3(-W, D, H), RGBA(44, 46, 54), RGBA(40, 42, 50));
-    for (int i = -1; i <= 1; i++) hqQuad(V3(i * 2.5f - 0.5f, -0.4f, H - 0.02f), V3(i * 2.5f + 0.5f, -0.4f, H - 0.02f), V3(i * 2.5f + 0.5f, 0.4f, H - 0.02f), V3(i * 2.5f - 0.5f, 0.4f, H - 0.02f), RGBA(255, 250, 235), RGBA(255, 250, 235));
+    for (int j = -1; j <= 1; j += 2)
+        for (int i = -1; i <= 1; i++)
+            hqQuad(V3(i * 6.0f - 0.5f, j * 3.6f - 0.4f, H - 0.02f), V3(i * 6.0f + 0.5f, j * 3.6f - 0.4f, H - 0.02f), V3(i * 6.0f + 0.5f, j * 3.6f + 0.4f, H - 0.02f), V3(i * 6.0f - 0.5f, j * 3.6f + 0.4f, H - 0.02f), RGBA(255, 250, 235), RGBA(255, 250, 235));
     // the desk: a long walnut top on two panelled ends, a modesty panel at the back
     u32 walnut = RGBA(110, 68, 40);
     hqBox(V3(-1.98f, 0.50f, HQ_TOP - 0.05f), V3(1.98f, 1.40f, HQ_TOP), walnut);
@@ -2272,11 +2297,28 @@ void buildHQ() {
             hqBox(V3(W - 0.41f, y - 0.07f, z + 0.03f + hh), V3(W - 0.27f, y + 0.07f, z + 0.10f + hh), RGBA(250, 205, 80));
         }
     }
-    // the class posters behind the desk: frames (the game prints the class on them)
+    // the class posters at the ends of the pit wall's screen bank (the game prints the class on them)
     for (int e = 0; e < ERA_COUNT; e++) {
-        float x = -1.1f + e * 2.2f;          // the two class posters either side of the middle
+        float x = e == 0 ? -7.0f : 7.0f;
         hqBox(V3(x - 0.60f, D - 0.06f, 1.05f), V3(x + 0.60f, D - 0.01f, 2.25f), RGBA(20, 20, 22));
     }
+    // ---- the pit wall: the bank of monitors on the far wall (the console screen in the middle)
+    auto screen = [&](float x0, float x1, float z0, float z1) {
+        hqBox(V3(x0 - 0.05f, D - 0.08f, z0 - 0.05f), V3(x1 + 0.05f, D, z1 + 0.05f), RGBA(26, 28, 32));
+        hqQuad(V3(x0, D - 0.09f, z0), V3(x1, D - 0.09f, z0), V3(x1, D - 0.09f, z1), V3(x0, D - 0.09f, z1), RGBA(16, 24, 36), RGBA(20, 30, 44));
+    };
+    screen(-1.60f, 1.60f, 1.12f, 2.86f);     // the console screen: the one you can use
+    screen(-4.60f, -3.00f, 1.40f, 2.50f);    // timing
+    screen(3.00f, 4.60f, 1.40f, 2.50f);      // team history
+    screen(-6.00f, -5.00f, 1.50f, 2.30f);    // records
+    screen(5.00f, 6.00f, 1.50f, 2.30f);      // the circuit
+    // the console: a counter under the screens, a keyboard on it
+    hqBox(V3(-1.90f, D - 0.55f, 0), V3(1.90f, D - 0.10f, 0.95f), RGBA(40, 44, 52));
+    hqBox(V3(-1.95f, D - 0.57f, 0.95f), V3(1.95f, D - 0.08f, 1.00f), RGBA(70, 76, 86));
+    hqBox(V3(-0.55f, D - 0.48f, 1.00f), V3(0.55f, D - 0.24f, 1.03f), RGBA(24, 26, 30));
+    // the way out to the garage, in the near wall: a door with a sign over it
+    hqBox(V3(-1.05f, -D, 0), V3(1.05f, -D + 0.04f, 2.35f), RGBA(58, 62, 72));
+    hqBox(V3(-1.15f, -D, 2.35f), V3(1.15f, -D + 0.06f, 2.50f), RGBA(255, 150, 40));
 }
 }   // namespace
 
@@ -2309,15 +2351,15 @@ void Game::drawHQ(float dt) {
     M4 rel = M4::translate(V3(0, 0, 0) - eye);
     // the posters: the team's colours and the era's year
     for (int e = 0; e < ERA_COUNT; e++) {
-        float x = -1.1f + e * 2.2f;          // the two class posters either side of the middle
+        float x = e == 0 ? -7.0f : 7.0f;     // the class posters at the ends of the pit wall's screens
         u32 mn, sc; R.teamColours(&CARS[eraFirstCar(e) + (set.car % TEAMS_PER_ERA)], mn, sc);
-        M4 face = rel * M4::basis(V3(1, 0, 0), Z, V3(0, -1, 0), V3(x, 3.93f, 1.65f));
+        M4 face = rel * M4::basis(V3(1, 0, 0), Z, V3(0, -1, 0), V3(x, HQ_D - 0.09f, 1.65f));
         R.quad3D(face, -0.55f, -0.55f, 0.55f, 0.55f, e == hqSel ? RGBA(250, 250, 245) : RGBA(200, 200, 196));
         R.quad3D(face * M4::translate(V3(0, 0, 0.004f)), -0.55f, -0.55f, 0.55f, -0.15f, mn | 0xFF000000u);
         R.quad3D(face * M4::translate(V3(0, 0, 0.006f)), -0.55f, -0.19f, 0.55f, -0.15f, sc | 0xFF000000u);
         R.text3D(face * M4::translate(V3(0, 0.08f, 0.008f)), ERA_SHORT[e], 0.22f, RGBA(30, 30, 34), true);
     }
-    R.text3D(rel * M4::basis(V3(1, 0, 0), Z, V3(0, -1, 0), V3(0, 3.985f, 2.55f)), "ENDURANCE MOTOR RACING", 0.20f, RGBA(255, 150, 40), true);
+    R.text3D(rel * M4::basis(V3(1, 0, 0), Z, V3(0, -1, 0), V3(0, HQ_D - 0.06f, 3.10f)), "ENDURANCE MOTOR RACING", 0.20f, RGBA(255, 150, 40), true);
     // the model cars: each era's car of the player's team slot, the chosen one turning on its plinth
     for (int e = 0; e < ERA_COUNT; e++) {
         int idx = eraFirstCar(e) + (set.car % TEAMS_PER_ERA);
@@ -2337,16 +2379,22 @@ void Game::drawHQ(float dt) {
     P.fill(0, 0, SCREEN_W, 26, RGBA(0, 0, 0, 160));
     P.fill(0, 26, SCREEN_W, 2, ACC);
     P.text(10, 5, "TEAM HEADQUARTERS", WHITE, 1.0f);
-    P.textR(SCREEN_W - 10, 7, "choose your class", DIM, 0.75f);
-    P.fill(0, SCREEN_H - 74, SCREEN_W, 74, RGBA(0, 0, 0, 170));
-    char b[64]; snprintf(b, sizeof b, "%s", ERA_NAME[hqSel]);
-    for (char* c = b; *c; c++) if (*c >= 'a' && *c <= 'z') *c -= 32;
-    P.textC(SCREEN_W / 2, SCREEN_H - 70, b, ACC, 1.15f);
-    P.textC(SCREEN_W / 2, SCREEN_H - 46, HQ_LINE1[hqSel], WHITE, 0.72f);
-    P.textC(SCREEN_W / 2, SCREEN_H - 32, HQ_LINE2[hqSel], DIM, 0.72f);
-    P.text(10, SCREEN_H - 16, walkMenus ? (walker.nearSt >= 0 ? "X  choose   L  run   right stick  look   O  main menu" : "Walk up to a model car   L  run   right stick  look   O  main menu")
+    // (on foot the console's monitor has the class: no class banner over it, just the slim bar)
+    if (!walkMenus) {
+        P.textR(SCREEN_W - 10, 7, "choose your class", DIM, 0.75f);
+        P.fill(0, SCREEN_H - 74, SCREEN_W, 74, RGBA(0, 0, 0, 170));
+        char b[64]; snprintf(b, sizeof b, "%s", ERA_NAME[hqSel]);
+        for (char* c = b; *c; c++) if (*c >= 'a' && *c <= 'z') *c -= 32;
+        P.textC(SCREEN_W / 2, SCREEN_H - 70, b, ACC, 1.15f);
+        P.textC(SCREEN_W / 2, SCREEN_H - 46, HQ_LINE1[hqSel], WHITE, 0.72f);
+        P.textC(SCREEN_W / 2, SCREEN_H - 32, HQ_LINE2[hqSel], DIM, 0.72f);
+    } else {
+        P.textR(SCREEN_W - 10, 7, hqMenu ? "team console" : "trackside", DIM, 0.75f);
+    }
+    P.text(10, SCREEN_H - 16, walkMenus ? (hqMenu ? (hqMenuPage == 0 ? "UP / DOWN  pick     X  choose     O  close" : "LEFT / RIGHT  change     X  toggle     O  back")
+                                               : (walker.nearSt >= 0 ? "X  use the console   L  run   right stick  look   O  main menu" : "Walk up to the console   L  run   right stick  look   O  main menu"))
                                         : "LEFT / RIGHT  class     X  choose     O  main menu", DIM, 0.64f);   // [walk]
-    for (int e = 0; e < ERA_COUNT; e++) P.fill(SCREEN_W / 2 - 30 + e * 16, SCREEN_H - 82, 12, 4, e == hqSel ? ACC : RGBA(255, 255, 255, 90));
+    if (!walkMenus) for (int e = 0; e < ERA_COUNT; e++) P.fill(SCREEN_W / 2 - 30 + e * 16, SCREEN_H - 82, 12, 4, e == hqSel ? ACC : RGBA(255, 255, 255, 90));
     gfx::setBlend(false); gfx::setDepthTest(true);
     nowPlayingBar();
     if (cfg.showFps) drawFps();

@@ -237,13 +237,14 @@ void walkHud(Renderer& R, const char* prompt, const char* help, const char* info
 }
 
 // a label floating over a station, turned to the camera
-static void label3D(Renderer& R, const V3& at, const V3& eye, const V3& fwd, const char* s, bool active) {
+static void label3D(Renderer& R, const V3& at, const V3& eye, const V3& fwd, const char* s, bool active, bool plate = false) {
     M4 face = M4::translate(at - eye) * M4::basis(R.camRight, R.camUp, fwd * -1.0f, V3(0, 0, 0));
     float d = len(at - eye);
     float h = (active ? 0.20f : 0.14f) * fmaxf(1.0f, d / 6.0f);     // (far ones a little bigger, to stay readable)
-    // a dark plate under the words: the headquarters' walls are white, so white text needs it
-    float w = (float)R.font.width(s) * (h / (float)R.font.lineH);
-    R.quad3D(face * M4::translate(V3(0, 0, -0.004f)), -w * 0.5f - h * 0.35f, -h * 0.62f, w * 0.5f + h * 0.35f, h * 0.62f, RGBA(8, 10, 14, 175));
+    if (plate) {     // a dark plate under the words: the headquarters' walls are white, so white text needs it
+        float w = (float)R.font.width(s) * (h / (float)R.font.lineH);
+        R.quad3D(face * M4::translate(V3(0, 0, -0.004f)), -w * 0.5f - h * 0.35f, -h * 0.62f, w * 0.5f + h * 0.35f, h * 0.62f, RGBA(8, 10, 14, 175));
+    }
     R.text3D(face, s, h, active ? W_GOLD : W_WHITE, true);
 }
 
@@ -373,7 +374,7 @@ void Game::drawWalkHub(const V3& eye, const V3& fwd) {
         const WalkStation& s = walker.stations[i];
         bool on = i == walker.nearSt;
         Walker::marker(R, M4::translate(V3(s.x, s.y, s.labelZ) - eye), walker.t, on);
-        if (on) { gfx::setBlend(true); gfx::setDepthWrite(false); label3D(R, V3(s.x, s.y, s.labelZ + 0.22f), eye, fwd, s.label, true); gfx::setBlend(false); gfx::setDepthWrite(true); }
+        if (on) { gfx::setBlend(true); gfx::setDepthWrite(false); label3D(R, V3(s.x, s.y, s.labelZ + 0.22f), eye, fwd, s.label, true, true); gfx::setBlend(false); gfx::setDepthWrite(true); }
     }
     char info[48]; snprintf(info, sizeof info, "MAIN MENU  %s", ERA_SHORT[era]);
     walkHud(R, walker.nearSt >= 0 ? walker.stations[walker.nearSt].label : nullptr,
@@ -389,7 +390,7 @@ void Game::drawWalkHub(const V3& eye, const V3& fwd) {
 void Game::walkHQLayout() {
     Walker& w = walker;
     w.clear(); w.scene = WALK_HQ;
-    w.minX = -7.6f; w.maxX = 7.6f; w.minY = -6.1f; w.maxY = 6.1f; w.ceiling = 3.6f;
+    w.minX = -7.6f; w.maxX = 7.6f; w.minY = -6.1f; w.maxY = 6.1f; w.ceiling = 3.9f;
     w.boxes.push_back({-1.98f, 0.5f, 1.98f, 1.4f, 0.76f});     // the principal's desk (walk round it)
     w.boxes.push_back({-0.3f, 2.5f, 0.3f, 3.1f, 1.05f});       // the chair behind it
     w.boxes.push_back({-1.90f, 5.95f, 1.90f, 6.42f, 0.95f});   // the console counter
@@ -547,7 +548,7 @@ void Game::drawWalkHQ(const V3& eye, const V3& fwd) {
         if (on) continue;                       // (at the station the prompt below is enough: no huge marker)
         Walker::marker(R, M4::translate(at - eye) * M4::scale(0.6f, 0.6f, 0.6f), walker.t + i, on);
         gfx::setBlend(true); gfx::setDepthWrite(false);
-        label3D(R, at + V3(0, 0, 0.22f), eye, fwd, s.label, on);
+        label3D(R, at + V3(0, 0, 0.22f), eye, fwd, s.label, on, true);
         gfx::setBlend(false); gfx::setDepthWrite(true);
     }
     // what the headquarters is saying (the voice's words: the clip, or just these while it isn't made)

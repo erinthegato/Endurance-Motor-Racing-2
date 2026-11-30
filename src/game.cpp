@@ -1909,7 +1909,7 @@ void Game::replayRecord() {
 void Game::replayStart() {
     if (repCount < 30) { snprintf(note, sizeof note, "Nothing to replay yet - drive a little first"); noteT = 2.5f; return; }
     repLive = race.cars; repLivePlayer = race.playerIdx;
-    repT = 0; repPlay = true; repFocus = race.playerIdx; repCam = 0;
+    repT = 0; repPlay = true; repFocus = race.playerIdx; repCam = 0; repShot = 0; repCutT = 5; repTagT = 0;
     screen = SCR_REPLAY; R.camInit = false;
     sound::silence();
 }
@@ -1950,10 +1950,9 @@ void Game::replayEnd() {
 void Game::updateReplay(float dt, const Pad& p) {
     if (pressed(p, &Pad::circle) || pressed(p, &Pad::start)) { replayEnd(); return; }
     if (pressed(p, &Pad::cross)) repPlay = !repPlay;
-    if (pressed(p, &Pad::triangle)) repCam = (repCam + 1) % 4;           // TV, chase, far, cockpit
+    if (pressed(p, &Pad::triangle)) { repCam = (repCam + 1) % 5; repTagT = 0; R.camInit = false; }  // Director, TV, chase, far, cockpit
     int n = repCars;
-    if (navDx > 0) repFocus = (repFocus + 1) % n;
-    if (navDx < 0) repFocus = (repFocus + n - 1) % n;
+    if (navDx != 0) { repFocus = (repFocus + (navDx > 0 ? 1 : n - 1)) % n; repTagT = 0; repCutT = 0; }
     if (pressed(p, &Pad::square)) { phFrom = SCR_REPLAY; phYaw = 2.4f; phPitch = 0.25f; phDist = 7; phFov = 50; phHelp = true; screen = SCR_PHOTO; return; }
     // touch: tap the left / right of the timeline bar to jump, anywhere else to pause / play
     if (p.touches > 0 && prev.touches == 0) {
@@ -1966,8 +1965,18 @@ void Game::updateReplay(float dt, const Pad& p) {
     if (repT < 0) repT = 0;
     race.playerIdx = repFocus;
     replayApply();
-    static const int MODES[4] = {CAM_TV, CAM_CHASE, CAM_FAR, CAM_COCKPIT};
-    viewMode = MODES[repCam];
+    // Director: a TV producer cutting between the trackside, chase and far cameras every 4-7 s
+    static const int SHOTS[3] = {CAM_TV, CAM_CHASE, CAM_FAR};
+    if (repCam == 0 && speed != 0) {
+        repCutT -= dt * fabsf(speed);
+        if (repCutT <= 0) {
+            int next = (repShot + 1 + (int)(repT * 7) % 2) % 3;   // never the same shot twice
+            repShot = next; repCutT = 4.0f + (int)(repT * 13) % 4; R.camInit = false;
+        }
+    }
+    repTagT += dt;
+    static const int MODES[5] = {-1, CAM_TV, CAM_CHASE, CAM_FAR, CAM_COCKPIT};
+    viewMode = repCam == 0 ? SHOTS[repShot] : MODES[repCam];
     float cdt = speed != 0 ? 1.0f / 60 : 0;
     viewCam = viewMode == CAM_TV ? R.tvCamera(race, repFocus, cdt) : R.camera(race, viewMode, cdt, false);
 }
@@ -1996,15 +2005,30 @@ void Game::drawReplayHud() {
     gfx::setDepthTest(false); gfx::setBlend(true); gfx::setFog(false, 0, 1, 0);
     gfx::bindTexture(nullptr);
     const Car& f = race.cars[repFocus];
-    gfx::drawFill2D(8, 8, 96, 22, RGBA(0, 0, 0, 150));
-    if (((int)(t * 2) & 1) || !repPlay) gfx::drawFill2D(14, 15, 8, 8, RGBA(230, 40, 40));
-    R.font.draw(28, 9, repPlay ? "REPLAY" : "PAUSED", WHITE, 0.95f);
-    static const char* CN[4] = {"TV", "Chase", "Far", "Cockpit"};
     char b[80];
-    snprintf(b, sizeof b, "#%d %s %s   camera: %s", f.number, f.def->make, f.def->model, CN[repCam]);
-    gfx::drawFill2D(110, 8, SCREEN_W - 118, 22, RGBA(0, 0, 0, 150));
-    gfx::drawFill2D(110, 8, 4, 22, f.def->colour | 0xFF000000u);
-    R.font.draw(120, 11, b, WHITE, 0.78f);
+    // TV-style REPLAY tag, top left: red block with a blinking dot
+    gfx::drawFill2D(8, 8, 92, 20, RGBA(200, 24, 30, 235));
+    gfx::drawFill2D(8, 27, 92, 1, RGBA(255, 255, 255, 50));
+    if (((int)(t * 2) & 1) || !repPlay) gfx::drawFill2D(14, 14, 7, 7, WHITE);
+    R.font.draw(26, 8, repPlay ? "REPLAY" : "PAUSED", WHITE, 0.95f);
+    static const char* CN[5] = {"DIRECTOR", "TV", "CHASE", "FAR", "COCKPIT"};
+    R.font.drawRight(SCREEN_W - 10, 10, CN[repCam], DIM, 0.62f);
+    // lower third: slides in for 5 s after a car or camera change (always shown while paused)
+    float k3 = !repPlay ? 1.0f : clampf(repTagT * 4, 0, 1) * clampf((5.5f - repTagT) * 4, 0, 1);
+    if (k3 > 0) {
+        float x = 20 - (1 - k3) * 260, y = SCREEN_H - 76, w = 250;
+        u32 cc = (f.def->cls == CLASS_HYPER ? RGBA(220, 40, 40) : RGBA(255, 150, 30));
+        u32 a = (u32)(k3 * 225) << 24;
+        gfx::drawFill2D(x, y, 34, 30, (cc & 0x00FFFFFFu) | a);
+        snprintf(b, sizeof b, "%d", f.number);
+        R.font.drawCentre(x + 17, y + 4, b, WHITE, 1.2f);
+        gfx::drawFill2D(x + 34, y, w - 34, 30, RGBA(18, 22, 33, (int)(k3 * 225)));
+        gfx::drawFill2D(x + 34, y + 29, w - 34, 1, RGBA(255, 255, 255, (int)(k3 * 50)));
+        gfx::drawFill2D(x + 34, y, 3, 30, (f.def->colour & 0x00FFFFFFu) | a);
+        R.font.draw(x + 42, y + 1, f.def->make, WHITE, 0.9f);
+        snprintf(b, sizeof b, "%s  -  %s", f.def->model, f.def->cls == CLASS_HYPER ? "HYPERCAR" : "LMGT3");
+        R.font.draw(x + 42, y + 16, b, DIM, 0.6f);
+    }
     // timeline
     float k = repCount > 1 ? repT / (repCount - 1) : 0;
     gfx::drawFill2D(20, SCREEN_H - 22, SCREEN_W - 40, 6, RGBA(60, 60, 70, 200));

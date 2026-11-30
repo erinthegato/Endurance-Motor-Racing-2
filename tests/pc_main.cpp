@@ -3210,13 +3210,16 @@ int main(int argc, char** argv) {
         Pad z{};
         g.screen = SCR_PAUSE; g.sel = 7; press(g, &Pad::cross);
         if (g.screen != SCR_REPLAY) { fprintf(stderr, "replay did not start\n"); return 1; }
-        for (int f = 0; f < 150; f++) g.frame(1.0f / 30, z);        // 5 s in
-        shot(g, out + "/replay_tv.ppm", 1.0f / 30);
-        press(g, &Pad::triangle); press(g, &Pad::triangle); press(g, &Pad::triangle);   // cockpit
+        // Director camera (the default): it must cut between shots on its own
+        int cuts = 0, lastMode = g.viewMode;
+        for (int f = 0; f < 600; f++) { g.frame(1.0f / 30, z); if (g.viewMode != lastMode) { cuts++; lastMode = g.viewMode; } if (f == 45) shot(g, out + "/replay_tv.ppm", 1.0f / 30); }
+        fprintf(stderr, "director cuts in 20 s: %d\n", cuts);
+        if (cuts < 2) { fprintf(stderr, "the Director camera did not cut\n"); return 1; }
+        press(g, &Pad::triangle); press(g, &Pad::triangle); press(g, &Pad::triangle); press(g, &Pad::triangle);   // TV, chase, far, cockpit
         for (int f = 0; f < 30; f++) g.frame(1.0f / 30, z);
         shot(g, out + "/replay_cockpit.ppm", 1.0f / 30);
         press(g, &Pad::right);                                     // another car
-        press(g, &Pad::triangle);                                  // TV again
+        press(g, &Pad::triangle);                                  // Director again
         for (int f = 0; f < 30; f++) g.frame(1.0f / 30, z);
         shot(g, out + "/replay_tv2.ppm", 1.0f / 30);
         float before = g.race.cars[g.repLivePlayer].s;

@@ -2005,12 +2005,22 @@ void Renderer::drawTimeTrialHud(const Race& r) {
     gfx::setBlend(false); gfx::setDepthTest(true);
 }
 
+// EMR HD: a TV-broadcast HUD panel - a dark blue-grey fade, a thin coloured stripe on top and a faint
+// bottom edge (6 flat fills, no texture)
+static void hudPanel(float x, float y, float w, float h, u32 accent, int alpha = 200) {
+    static const u8 SH[4][3] = {{34, 40, 56}, {26, 31, 44}, {19, 23, 34}, {13, 16, 25}};
+    float bh = h / 4;
+    for (int i = 0; i < 4; i++) gfx::drawFill2D(x, y + bh * i, w, bh + (i < 3 ? 0.5f : 0), RGBA(SH[i][0], SH[i][1], SH[i][2], alpha));
+    gfx::drawFill2D(x, y, w, 2, accent);
+    gfx::drawFill2D(x, y + h - 1, w, 1, RGBA(255, 255, 255, 36));
+}
+
 // speed, gear, revs (and the hybrid battery) in the bottom-right corner
 void Renderer::drawSpeedBox(const Car& c) {
-    u32 panel = RGBA(0, 0, 0, 120), white = RGBA(255, 255, 255), dim = RGBA(190, 200, 215);
+    u32 white = RGBA(255, 255, 255), dim = RGBA(190, 200, 215);
     char b[32];
     gfx::setDepthTest(false); gfx::setBlend(true); gfx::setFog(false, 0, 1, 0);
-    gfx::drawFill2D(SCREEN_W - 112, SCREEN_H - 52, 106, 46, panel);
+    hudPanel(SCREEN_W - 112, SCREEN_H - 52, 106, 46, RGBA(255, 220, 60));
     snprintf(b, sizeof b, "%d", (int)(c.v * 3.6f + 0.5f));
     font.drawRight(SCREEN_W - 46, SCREEN_H - 52, b, white, 2.0f);
     font.draw(SCREEN_W - 44, SCREEN_H - 22, "km/h", dim, 0.75f);
@@ -2025,7 +2035,7 @@ void Renderer::drawSpeedBox(const Car& c) {
         static const char* ST[3] = {"ERS", "DEPLOY", "HARVEST"};
         int st = c.ersState < 0 || c.ersState > 2 ? 0 : c.ersState;
         u32 ec = st == 1 ? RGBA(255, 240, 120) : (st == 2 ? RGBA(90, 170, 255) : RGBA(80, 230, 140));
-        gfx::drawFill2D(SCREEN_W - 112, SCREEN_H - 66, 106, 12, panel);
+        hudPanel(SCREEN_W - 112, SCREEN_H - 67, 106, 13, ec);
         font.draw(SCREEN_W - 109, SCREEN_H - 67, ST[st], ec, 0.6f);
         gfx::drawFill2D(SCREEN_W - 74, SCREEN_H - 63, 64, 5, RGBA(60, 60, 70, 200));
         gfx::drawFill2D(SCREEN_W - 74, SCREEN_H - 63, 64 * c.ers, 5, ec);
@@ -2042,7 +2052,7 @@ void Renderer::drawHUD(const Race& r, int mode) {
     gfx::setFog(false, 0, 1, 0);
     gfx::setBlend(true);
     char b[48];
-    u32 panel = RGBA(0, 0, 0, 120), white = RGBA(255, 255, 255), dim = RGBA(190, 200, 215);
+    u32 white = RGBA(255, 255, 255), dim = RGBA(190, 200, 215);
     // Settings > Cockpit display: the car's own instruments only (the dash and the wheel screen already
     // show the position, the times and the race progress: no boxes, no map), with the timing boxes and
     // map, with every HUD element, or the virtual HUD (the car's screens off; also with the wheel hidden)
@@ -2054,7 +2064,7 @@ void Renderer::drawHUD(const Race& r, int mode) {
     if (!lean) {
     // position + lap
     if (hudBegin(r, HUD_POSITION)) {
-    gfx::drawFill2D(6, 6, 136, 40, panel);
+    hudPanel(6, 6, 136, 40, c.def->cls == CLASS_HYPER ? RGBA(220, 40, 40) : RGBA(255, 150, 30));
     // WEC: the position in your class, the class's colour tag (Hypercar red, LMGT3 orange) and overall
     snprintf(b, sizeof b, "P%d", r.classPosition(c));
     font.draw(12, 6, b, white, 1.9f);
@@ -2091,13 +2101,13 @@ void Renderer::drawHUD(const Race& r, int mode) {
     if (r.session == SES_RACE && r.set.raceMin > 0 && hudBegin(r, HUD_CLOCK)) {
         float h = r.clockHour();
         snprintf(b, sizeof b, "%02d:%02d", (int)h, (int)(h * 60) % 60);
-        gfx::drawFill2D(SCREEN_W - 128, 54, 50, 14, panel);
+        hudPanel(SCREEN_W - 128, 54, 50, 14, RGBA(255, 200, 110));
         font.draw(SCREEN_W - 124, 54, b, RGBA(255, 220, 150), 0.7f);
         hudEnd();
     }
     // times
     if (hudBegin(r, HUD_TIMING)) {
-    gfx::drawFill2D(SCREEN_W - 128, 6, 122, 46, panel);
+    hudPanel(SCREEN_W - 128, 6, 122, 46, RGBA(170, 90, 255));
     formatTime(b, r.countdown > 0 ? 0 : r.time - c.lapStart);
     font.drawRight(SCREEN_W - 12, 7, b, white, 1.15f);
     char t2[16]; formatTime(t2, c.bestLap);
@@ -2113,7 +2123,7 @@ void Renderer::drawHUD(const Race& r, int mode) {
     if ((!inCockpit || show >= 2) && !hudManage && hudBegin(r, HUD_SPEED)) { drawSpeedBox(c); hudEnd(); }
     // map
     if (!lean && !hudManage && hudBegin(r, HUD_MAP)) {
-        gfx::drawFill2D(6, SCREEN_H - 86, 80, 80, RGBA(0, 0, 0, 90));
+        hudPanel(6, SCREEN_H - 86, 80, 80, RGBA(120, 140, 170), 130);
         drawMap(r.track, &r, 10, SCREEN_H - 82, 72, RGBA(230, 230, 230, 200));
         hudEnd();
     }

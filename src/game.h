@@ -81,6 +81,7 @@ struct Game {
     static const int REP_N = 600;
     std::vector<RepCar> rep; int repCars = 0, repHead = 0, repCount = 0; float repNext = 0;
     float repT = 0; bool repPlay = true; int repCam = 0, repFocus = 0, repLivePlayer = 0;
+    float repCutT = 0, repTagT = 0; int repShot = 0;   // Director camera: time to the next cut, lower-third timer, current shot
     std::vector<Car> repLive;                 // the race as it was when the replay started (put back after)
     // photo mode: the race stands still, a free camera circles a car
     float phYaw = 2.4f, phPitch = 0.25f, phDist = 7, phFov = 50; bool phHelp = true; Screen phFrom = SCR_PAUSE;

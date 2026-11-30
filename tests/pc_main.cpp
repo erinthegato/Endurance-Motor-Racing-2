@@ -1432,6 +1432,50 @@ int main(int argc, char** argv) {
         printf("msgqueue: %s\n", bad ? "FAIL" : "ok");
         return bad ? 1 : 0;
     }
+    if (mode == "menuhud") {
+        // menuhud <outdir>: Settings > Sound > Music (a song off, saved, loaded back), Settings > Camera &
+        // HUD > Customise HUD with no race loaded: the d-pad moves on the 8-unit grid
+        std::string out = argv[2];
+        int bad = 0;
+        auto check = [&](bool c, const char* what) { printf("  %s %s\n", c ? "ok  " : "FAIL", what); if (!c) bad++; };
+        Pad z{};
+        g.screen = SCR_TITLE; g.optionsFrom = SCR_TITLE; g.screen = SCR_OPTIONS; g.optCat = OC_SOUND; g.sel = 0;
+        int ids[12]; int n = g.optRows(ids), mrow = -1, hrow = -1;
+        for (int k = 0; k < n; k++) if (ids[k] == 27) mrow = k;
+        check(mrow >= 0, "Sound has a Music row");
+        g.sel = mrow; press(g, &Pad::cross);
+        check(g.screen == SCR_MUSIC, "X opens the music screen");
+        int songs = sound::musicCount();
+        printf("  %d songs\n", songs);
+        check(songs > 10, "the playlist is listed");
+        press(g, &Pad::down); press(g, &Pad::cross);          // the second song off
+        check(!sound::musicOn(1) && sound::musicOn(0), "X switched the second song off");
+        shot(g, out + "/menu_music.ppm");
+        press(g, &Pad::circle);
+        check(g.screen == SCR_OPTIONS && ids[g.sel] == 27, "O back to the Music row");
+        std::string off = sound::musicOffList();
+        sound::musicSetOffList(""); check(sound::musicOn(1), "cleared");
+        cfg.load(); check(!sound::musicOn(1) && off == sound::musicOffList(), "the songs off saved and loaded back");
+        sound::musicSetOn(1, true); cfg.save();
+        // the HUD editor from the menu
+        g.optCat = OC_CAMERA; n = g.optRows(ids);
+        for (int k = 0; k < n; k++) if (ids[k] == 26) hrow = k;
+        check(hrow >= 0, "Camera & HUD has Customise HUD");
+        g.sel = hrow; press(g, &Pad::cross);
+        check(g.hudEdit && g.hudFromMenu, "the editor opens from the menu");
+        cfg.hudGrid = true; g.hudSel = HUD_SPEED;
+        Pad lft{}; lft.left = true;
+        for (int f = 0; f < 3; f++) { g.frame(1.0f / 60, lft); g.frame(1.0f / 60, z); }   // three taps
+        HudBox sb = g.R.hudScreenBox(g.race, HUD_SPEED);
+        printf("  speed box at %.0f, %.0f\n", sb.x, sb.y);
+        check(fmodf(sb.x, 8) == 0 && fmodf(sb.y, 8) == 0, "on the grid after d-pad taps");
+        shot(g, out + "/menu_hudedit.ppm");
+        press(g, &Pad::circle);
+        check(!g.hudEdit && g.screen == SCR_OPTIONS && ids[g.sel] == 26, "O back to the Customise HUD row");
+        cfg.resetHud(); cfg.save();
+        printf("menuhud: %s\n", bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
+    }
     if (mode == "hudedit") {
         // hudedit <outdir>: an old (v8) settings file still loads (its HUD button dropped, its light HUD
         // carried over); then pause > Customise HUD: drag the map, pinch the speed box, hide the lap times
@@ -1464,6 +1508,7 @@ int main(int argc, char** argv) {
         press(g, &Pad::cross);
         check(g.hudEdit && g.screen == SCR_PAUSE, "pause > Customise HUD opens the editor");
         shot(g, out + "/hud_edit_0.ppm", 1.0f / 30);
+        cfg.hudGrid = false;   // (free placement; the grid is menuhud's)
         // drag the track map from the bottom-left corner up to the middle
         HudBox m0 = g.R.hudScreenBox(g.race, HUD_MAP);
         float sx = m0.x + m0.w / 2, sy = m0.y + m0.h / 2;

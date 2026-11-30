@@ -219,7 +219,7 @@ void Game::frame(float dt, const Pad& pad) {
     gfx::setUploadBudget(streaming && !noBudget ? UPLOAD_BUDGET : 0);
     // music: menus, results, podium (its own tune), the highlights reel, and on track -- practice,
     // qualifying and the race -- through the circuit's PA speakers (Trackside music: Off / its level)
-    bool pausedOpt = (screen == SCR_OPTIONS || screen == SCR_CONTROLS || screen == SCR_REALISM) && optionsFrom == SCR_PAUSE;
+    bool pausedOpt = (screen == SCR_OPTIONS || screen == SCR_CONTROLS || screen == SCR_REALISM || screen == SCR_MUSIC) && optionsFrom == SCR_PAUSE;
     bool racing = raceLoaded && race.session == SES_RACE && (screen == SCR_RACE || screen == SCR_PAUSE || screen == SCR_TEAM || pausedOpt);
     if (screen == SCR_GARAGE) racing = false;
     bool onTrack = raceLoaded && (screen == SCR_RACE || screen == SCR_GARAGE || screen == SCR_REPLAY);
@@ -1186,7 +1186,10 @@ void Game::update(float dt, const Pad& p) {
         else if (ok && sel == 6) { screen = SCR_TITLE; sel = 0; t = 0; leaveRace(); }
         break;
     }
+    case SCR_MUSIC: updateMusic(p, dy, ok, back); break;
     case SCR_OPTIONS:
+        if (hudEdit) { updateHudEdit(dt, p); break; }     // Customise HUD from Settings (hud.cpp)
+        // fall through
     case SCR_CONTROLS:
     case SCR_REALISM:
         updateOptions(p, dx, dy, ok, back);
@@ -1569,7 +1572,11 @@ void Game::draw() {
     if (screen == SCR_PODIUM) { if (raceLoaded) drawPodium(); else { gfx::beginFrame(0); finishFrame(); } return; }
     if (screen == SCR_GARAGE) { if (raceLoaded) drawGarageView(); else { gfx::beginFrame(0); finishFrame(); } return; }
     if (screen == SCR_WALK) { if (raceLoaded) drawWalkPit(); else { gfx::beginFrame(0); finishFrame(); } return; }   // [walk]
-    bool pausedOptions = (screen == SCR_OPTIONS || screen == SCR_CONTROLS || screen == SCR_REALISM) && optionsFrom == SCR_PAUSE && raceLoaded;
+    if (screen == SCR_OPTIONS && hudEdit) {             // Customise HUD from Settings: over the race when paused
+        if (optionsFrom == SCR_PAUSE && raceLoaded) drawRaceView(); else gfx::beginFrame(0);
+        drawHudEdit(); finishFrame(); return;
+    }
+    bool pausedOptions = (screen == SCR_OPTIONS || screen == SCR_CONTROLS || screen == SCR_REALISM || screen == SCR_MUSIC) && optionsFrom == SCR_PAUSE && raceLoaded;
     if (pausedOptions) { drawRaceView(); drawOptionsFlat(); finishFrame(); return; }
     if (screen == SCR_RACE || screen == SCR_PAUSE || screen == SCR_RESULTS || screen == SCR_TEAM || screen == SCR_REEL || screen == SCR_REPLAY || screen == SCR_PHOTO) {
         if (!raceLoaded) { gfx::beginFrame(0); finishFrame(); return; }
@@ -1707,6 +1714,8 @@ void Game::updateOptions(const Pad& p, int dx, int dy, bool ok, bool back) {
         else { snprintf(note, sizeof note, "Show the steering wheel first"); noteT = 1.5f; }
         return;
     }
+    if (ok && id == 26) { hudEditBegin(); hudFromMenu = true; return; }
+    if (ok && id == 27) { screen = SCR_MUSIC; musicSel = 0; musicTop = 0; return; }
     if (ok && id == 21) { cfg.resetHud(); cfg.save(); snprintf(note, sizeof note, "HUD layout reset"); noteT = 1.5f; return; }
     if ((dx || ok) && id == 22) { cfg.lookApex = !cfg.lookApex; cfg.save(); return; }
     if ((dx || ok) && id == 23) { cfg.rumble = !cfg.rumble; cfg.save(); return; }
@@ -1751,11 +1760,36 @@ void Game::updateOptions(const Pad& p, int dx, int dy, bool ok, bool back) {
     }
 }
 
+// Settings > Sound > Music: every song, X switches it on or off, SQUARE plays it now, TRIANGLE all on / off
+void Game::updateMusic(const Pad& p, int dy, bool ok, bool back) {
+    int n = sound::musicCount();
+    if (back || pressed(p, &Pad::start)) {
+        cfg.save(); screen = SCR_OPTIONS;
+        int ids[12]; int nr = optRows(ids); for (int k = 0; k < nr; k++) if (ids[k] == 27) sel = k;
+        return;
+    }
+    if (n <= 0) return;
+    musicSel = (musicSel + dy + n) % n;
+    if (ok) sound::musicSetOn(musicSel, !sound::musicOn(musicSel));
+    if (pressed(p, &Pad::square) && sound::musicOn(musicSel)) sound::musicPreview(musicSel);
+    if (pressed(p, &Pad::triangle)) {
+        bool any = false; for (int i = 0; i < n; i++) if (sound::musicOn(i)) any = true;
+        for (int i = 0; i < n; i++) sound::musicSetOn(i, !any);
+    }
+    // touch: tap a song to switch it
+    if (p.touches > 0 && prev.touches == 0 && p.ty[0] > 50 && p.ty[0] < 50 + 11 * 16) {
+        int k = musicTop + (int)((p.ty[0] - 50) / 16);
+        if (k >= 0 && k < n) { musicSel = k; sound::musicSetOn(k, !sound::musicOn(k)); }
+    }
+    if (musicSel < musicTop) musicTop = musicSel;
+    if (musicSel >= musicTop + 11) musicTop = musicSel - 10;
+}
+
 int Game::optRows(int* ids) const {
     int n = 0;
-    if (optCat == OC_SOUND) { for (int i = 0; i <= 4; i++) ids[n++] = i; ids[n++] = 25; ids[n++] = 20; }
+    if (optCat == OC_SOUND) { for (int i = 0; i <= 4; i++) ids[n++] = i; ids[n++] = 27; ids[n++] = 25; ids[n++] = 20; }
     if (optCat == OC_DISPLAY) for (int i = 5; i <= 12; i++) ids[n++] = i;
-    if (optCat == OC_CAMERA) { ids[n++] = 13; ids[n++] = 14; ids[n++] = 22; ids[n++] = 23; ids[n++] = 21; ids[n++] = 24; ids[n++] = 17; ids[n++] = 18; if (gfx::highDetail()) ids[n++] = 19; }
+    if (optCat == OC_CAMERA) { ids[n++] = 13; ids[n++] = 14; ids[n++] = 22; ids[n++] = 23; ids[n++] = 26; ids[n++] = 21; ids[n++] = 24; ids[n++] = 17; ids[n++] = 18; if (gfx::highDetail()) ids[n++] = 19; }
     ids[n++] = 16;   // Back
     return n;
 }

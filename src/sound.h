@@ -40,6 +40,15 @@ bool radioBusy();
 bool voice(const char* name);  // a voice in the garage, e.g. "setup_greet" (DATA/sfx/setup_greet.raw): its own channel; false: no such clip
 bool voiceBusy();
 void loop(int slot, const char* name, float vol);
+// Settings > Sound > Music: every song of the playlist, each switched on or off for the whole game
+int musicCount();
+const char* musicName(int i);   // "Artist - Title"
+int musicClass(int i);          // ERA_HYPER / ERA_GT3: plays only in that class; -1 both
+bool musicOn(int i);
+void musicSetOn(int i, bool on);
+const char* musicOffList();     // the songs off, file names separated by spaces (settings.cfg)
+void musicSetOffList(const char* list);
+void musicPreview(int i);       // play this one now
 void testNextSong();           // tests only: the next song in the playlist (the game has no skip)
 void stopEffects();
 int freeEffects();             // unload every cached effect (they load again when next played); returns KB freed

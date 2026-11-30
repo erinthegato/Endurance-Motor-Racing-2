@@ -98,7 +98,7 @@ void Config::save() const {
     fprintf(f, "hyperpole %d\n", (int)hyperpole);
     fprintf(f, "hudlayout %d", HUD_COUNT);
     for (const HudElem& e : hud) fprintf(f, " %d %d %d %d", e.on, e.dx, e.dy, e.pct);
-    fprintf(f, "\n");
+    fprintf(f, "\nhudgrid %d\nmusicoff %s\n", (int)hudGrid, sound::musicOffList());
     fclose(f);
 }
 
@@ -174,6 +174,13 @@ void Config::load() {
             c.hud[k] = e;
         }
     }
+    int hg = 1;
+    if (ok && fscanf(f, "\nhudgrid %d", &hg) == 1) c.hudGrid = hg != 0;      // (optional line: on in older files)
+    {   // (optional line) the songs switched off in Settings > Sound > Music, to the end of the line
+        char line[2048] = "";
+        if (ok && fscanf(f, "\nmusicoff%2047[^\n]", line) >= 0) { const char* p = line; while (*p == ' ') p++; sound::musicSetOffList(p); }
+    }
+
     fclose(f);
     if (!ok) return;
     auto in = [](int x, int lo, int hi) { return x < lo ? lo : (x > hi ? hi : x); };

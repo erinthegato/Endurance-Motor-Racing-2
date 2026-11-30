@@ -470,6 +470,7 @@ void Game::drawMenus(float dt) {
         case SCR_RECORDS: screenRecords(pWall); break;
         case SCR_OPTIONS: screenOptions(pWall); break;
         case SCR_CONTROLS: screenControls(pWall); break;
+        case SCR_MUSIC: screenMusic(pWall); break;
         case SCR_REALISM: screenRealism(pWall); break;
         default: break;
     }
@@ -1323,7 +1324,7 @@ void Game::screenOptions(Panel& P) {
     header(P, "SETTINGS");
     static const char* PRESET[5] = {"Quality", "Balanced", "Performance", "Custom", "Potato"};
     static const char* DISTN[3] = {"Far", "Medium", "Near"};
-    char v[26][56];
+    char v[28][56];
     auto vol = [](char* o, const char* name, int x) {
         char bar[12]; for (int i = 0; i < 10; i++) bar[i] = i < x ? '|' : '.'; bar[10] = 0;
         snprintf(o, 56, "%-9s < %s >  %d", name, bar, x);
@@ -1344,6 +1345,9 @@ void Game::screenOptions(Panel& P) {
     snprintf(v[14], 56, "Pit stop camera:  < %s >", cfg.pitCam ? "Your camera" : "Cinematic");
     snprintf(v[15], 56, "Controls...");   // (not a row now: a category)
     snprintf(v[16], 56, "Back");
+    snprintf(v[26], 56, "Customise HUD...");
+    {   int on = 0, n = sound::musicCount(); for (int i = 0; i < n; i++) if (sound::musicOn(i)) on++;
+        snprintf(v[27], 56, "Music:  %d of %d songs on...", on, n); }
     snprintf(v[17], 56, "Steering wheel:  < %s >", cfg.hideWheel ? "Hidden" : "Shown");
     static const char* CKS[4] = {"Instruments", "Instruments + timing", "Instruments + full HUD", "Virtual HUD"};
     snprintf(v[18], 56, "Cockpit display:  < %s >", cfg.hideWheel ? "Virtual HUD (wheel hidden)" : CKS[cfg.cockpitShow]);
@@ -1376,8 +1380,9 @@ void Game::screenOptions(Panel& P) {
         if (k == sel) P.fill(40, y - 2, 400, 17, RGBA(255, 150, 40, 230));
         P.text(52, y, v[i], k == sel ? INK : ((i == 18 && cfg.hideWheel) ? DIM : WHITE), 0.82f);
     }
+    if (n > 0 && sel >= 0 && sel < n && ids[sel] == 26) P.textC(240, 240, "Move, resize, show or hide the HUD elements (snap to a grid)", DIM, 0.6f);
     if (n > 0 && sel >= 0 && sel < n && ids[sel] == 21)
-        P.textC(240, 240, noteT > 0 ? note : "Move, resize, show or hide the HUD: pause a race > Customise HUD", noteT > 0 ? GOLD : DIM, 0.6f);
+        P.textC(240, 240, noteT > 0 ? note : "Back to the standard layout", noteT > 0 ? GOLD : DIM, 0.6f);
     // Optimisation: what the chosen level means
     if (n > 0 && sel >= 0 && sel < n && ids[sel] == 5) {
         static const char* PTIP[5] = {"Everything on: the best looks", "A shorter view, less smoke and spray",
@@ -1386,6 +1391,34 @@ void Game::screenOptions(Panel& P) {
         P.textC(240, 240, PTIP[cfg.preset < 0 || cfg.preset > 4 ? 0 : cfg.preset], DIM, 0.6f);
     }
     P.textC(240, 255, "LEFT/RIGHT change     X select     O back", DIM, 0.75f);
+}
+
+void Game::screenMusic(Panel& P) {
+    header(P, "MUSIC");
+    int n = sound::musicCount(), on = 0;
+    for (int i = 0; i < n; i++) if (sound::musicOn(i)) on++;
+    char b[96];
+    snprintf(b, sizeof b, "%d of %d songs on, in the menus and trackside", on, n);
+    P.text(20, 36, b, ACC, 0.66f);
+    P.fill(14, 48, 452, 11 * 16 + 4, RGBA(0, 0, 0, 120));
+    if (n == 0) P.textC(240, 120, "The music pack isn't installed", DIM, 0.8f);
+    for (int r = 0; r < 11 && musicTop + r < n; r++) {
+        int i = musicTop + r;
+        float y = 51 + r * 16;
+        bool s = i == musicSel, m = sound::musicOn(i);
+        if (s) P.fill(16, y - 1, 448, 15, RGBA(255, 150, 40, 230));
+        P.fill(24, y + 2, 9, 9, m ? RGBA(90, 220, 120) : RGBA(70, 74, 84));
+        P.text(40, y, sound::musicName(i), s ? INK : (m ? WHITE : DIM), 0.72f);
+        int c = sound::musicClass(i);
+        if (c >= 0) P.textR(458, y + 1, c == 0 ? "Hypercar" : "LMGT3", s ? INK : DIM, 0.58f);
+    }
+    if (n > 11) {                                         // where the list is
+        float h = 11 * 16.0f * 11 / n, y = 50 + (11 * 16.0f - h) * musicTop / (n - 11);
+        P.fill(466, y, 3, h, RGBA(255, 150, 40, 200));
+    }
+    const char* now = sound::nowPlaying();
+    if (now && now[0]) { snprintf(b, sizeof b, "Now playing: %s", now); P.textC(240, 232, b, GOLD, 0.62f); }
+    P.textC(240, 250, "X on / off   SQUARE play now   TRIANGLE all on / off   O back", DIM, 0.66f);
 }
 
 void Game::screenControls(Panel& P) {

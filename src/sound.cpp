@@ -116,6 +116,17 @@ inline int decodeNibble(int* st, int code) {
 // a music file's header (8 numbers, little-endian in the file) -> this machine's numbers
 void musicHeader(uint32_t* h) { for (int i = 0; i < 8; i++) h[i] = endian::fromFile32(h[i]); }
 
+// Settings > Sound > Music: the songs switched off (by file name; applied once the playlist is read)
+std::vector<char> mOff; std::string mOffList;
+void applyOff() {
+    mOff.assign(mFiles.size(), 0);
+    for (size_t i = 0; i < mFiles.size(); i++) {
+        const std::string& f = mFiles[i];
+        size_t p = mOffList.find(f);
+        if (p != std::string::npos && (p == 0 || mOffList[p - 1] == ' ') && (p + f.size() == mOffList.size() || mOffList[p + f.size()] == ' ')) mOff[i] = 1;
+    }
+}
+
 void loadPlaylist() {
     mLoaded = true;
     int size = 0;
@@ -143,6 +154,7 @@ void loadPlaylist() {
         }
         a = e + 1;
     }
+    applyOff();
     srand((unsigned)(sys::timeSec() * 1000003.0));
 }
 
@@ -165,9 +177,12 @@ void openNext() {
     else {
     if (mOrder.empty() || mPos + 1 >= (int)mOrder.size()) {
         // the songs for every era, plus those of the era picked in the menus
+        // (the songs switched off in Settings > Sound > Music left out; every song off: no music)
         mOrder.clear();
-        for (int i = 0; i < n; i++) if (mEra[i] < 0 || mEra[i] == mCurEra) mOrder.push_back(i);
-        if (mOrder.empty()) for (int i = 0; i < n; i++) mOrder.push_back(i);
+        auto on = [&](int i) { return i >= (int)mOff.size() || !mOff[i]; };
+        for (int i = 0; i < n; i++) if (on(i) && (mEra[i] < 0 || mEra[i] == mCurEra)) mOrder.push_back(i);
+        if (mOrder.empty()) for (int i = 0; i < n; i++) if (on(i)) mOrder.push_back(i);
+        if (mOrder.empty()) { mPos = -1; return; }
         int m = (int)mOrder.size();
         for (int i = m - 1; i > 0; i--) { int j = rand() % (i + 1); int t = mOrder[i]; mOrder[i] = mOrder[j]; mOrder[j] = t; }
         if (m > 1 && mOrder[0] == mLast) { int t = mOrder[0]; mOrder[0] = mOrder[1]; mOrder[1] = t; }
@@ -613,6 +628,27 @@ void testNextSong() {
     if (!mOn || mFiles.empty() || !mForce.empty()) return;
     ringFlush();
     openNext();
+}
+int musicCount() { if (!mLoaded) loadPlaylist(); return (int)mFiles.size(); }
+const char* musicName(int i) { return i >= 0 && i < (int)mNames.size() ? mNames[i].c_str() : ""; }
+int musicClass(int i) { return i >= 0 && i < (int)mEra.size() ? mEra[i] : -1; }
+bool musicOn(int i) { return i < 0 || i >= (int)mOff.size() || !mOff[i]; }
+void musicSetOn(int i, bool on) {
+    if (i < 0 || i >= (int)mOff.size()) return;
+    mOff[i] = on ? 0 : 1;
+    mOffList.clear();
+    for (size_t k = 0; k < mOff.size(); k++) if (mOff[k]) { if (!mOffList.empty()) mOffList += ' '; mOffList += mFiles[k]; }
+    mOrder.clear(); mPos = -1;                                 // a new shuffle without it
+    // switched off while it plays: on to the next one now
+    if (!on && mOn && mForce.empty() && mLast == i) { ringFlush(); openNext(); }
+    if (on && mOn && mForce.empty() && !mFile) { ringFlush(); openNext(); }   // (everything was off)
+}
+const char* musicOffList() { return mOffList.c_str(); }
+void musicSetOffList(const char* list) { mOffList = list ? list : ""; if (mLoaded) { applyOff(); mOrder.clear(); mPos = -1; } }
+void musicPreview(int i) {   // play this song now (the music menu), then the shuffle carries on
+    if (!mLoaded) loadPlaylist();
+    if (i < 0 || i >= (int)mFiles.size() || !mForce.empty()) return;
+    mBackTo = i; ringFlush(); openNext();
 }
 void stopEffects() { for (auto& s : shots) if (shotClip(s) >= 0) startShot(s, -1, 0, 0, 0, false); }
 int freeEffects() {

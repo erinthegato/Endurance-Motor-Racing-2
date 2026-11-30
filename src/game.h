@@ -34,7 +34,9 @@ enum Screen { SCR_TITLE, SCR_TRACK, SCR_CAR, SCR_SETTINGS, SCR_HELP, SCR_RACE, S
               SCR_HQ, SCR_SHOWROOM,
               SCR_WALK,       // [walk] on foot in the garage and the pits (walk.cpp)
               SCR_LOADING,    // the loading slideshow while a session is built over several frames (loading.cpp)
-              SCR_RECORDS };  // lap records and leaderboards (records.cpp)
+              SCR_RECORDS,    // lap records and leaderboards (records.cpp)
+              SCR_MUSIC,      // Settings > Sound > Music: each song on or off
+              SCR_INTERVIEW };   // career: the reporter after the race (interview.cpp)
 
 struct Game {
     Screen screen = SCR_TITLE;
@@ -129,6 +131,8 @@ struct Game {
     float hudGrabX = 0, hudGrabY = 0; int hudGrabDx = 0, hudGrabDy = 0;
     bool hudPinch = false; float hudPinchD0 = 1, hudPinchCx = 0, hudPinchCy = 0; int hudPinchPct0 = 100;
     float hudMoveAcc[2] = {0, 0};
+    bool hudFromMenu = false;            // opened from Settings > Camera & HUD (no race: a preview backdrop)
+    void hudSnap(int id);                // on the 8-unit grid (cfg.hudGrid)
     void hudEditBegin();
     void updateHudEdit(float dt, const Pad& p);
     void drawHudEdit();
@@ -332,6 +336,9 @@ private:
     void finishFrame() { trophies.draw(R); gfx::endFrame(); }   // overlays shown on every screen, then present
     void screenOptions(Panel& P);
     void screenControls(Panel& P);
+    void screenMusic(Panel& P);
+    int musicSel = 0, musicTop = 0;
+    void updateMusic(const Pad& p, int dy, bool ok, bool back);
     void updateOptions(const Pad& p, int dx, int dy, bool ok, bool back);
     void screenForecast(Panel& P);   // the WEATHER tab of the diagnostics computer (at the track)
     void screenTiming(Panel& P);     // the LIVE TIMING tab: the map with the cars, the timing by class

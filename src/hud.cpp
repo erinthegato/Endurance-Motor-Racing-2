@@ -51,16 +51,18 @@ void Renderer::hudEnd() { gfx::set2DTransform(0, 0, 1); }
 // two fingers pinch the picked element bigger or smaller; the toolbar's buttons. Buttons: L / R pick,
 // the d-pad / left stick move, Square / X smaller / bigger, Triangle show / hide, SELECT reset, O done.
 static const float BAR_X = 70, BAR_W = 340, BAR_H = 66;
-enum { HB_PREV, HB_NEXT, HB_SHOW, HB_SMALLER, HB_BIGGER, HB_RESET, HB_DONE, HB_COUNT };
+enum { HB_PREV, HB_NEXT, HB_SHOW, HB_SMALLER, HB_BIGGER, HB_GRID, HB_RESET, HB_DONE, HB_COUNT };
+static const int GRID = 8;   // grid snap step, screen units
 static HudBox barButton(int b, float y) {
     switch (b) {
     case HB_PREV:    return {BAR_X + 4, y + 4, 34, 20};
     case HB_NEXT:    return {BAR_X + BAR_W - 38, y + 4, 34, 20};
-    case HB_SHOW:    return {BAR_X + 4, y + 28, 78, 20};
-    case HB_SMALLER: return {BAR_X + 88, y + 28, 36, 20};
-    case HB_BIGGER:  return {BAR_X + 128, y + 28, 36, 20};
-    case HB_RESET:   return {BAR_X + 170, y + 28, 84, 20};
-    case HB_DONE:    return {BAR_X + 260, y + 28, 76, 20};
+    case HB_SHOW:    return {BAR_X + 4, y + 28, 68, 20};
+    case HB_SMALLER: return {BAR_X + 76, y + 28, 32, 20};
+    case HB_BIGGER:  return {BAR_X + 112, y + 28, 32, 20};
+    case HB_GRID:    return {BAR_X + 148, y + 28, 58, 20};
+    case HB_RESET:   return {BAR_X + 210, y + 28, 60, 20};
+    case HB_DONE:    return {BAR_X + 274, y + 28, 62, 20};
     }
     return {0, 0, 0, 0};
 }
@@ -89,6 +91,16 @@ void Game::hudClamp(int id) {
     if (y + h > SCREEN_H) y = SCREEN_H - h;
     if (y < 0) y = 0;
     e.dx = (int)lroundf(x - b.x); e.dy = (int)lroundf(y - b.y);
+}
+
+void Game::hudSnap(int id) {
+    if (!cfg.hudGrid) return;
+    HudElem& e = cfg.hud[id];
+    HudBox b = R.hudBox(race, id);
+    float x = b.x + e.dx, y = b.y + e.dy;
+    e.dx = (int)lroundf(lroundf(x / GRID) * GRID - b.x);
+    e.dy = (int)lroundf(lroundf(y / GRID) * GRID - b.y);
+    hudClamp(id);
 }
 
 void Game::hudEditBegin() {
@@ -137,6 +149,7 @@ void Game::updateHudEdit(float dt, const Pad& p) {
                 if (b == HB_SHOW) toggle(hudSel);
                 if (b == HB_SMALLER) stepSize(-10);
                 if (b == HB_BIGGER) stepSize(10);
+                if (b == HB_GRID) { cfg.hudGrid = !cfg.hudGrid; hudSnap(hudSel); }
                 if (b == HB_RESET) cfg.resetHud();
                 if (b == HB_DONE) done = true;
             }
@@ -158,6 +171,7 @@ void Game::updateHudEdit(float dt, const Pad& p) {
         e.dx = hudGrabDx + (int)lroundf(p.tx[0] - hudGrabX);
         e.dy = hudGrabDy + (int)lroundf(p.ty[0] - hudGrabY);
         hudClamp(hudDrag);
+        hudSnap(hudDrag);
     }
     // ---- buttons
     if (pressed(p, &Pad::l)) hudSel = (hudSel + HUD_COUNT - 1) % HUD_COUNT;
@@ -172,21 +186,53 @@ void Game::updateHudEdit(float dt, const Pad& p) {
     if (fabsf(p.stickX) > 0.3f) mx = p.stickX;
     if (fabsf(p.stickY) > 0.3f) my = p.stickY;
     hudMoveAcc[0] += mx * 120 * dt; hudMoveAcc[1] += my * 120 * dt;
-    int sx = (int)hudMoveAcc[0], sy = (int)hudMoveAcc[1];
+    // (grid on: a tap moves one grid step at once, holding steps on a step at a time)
+    int q = cfg.hudGrid ? GRID : 1;
+    if (cfg.hudGrid && (pressed(p, &Pad::left) || pressed(p, &Pad::right) || pressed(p, &Pad::up) || pressed(p, &Pad::down))) {
+        hudMoveAcc[0] = mx * q; hudMoveAcc[1] = my * q;
+    }
+    int sx = (int)(hudMoveAcc[0] / q) * q, sy = (int)(hudMoveAcc[1] / q) * q;
     if (sx || sy) {
         hudMoveAcc[0] -= sx; hudMoveAcc[1] -= sy;
         cfg.hud[hudSel].dx += sx; cfg.hud[hudSel].dy += sy;
         hudClamp(hudSel);
+        hudSnap(hudSel);
     }
     if (!mx && !my) hudMoveAcc[0] = hudMoveAcc[1] = 0;
-    if (done) { cfg.save(); hudEdit = false; sel = 9; }
+    if (done) {
+        cfg.save(); hudEdit = false;
+        if (hudFromMenu) { int ids[12]; int n = optRows(ids); for (int k = 0; k < n; k++) if (ids[k] == 26) sel = k; hudFromMenu = false; }
+        else sel = 9;
+    }
 }
 
 void Game::drawHudEdit() {
     // the HUD as it is in the chase view (every element that has something to show), then the frames
     R.hudManage = false;
-    R.drawHUD(race, CAM_CHASE);
+    if (raceLoaded && !race.cars.empty()) R.drawHUD(race, CAM_CHASE);
     gfx::setDepthTest(false); gfx::setBlend(true); gfx::bindTexture(nullptr); gfx::set2DTransform(0, 0, 1);
+    if (!raceLoaded || race.cars.empty()) {
+        // from the main menu (no race): a road under a sky, each element a broadcast panel with its name
+        for (int i = 0; i < 17; i++) { float y = i * 8.0f; gfx::drawFill2D(0, y, SCREEN_W, 8, RGBA(70 + i * 5, 110 + i * 5, 170 + i * 3)); }
+        gfx::drawFill2D(0, 136, SCREEN_W, SCREEN_H - 136, RGBA(52, 92, 48));
+        for (int i = 0; i < 17; i++) {                  // the road narrowing to the horizon
+            float k = i / 16.0f, w = 40 + k * 420, y = 136 + i * 8.0f;
+            gfx::drawFill2D(SCREEN_W / 2 - w / 2, y, w, 8, RGBA(70, 72, 78));
+        }
+        for (int id = 0; id < HUD_COUNT; id++) {
+            if (!cfg.hudOn(id)) continue;
+            HudBox s = R.hudScreenBox(race, id);
+            gfx::drawFill2D(s.x, s.y, s.w, s.h * 0.5f, RGBA(30, 36, 50, 210));
+            gfx::drawFill2D(s.x, s.y + s.h * 0.5f, s.w, s.h * 0.5f, RGBA(16, 20, 30, 215));
+            gfx::drawFill2D(s.x, s.y, s.w, 2, RGBA(255, 150, 40));
+            float sc = fminf(0.6f, (s.w - 6) / fmaxf(1.0f, R.font.width(HUD_NAME[id], 1.0f)));
+            if (s.h >= 10) R.font.drawCentre(s.x + s.w / 2, s.y + s.h / 2 - 6 * sc / 0.6f, HUD_NAME[id], RGBA(220, 226, 236), sc);
+        }
+    }
+    if (cfg.hudGrid)                                    // the grid, faint (every other line)
+        for (int x = GRID * 2; x < SCREEN_W; x += GRID * 2) gfx::drawFill2D(x, 0, 1, SCREEN_H, RGBA(255, 255, 255, 22));
+    if (cfg.hudGrid)
+        for (int y = GRID * 2; y < SCREEN_H; y += GRID * 2) gfx::drawFill2D(0, y, SCREEN_W, 1, RGBA(255, 255, 255, 22));
     auto frame = [&](const HudBox& b, float t, u32 col) {
         gfx::drawFill2D(b.x, b.y, b.w, t, col); gfx::drawFill2D(b.x, b.y + b.h - t, b.w, t, col);
         gfx::drawFill2D(b.x, b.y + t, t, b.h - 2 * t, col); gfx::drawFill2D(b.x + b.w - t, b.y + t, t, b.h - 2 * t, col);
@@ -221,12 +267,12 @@ void Game::drawHudEdit() {
     bool on = cfg.hudOn(hudSel);
     snprintf(b, sizeof b, "%s  %d%%%s", HUD_NAME[hudSel], cfg.hud[hudSel].pct, on ? "" : "  (hidden)");
     R.font.drawCentre(BAR_X + BAR_W / 2, by + 6, b, on ? WHITE_ : RGBA(255, 120, 100), 0.7f);
-    static const char* LABEL[HB_COUNT] = {"<", ">", "", "-", "+", "RESET ALL", "DONE"};
+    static const char* LABEL[HB_COUNT] = {"<", ">", "", "-", "+", "", "RESET", "DONE"};
     for (int k = 0; k < HB_COUNT; k++) {
         HudBox q = barButton(k, by);
         u32 fill = k == HB_DONE ? RGBA(255, 150, 40, 230) : RGBA(40, 48, 64, 230);
         gfx::drawFill2D(q.x, q.y, q.w, q.h, fill);
-        const char* l = k == HB_SHOW ? (on ? "HIDE" : "SHOW") : LABEL[k];
+        const char* l = k == HB_SHOW ? (on ? "HIDE" : "SHOW") : (k == HB_GRID ? (cfg.hudGrid ? "GRID ON" : "GRID OFF") : LABEL[k]);
         R.font.drawCentre(q.x + q.w / 2, q.y + 3, l, k == HB_DONE ? RGBA(20, 20, 20) : WHITE_, 0.66f);
     }
     R.font.drawCentre(BAR_X + BAR_W / 2, by + 52, input::hasTouch() ? "Drag: move   Pinch: size   L / R: pick   Triangle: show / hide   O: done"

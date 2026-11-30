@@ -40,6 +40,7 @@ struct Config {
     // the custom HUD (pause menu > Customise HUD): each element shown or hidden, moved and resized
     // (the rear-view mirror's on / off is `mirror` above)
     HudElem hud[HUD_COUNT];
+    bool hudGrid = true;     // Customise HUD: moves snap to an 8-pixel grid
     bool hudOn(int id) const { return id == HUD_MIRROR ? mirror : (hud[id].on < 0 ? hudDefaultOn(id) : hud[id].on != 0); }
     void resetHud() { for (HudElem& e : hud) e = HudElem(); mirror = true; }
     // steering help: 0 off, 1 light, 2 strong (no slides or spins; the default: -1 = not set yet)

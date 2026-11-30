@@ -2178,9 +2178,10 @@ void Game::screenRealism(Panel& P) {
 }
 
 // ------------------------------------------------------------------ team headquarters
-// The team principal's office: a desk with a model of each era's car on a plinth, the team's posters on
-// the wall behind, a trophy cabinet, a window over the factory. Left / right walks along the desk,
-// X picks the era (then the main menu). Built once, drawn relative to the camera like the garage.
+// The team principal's office, kept clean: white wallpaper and a pale stone floor, a glass desk with a
+// model of each era's car, one flush screen per job on the far wall and the circuit through a full-height
+// window. Left / right walks along the desk, X picks the era (then the main menu). Built once, drawn
+// relative to the camera like the garage.
 namespace {
 std::vector<WorldVertex> hq;
 bool hqBuilt = false;
@@ -2209,36 +2210,54 @@ void buildHQ() {
     hqBuilt = true;
     hq.clear();
     const float W = HQ_W, D = HQ_D, H = HQ_H;
-    // a dark wood floor in planks, a rug under the desk
-    for (int i = 0; i < (int)(2 * W / 0.5f); i++) {
-        float x0 = -W + i * 0.5f;
-        u32 c = (i % 3 == 0) ? RGBA(92, 62, 40) : (i % 3 == 1 ? RGBA(104, 70, 44) : RGBA(86, 58, 38));
-        hqQuad(V3(x0, -D, 0), V3(x0 + 0.5f, -D, 0), V3(x0 + 0.5f, D, 0), V3(x0, D, 0), shade(c, 0.8f), c);
+    // ---- a clean, sterile headquarters: white wallpaper, pale porcelain floor, nothing hung on the walls
+    const u32 tileA = RGBA(235, 237, 239), tileB = RGBA(228, 231, 234), joint = RGBA(205, 209, 214);
+    const u32 wall = RGBA(249, 250, 251), seam = RGBA(235, 237, 240), reveal = RGBA(199, 203, 208);
+    const u32 lacquer = RGBA(243, 245, 247), glassTop = RGBA(223, 231, 236), steel = RGBA(152, 158, 166);
+    // the floor: 1 m porcelain tiles with hairline joints -- no rug
+    hqQuad(V3(-W, -D, 0), V3(W, -D, 0), V3(W, D, 0), V3(-W, D, 0), joint, joint);
+    for (int ix = 0; ix < 16; ix++) for (int iy = 0; iy < 13; iy++) {
+        float x0 = -W + ix * 1.0f, y0 = -D + iy * 1.0f;
+        u32 c = ((ix + iy) & 1) ? tileA : tileB;
+        hqQuad(V3(x0 + 0.009f, y0 + 0.009f, 0.002f), V3(x0 + 0.991f, y0 + 0.009f, 0.002f),
+               V3(x0 + 0.991f, y0 + 0.991f, 0.002f), V3(x0 + 0.009f, y0 + 0.991f, 0.002f), c, c);
     }
-    hqQuad(V3(-2.4f, -1.2f, 0.004f), V3(2.4f, -1.2f, 0.004f), V3(2.4f, 2.8f, 0.004f), V3(-2.4f, 2.8f, 0.004f), RGBA(40, 44, 58), RGBA(52, 56, 72));
-    // walls: deep blue-grey, a wood panel band below the dado rail
-    u32 wall = RGBA(54, 62, 80), wallHi = RGBA(70, 80, 100), panel = RGBA(70, 48, 32);
-    hqQuad(V3(-W, D, 0), V3(W, D, 0), V3(W, D, H), V3(-W, D, H), wall, wallHi);                 // behind the desk
-    hqQuad(V3(-W, D - 0.01f, 0), V3(W, D - 0.01f, 0), V3(W, D - 0.01f, 1.0f), V3(-W, D - 0.01f, 1.0f), shade(panel, 0.8f), panel);
-    hqQuad(V3(W, -D, 0), V3(W, D, 0), V3(W, D, H), V3(W, -D, H), shade(wall, 0.85f), shade(wallHi, 0.85f));   // right
-    hqQuad(V3(W - 0.01f, -D, 0), V3(W - 0.01f, D, 0), V3(W - 0.01f, D, 1.0f), V3(W - 0.01f, -D, 1.0f), shade(panel, 0.7f), shade(panel, 0.85f));
-    hqQuad(V3(-W, -D, 0), V3(W, -D, 0), V3(W, -D, H), V3(-W, -D, H), shade(wall, 0.6f), shade(wall, 0.7f));   // behind the camera
-    // the left wall with a big window over the factory: wall round the opening, the frame, the view
-    const float wy0 = -5.6f, wy1 = 5.6f, wz0 = 0.85f, wz1 = 2.9f;
-    u32 lw = shade(wall, 0.75f), lwh = shade(wallHi, 0.75f);
-    hqQuad(V3(-W, -D, 0), V3(-W, D, 0), V3(-W, D, wz0), V3(-W, -D, wz0), lw, lw);
-    hqQuad(V3(-W, -D, wz1), V3(-W, D, wz1), V3(-W, D, H), V3(-W, -D, H), lwh, lwh);
-    hqQuad(V3(-W, -D, wz0), V3(-W, wy0, wz0), V3(-W, wy0, wz1), V3(-W, -D, wz1), lw, lwh);
-    hqQuad(V3(-W, wy1, wz0), V3(-W, D, wz0), V3(-W, D, wz1), V3(-W, wy1, wz1), lw, lwh);
-    for (float y = wy0; y <= wy1 + 0.01f; y += (wy1 - wy0) / 4) hqBox(V3(-W - 0.05f, y - 0.04f, wz0), V3(-W + 0.05f, y + 0.04f, wz1), RGBA(30, 32, 36));
-    hqBox(V3(-W - 0.05f, wy0, wz0 - 0.06f), V3(-W + 0.12f, wy1, wz0), RGBA(36, 38, 44));
-    hqBox(V3(-W - 0.05f, wy0, wz1), V3(-W + 0.05f, wy1, wz1 + 0.06f), RGBA(30, 32, 36));
-    // outside: the circuit seen over the pit lane -- the pit wall just below the window, the grass and
+    // soft shadows so the white room still reads as a room (under the desk and the console)
+    hqQuad(V3(-2.34f, 0.28f, 0.004f), V3(2.34f, 0.28f, 0.004f), V3(2.34f, 1.64f, 0.004f), V3(-2.34f, 1.64f, 0.004f), RGBA(216, 220, 224), RGBA(209, 213, 218));
+    hqQuad(V3(-2.14f, 5.80f, 0.004f), V3(2.14f, 5.80f, 0.004f), V3(2.14f, 6.42f, 0.004f), V3(-2.14f, 6.42f, 0.004f), RGBA(216, 220, 224), RGBA(210, 214, 219));
+    // the walls: white wallpaper with a fine vertical seam every 0.9 m, a shadow gap at the floor and the top
+    hqQuad(V3(-W, D, 0.03f), V3(W, D, 0.03f), V3(W, D, H - 0.05f), V3(-W, D, H - 0.05f), wall, shade(wall, 0.97f));
+    hqQuad(V3(W, -D, 0.03f), V3(W, D, 0.03f), V3(W, D, H - 0.05f), V3(W, -D, H - 0.05f), shade(wall, 0.96f), shade(wall, 0.92f));
+    hqQuad(V3(-W, -D, 0.03f), V3(W, -D, 0.03f), V3(W, -D, H - 0.05f), V3(-W, -D, H - 0.05f), shade(wall, 0.9f), shade(wall, 0.88f));
+    for (float x = -W + 0.9f; x < W - 0.05f; x += 0.9f) {          // the wallpaper's seams
+        hqQuad(V3(x, D - 0.002f, 0.03f), V3(x + 0.008f, D - 0.002f, 0.03f), V3(x + 0.008f, D - 0.002f, H - 0.05f), V3(x, D - 0.002f, H - 0.05f), seam, seam);
+        hqQuad(V3(x, -D + 0.002f, 0.03f), V3(x + 0.008f, -D + 0.002f, 0.03f), V3(x + 0.008f, -D + 0.002f, H - 0.05f), V3(x, -D + 0.002f, H - 0.05f), shade(seam, 0.94f), shade(seam, 0.94f));
+    }
+    for (float y = -D + 0.9f; y < D - 0.05f; y += 0.9f)
+        hqQuad(V3(W - 0.002f, y, 0.03f), V3(W - 0.002f, y + 0.008f, 0.03f), V3(W - 0.002f, y + 0.008f, H - 0.05f), V3(W - 0.002f, y, H - 0.05f), seam, seam);
+    // the shadow gaps: a thin line where the walls meet the floor and the ceiling (no skirting, no boards)
+    hqQuad(V3(-W, D - 0.004f, 0), V3(W, D - 0.004f, 0), V3(W, D - 0.004f, 0.035f), V3(-W, D - 0.004f, 0.035f), reveal, reveal);
+    hqQuad(V3(W - 0.004f, -D, 0), V3(W - 0.004f, D, 0), V3(W - 0.004f, D, 0.035f), V3(W - 0.004f, -D, 0.035f), reveal, reveal);
+    hqQuad(V3(-W, -D + 0.004f, 0), V3(W, -D + 0.004f, 0), V3(W, -D + 0.004f, 0.035f), V3(-W, -D + 0.004f, 0.035f), reveal, reveal);
+    hqQuad(V3(-W, D - 0.004f, H - 0.05f), V3(W, D - 0.004f, H - 0.05f), V3(W, D - 0.004f, H - 0.012f), V3(-W, D - 0.004f, H - 0.012f), reveal, reveal);
+    hqQuad(V3(W - 0.004f, -D, H - 0.05f), V3(W - 0.004f, D, H - 0.05f), V3(W - 0.004f, D, H - 0.012f), V3(W - 0.004f, -D, H - 0.012f), reveal, reveal);
+    hqQuad(V3(-W, -D + 0.004f, H - 0.05f), V3(W, -D + 0.004f, H - 0.05f), V3(W, -D + 0.004f, H - 0.012f), V3(-W, -D + 0.004f, H - 0.012f), reveal, reveal);
+    // the left wall: floor-to-ceiling glazing on the circuit, slim dark frames
+    const float wy0 = -5.9f, wy1 = 5.9f, wz0 = 0.05f, wz1 = 3.42f;
+    hqQuad(V3(-W, -D, 0.03f), V3(-W, wy0, 0.03f), V3(-W, wy0, H - 0.05f), V3(-W, -D, H - 0.05f), shade(wall, 0.92f), shade(wall, 0.9f));
+    hqQuad(V3(-W, wy1, 0.03f), V3(-W, D, 0.03f), V3(-W, D, H - 0.05f), V3(-W, wy1, H - 0.05f), shade(wall, 0.92f), shade(wall, 0.9f));
+    hqQuad(V3(-W, wy0, 0.03f), V3(-W, wy1, 0.03f), V3(-W, wy1, wz0), V3(-W, wy0, wz0), reveal, reveal);
+    hqQuad(V3(-W, wy0, wz1), V3(-W, wy1, wz1), V3(-W, wy1, H - 0.05f), V3(-W, wy0, H - 0.05f), shade(wall, 0.95f), shade(wall, 0.93f));
+    for (float y = wy0; y <= wy1 + 0.01f; y += (wy1 - wy0) / 4)
+        hqBox(V3(-W - 0.02f, y - 0.022f, wz0), V3(-W + 0.015f, y + 0.022f, wz1), RGBA(44, 48, 54));
+    hqBox(V3(-W - 0.02f, wy0, wz0 - 0.02f), V3(-W + 0.015f, wy1, wz0 + 0.012f), RGBA(50, 54, 60));
+    hqBox(V3(-W - 0.02f, wy0, wz1 - 0.012f), V3(-W + 0.015f, wy1, wz1 + 0.02f), RGBA(44, 48, 54));
+    hqBox(V3(-W - 0.02f, wy0, 2.55f), V3(-W + 0.015f, wy1, 2.59f), RGBA(44, 48, 54));
+    // outside: the circuit seen through the glass -- the pit wall just below the window, the grass and
     // the track behind it, the tree line across the way, a start gantry and the evening sky
     hqQuad(V3(-80, -90, -3), V3(-80, 90, -3), V3(-80, 90, 60), V3(-80, -90, 60), RGBA(255, 182, 126), RGBA(56, 90, 164));   // the sky
     hqQuad(V3(-60, -70, -0.22f), V3(-W, -70, -0.22f), V3(-W, 70, -0.22f), V3(-60, 70, -0.22f), RGBA(58, 96, 54), RGBA(70, 112, 62));   // the infield
-    // the pit lane right outside (level with the room): its tarmac, the white line, the pit wall
-    hqQuad(V3(-26, -70, -0.20f), V3(-8.05f, -70, -0.20f), V3(-8.05f, 70, -0.20f), V3(-26, 70, -0.20f), RGBA(78, 80, 84), RGBA(92, 94, 98));
+    hqQuad(V3(-26, -70, -0.20f), V3(-8.05f, -70, -0.20f), V3(-8.05f, 70, -0.20f), V3(-26, 70, -0.20f), RGBA(78, 80, 84), RGBA(92, 94, 98));   // the pit lane
     hqQuad(V3(-14.0f, -70, -0.19f), V3(-13.7f, -70, -0.19f), V3(-13.7f, 70, -0.19f), V3(-14.0f, 70, -0.19f), RGBA(235, 235, 230), RGBA(235, 235, 230));
     for (int i = 0; i < 8; i++) {   // the pit wall's boards, in the teams' colours, with white caps
         float y0 = -46 + i * 12.0f;
@@ -2246,84 +2265,89 @@ void buildHQ() {
         hqBox(V3(-16.2f, y0, -0.2f), V3(-15.9f, y0 + 11.0f, 1.02f), c);
         hqBox(V3(-16.25f, y0, 1.02f), V3(-15.85f, y0 + 11.0f, 1.10f), RGBA(224, 226, 230));
     }
-    // the grass behind the pit wall, the track, and the verges
     hqQuad(V3(-60, -70, -0.21f), V3(-30, -70, -0.21f), V3(-30, 70, -0.21f), V3(-60, 70, -0.21f), RGBA(64, 104, 58), RGBA(60, 98, 54));
     hqQuad(V3(-46, -70, -0.19f), V3(-33, -70, -0.19f), V3(-33, 70, -0.19f), V3(-46, 70, -0.19f), RGBA(62, 62, 66), RGBA(74, 74, 78));
     hqQuad(V3(-41.0f, -70, -0.18f), V3(-37.0f, -70, -0.18f), V3(-37.0f, 70, -0.18f), V3(-41.0f, 70, -0.18f), RGBA(198, 198, 192), RGBA(202, 202, 196));
-    // the tree line across the circuit: a dark band with a few taller crowns, so the horizon reads
     hqBox(V3(-64, -70, -0.2f), V3(-58, 70, 4.2f), RGBA(36, 58, 38));
     for (int i = 0; i < 9; i++) {
         float y = -62 + i * 15.0f;
         hqBox(V3(-63, y, -0.2f), V3(-58.5f, y + 6.0f, 6.0f + (i % 3) * 1.4f), RGBA(40, 64, 42));
     }
-    // the start gantry over the straight: two pillars and the orange banner between them
     hqBox(V3(-42, -3.0f, 0), V3(-41.6f, -2.6f, 13.0f), RGBA(120, 124, 132));
     hqBox(V3(-42, 2.6f, 0), V3(-41.6f, 3.0f, 13.0f), RGBA(120, 124, 132));
     hqBox(V3(-42.2f, -3.0f, 12.2f), V3(-41.4f, 3.0f, 13.2f), RGBA(40, 42, 48));
     hqQuad(V3(-42.3f, -2.6f, 12.35f), V3(-42.3f, 2.6f, 12.35f), V3(-42.3f, 2.6f, 13.05f), V3(-42.3f, -2.6f, 13.05f), RGBA(255, 150, 40), RGBA(255, 150, 40));
     hqQuad(V3(-41.95f, -3.0f, 12.9f), V3(-41.95f, 3.0f, 12.9f), V3(-41.95f, 3.0f, 13.1f), V3(-41.95f, -3.0f, 13.1f), RGBA(240, 240, 236), RGBA(240, 240, 236));
-    // ceiling and its lights
-    hqQuad(V3(-W, -D, H), V3(W, -D, H), V3(W, D, H), V3(-W, D, H), RGBA(44, 46, 54), RGBA(40, 42, 50));
-    for (int j = -1; j <= 1; j += 2)
-        for (int i = -1; i <= 1; i++)
-            hqQuad(V3(i * 6.0f - 0.5f, j * 3.6f - 0.4f, H - 0.02f), V3(i * 6.0f + 0.5f, j * 3.6f - 0.4f, H - 0.02f), V3(i * 6.0f + 0.5f, j * 3.6f + 0.4f, H - 0.02f), V3(i * 6.0f - 0.5f, j * 3.6f + 0.4f, H - 0.02f), RGBA(255, 250, 235), RGBA(255, 250, 235));
-    // the desk: a long walnut top on two panelled ends, a modesty panel at the back
-    u32 walnut = RGBA(110, 68, 40);
-    hqBox(V3(-1.98f, 0.50f, HQ_TOP - 0.05f), V3(1.98f, 1.40f, HQ_TOP), walnut);
-    hqBox(V3(-1.93f, 0.55f, 0), V3(-1.81f, 1.35f, HQ_TOP - 0.05f), shade(walnut, 0.85f));
-    hqBox(V3(1.81f, 0.55f, 0), V3(1.93f, 1.35f, HQ_TOP - 0.05f), shade(walnut, 0.85f));
-    hqBox(V3(-1.81f, 1.20f, 0.18f), V3(1.81f, 1.26f, HQ_TOP - 0.05f), shade(walnut, 0.7f));
-    hqQuad(V3(-1.98f, 0.50f, HQ_TOP + 0.001f), V3(1.98f, 0.50f, HQ_TOP + 0.001f), V3(1.98f, 0.53f, HQ_TOP + 0.001f), V3(-1.98f, 0.53f, HQ_TOP + 0.001f), RGBA(200, 170, 90), RGBA(200, 170, 90));   // brass edge
-    // the plinths for the model cars
+    // the ceiling: a white slab with four recessed linear lights
+    hqQuad(V3(-W, -D, H), V3(W, -D, H), V3(W, D, H), V3(-W, D, H), RGBA(243, 245, 247), RGBA(239, 241, 244));
+    for (int i = 0; i < 4; i++) {
+        float x = -4.8f + i * 3.2f;
+        hqQuad(V3(x - 0.11f, -5.4f, H - 0.010f), V3(x + 0.11f, -5.4f, H - 0.010f), V3(x + 0.11f, 5.4f, H - 0.010f), V3(x - 0.11f, 5.4f, H - 0.010f), RGBA(228, 231, 235), RGBA(228, 231, 235));
+        hqQuad(V3(x - 0.072f, -5.3f, H - 0.006f), V3(x + 0.072f, -5.3f, H - 0.006f), V3(x + 0.072f, 5.3f, H - 0.006f), V3(x - 0.072f, 5.3f, H - 0.006f), RGBA(255, 255, 252), RGBA(255, 255, 252));
+    }
+    // the desk: a white lacquer slab on two slim end panels, a glass work surface -- no modesty panel
+    hqBox(V3(-1.98f, 0.50f, HQ_TOP - 0.045f), V3(1.98f, 1.40f, HQ_TOP - 0.006f), lacquer);
+    hqQuad(V3(-1.94f, 0.53f, HQ_TOP + 0.001f), V3(1.94f, 0.53f, HQ_TOP + 0.001f), V3(1.94f, 1.37f, HQ_TOP + 0.001f), V3(-1.94f, 1.37f, HQ_TOP + 0.001f), glassTop, glassTop);
+    hqBox(V3(-1.96f, 0.56f, 0), V3(-1.90f, 1.34f, HQ_TOP - 0.045f), lacquer);
+    hqBox(V3(1.90f, 0.56f, 0), V3(1.96f, 1.34f, HQ_TOP - 0.045f), lacquer);
+    hqBox(V3(-1.86f, 0.89f, HQ_TOP - 0.10f), V3(1.86f, 0.93f, HQ_TOP - 0.045f), steel);
+    // the plinths: frosted glass blocks with an under-line of light
     for (int e = 0; e < ERA_COUNT; e++) {
         float x = HQ_CAR_X[e];
-        hqBox(V3(x - 0.33f, HQ_DESK_Y - 0.17f, HQ_TOP), V3(x + 0.33f, HQ_DESK_Y + 0.17f, HQ_TOP + HQ_PLINTH), RGBA(22, 22, 26));
+        hqBox(V3(x - 0.32f, HQ_DESK_Y - 0.16f, HQ_TOP + 0.001f), V3(x + 0.32f, HQ_DESK_Y + 0.16f, HQ_TOP + HQ_PLINTH), RGBA(226, 233, 239));
+        hqQuad(V3(x - 0.30f, HQ_DESK_Y - 0.14f, HQ_TOP + 0.002f), V3(x + 0.30f, HQ_DESK_Y - 0.14f, HQ_TOP + 0.002f),
+               V3(x + 0.30f, HQ_DESK_Y + 0.14f, HQ_TOP + 0.002f), V3(x - 0.30f, HQ_DESK_Y + 0.14f, HQ_TOP + 0.002f), RGBA(255, 255, 250), RGBA(255, 255, 250));
     }
-    // on the desk: a laptop (left), a lamp (right)
-    hqBox(V3(-1.94f, 0.62f, HQ_TOP), V3(-1.66f, 0.84f, HQ_TOP + 0.015f), RGBA(60, 62, 70));
-    hqQuad(V3(-1.94f, 0.84f, HQ_TOP + 0.015f), V3(-1.66f, 0.84f, HQ_TOP + 0.015f), V3(-1.66f, 0.90f, HQ_TOP + 0.20f), V3(-1.94f, 0.90f, HQ_TOP + 0.20f), RGBA(40, 70, 110), RGBA(80, 130, 190));
-    hqBox(V3(1.75f, 1.12f, HQ_TOP), V3(1.87f, 1.24f, HQ_TOP + 0.02f), RGBA(40, 40, 44));
-    hqBox(V3(1.80f, 1.17f, HQ_TOP + 0.02f), V3(1.82f, 1.19f, HQ_TOP + 0.42f), RGBA(180, 160, 90));
-    hqBox(V3(1.70f, 1.08f, HQ_TOP + 0.40f), V3(1.92f, 1.28f, HQ_TOP + 0.48f), RGBA(30, 60, 40));
-    // the principal's chair behind the desk
-    hqBox(V3(-0.28f, 2.55f, 0.42f), V3(0.28f, 3.05f, 0.50f), RGBA(96, 54, 34));
-    hqBox(V3(-0.28f, 2.98f, 0.50f), V3(0.28f, 3.08f, 1.05f), RGBA(96, 54, 34));
-    hqBox(V3(-0.04f, 2.76f, 0), V3(0.04f, 2.84f, 0.42f), RGBA(90, 92, 98));
-    hqBox(V3(-0.28f, 2.52f, 0), V3(0.28f, 3.08f, 0.05f), RGBA(60, 62, 68));
-    // the trophy cabinet on the right wall: glass-fronted shelves of gold cups
-    hqBox(V3(W - 0.55f, -2.6f, 0), V3(W - 0.02f, 1.2f, 2.4f), RGBA(46, 32, 24));
-    for (int s = 0; s < 4; s++) {
-        float z = 0.3f + s * 0.52f;
-        hqBox(V3(W - 0.56f, -2.5f, z), V3(W - 0.08f, 1.1f, z + 0.03f), RGBA(150, 150, 160));
-        for (int k = 0; k < 6; k++) {
-            float y = -2.25f + k * 0.58f, hh = 0.18f + ((k + s) % 3) * 0.06f;
-            hqBox(V3(W - 0.40f, y - 0.06f, z + 0.03f), V3(W - 0.28f, y + 0.06f, z + 0.07f), RGBA(60, 50, 40));
-            hqBox(V3(W - 0.38f, y - 0.03f, z + 0.07f), V3(W - 0.30f, y + 0.03f, z + 0.07f + hh), RGBA(230, 185, 60));
-            hqBox(V3(W - 0.41f, y - 0.07f, z + 0.03f + hh), V3(W - 0.27f, y + 0.07f, z + 0.10f + hh), RGBA(250, 205, 80));
-        }
+    // on the desk: a slim silver laptop (no paper, no clutter)
+    hqBox(V3(-1.62f, 0.66f, HQ_TOP + 0.001f), V3(-1.36f, 0.86f, HQ_TOP + 0.012f), RGBA(206, 210, 215));
+    hqQuad(V3(-1.62f, 0.86f, HQ_TOP + 0.012f), V3(-1.36f, 0.86f, HQ_TOP + 0.012f), V3(-1.36f, 0.91f, HQ_TOP + 0.19f), V3(-1.62f, 0.91f, HQ_TOP + 0.19f), RGBA(150, 158, 168), RGBA(190, 198, 206));
+    // the chair: a white shell on a slim steel column
+    hqBox(V3(-0.26f, 2.62f, 0.46f), V3(0.26f, 3.02f, 0.53f), RGBA(240, 242, 245));
+    hqBox(V3(-0.03f, 2.56f, 0.53f), V3(0.03f, 3.06f, 0.60f), steel);            // (the back's spine: a gap under it)
+    hqBox(V3(-0.24f, 2.72f, 0.60f), V3(0.24f, 3.06f, 1.04f), RGBA(244, 246, 248));
+    hqBox(V3(-0.03f, 2.54f, 0.10f), V3(0.03f, 2.62f, 0.46f), steel);
+    hqBox(V3(-0.30f, 2.50f, 0), V3(0.30f, 2.56f, 0.10f), RGBA(132, 138, 146));
+    // a low floating cabinet under the trophies: white, handleless, a shadow gap under it
+    hqBox(V3(W - 0.38f, -1.92f, 0.14f), V3(W - 0.01f, 0.72f, 0.52f), lacquer);
+    hqQuad(V3(W - 0.39f, -1.92f, 0.14f), V3(W - 0.39f, 0.72f, 0.14f), V3(W - 0.39f, 0.72f, 0.16f), V3(W - 0.39f, -1.92f, 0.16f), RGBA(196, 200, 205), RGBA(196, 200, 205));
+    hqQuad(V3(W - 0.03f, -0.60f, 0.16f), V3(W - 0.03f, -0.58f, 0.16f), V3(W - 0.03f, -0.58f, 0.52f), V3(W - 0.03f, -0.60f, 0.52f), RGBA(206, 210, 215), RGBA(206, 210, 215));
+    hqQuad(V3(W - 0.50f, -2.00f, 0.004f), V3(W - 0.004f, -2.00f, 0.004f), V3(W - 0.004f, 0.80f, 0.004f), V3(W - 0.50f, 0.80f, 0.004f), RGBA(219, 223, 227), RGBA(214, 218, 222));
+    // the right wall: a shallow lit recess with three trophies (no cabinet, no framed board)
+    const float ny0 = -2.0f, ny1 = 0.8f, nz0 = 1.05f, nz1 = 2.45f;
+    hqQuad(V3(W - 0.001f, ny0, nz0), V3(W - 0.001f, ny1, nz0), V3(W - 0.001f, ny1, nz1), V3(W - 0.001f, ny0, nz1), RGBA(238, 240, 243), RGBA(243, 245, 247));
+    hqQuad(V3(W - 0.001f, ny0, nz0), V3(W - 0.001f, ny1, nz0), V3(W - 0.001f, ny1, nz0 + 0.02f), V3(W - 0.001f, ny0, nz0 + 0.02f), reveal, reveal);
+    hqQuad(V3(W - 0.001f, ny0, nz1 - 0.02f), V3(W - 0.001f, ny1, nz1 - 0.02f), V3(W - 0.001f, ny1, nz1), V3(W - 0.001f, ny0, nz1), reveal, reveal);
+    hqQuad(V3(W - 0.02f, ny0, nz1 - 0.035f), V3(W - 0.02f, ny1, nz1 - 0.035f), V3(W - 0.02f, ny1, nz1 - 0.02f), V3(W - 0.02f, ny0, nz1 - 0.02f), RGBA(255, 255, 250), RGBA(255, 255, 250));
+    hqBox(V3(W - 0.30f, ny0 + 0.10f, 1.45f), V3(W - 0.005f, ny1 - 0.10f, 1.48f), RGBA(214, 223, 229));
+    for (int k = 0; k < 3; k++) {
+        float y = -1.55f + k * 0.85f;
+        hqBox(V3(W - 0.20f, y - 0.07f, 1.48f), V3(W - 0.10f, y + 0.07f, 1.52f), RGBA(240, 242, 245));
+        hqBox(V3(W - 0.16f, y - 0.030f, 1.52f), V3(W - 0.14f, y + 0.030f, 1.78f), RGBA(214, 176, 92));
+        hqBox(V3(W - 0.205f, y - 0.050f, 1.78f), V3(W - 0.095f, y + 0.050f, 1.86f), RGBA(228, 192, 108));
     }
-    // the class posters at the ends of the pit wall's screen bank (the game prints the class on them)
-    for (int e = 0; e < ERA_COUNT; e++) {
-        float x = e == 0 ? -7.0f : 7.0f;
-        hqBox(V3(x - 0.60f, D - 0.06f, 1.05f), V3(x + 0.60f, D - 0.01f, 2.25f), RGBA(20, 20, 22));
-    }
-    // ---- the pit wall: the bank of monitors on the far wall (the console screen in the middle)
+    // ---- the five flush screens on the far wall (their frames are part of the room): the console's is
+    // the middle one. Slim aluminium rims, black glass, nothing framed around them
     auto screen = [&](float x0, float x1, float z0, float z1) {
-        hqBox(V3(x0 - 0.05f, D - 0.08f, z0 - 0.05f), V3(x1 + 0.05f, D, z1 + 0.05f), RGBA(26, 28, 32));
-        hqQuad(V3(x0, D - 0.09f, z0), V3(x1, D - 0.09f, z0), V3(x1, D - 0.09f, z1), V3(x0, D - 0.09f, z1), RGBA(16, 24, 36), RGBA(20, 30, 44));
+        hqBox(V3(x0 - 0.03f, D - 0.08f, z0 - 0.03f), V3(x1 + 0.03f, D, z1 + 0.03f), RGBA(214, 218, 223));
+        hqQuad(V3(x0, D - 0.09f, z0), V3(x1, D - 0.09f, z0), V3(x1, D - 0.09f, z1), V3(x0, D - 0.09f, z1), RGBA(14, 17, 22), RGBA(19, 23, 30));
     };
     screen(-1.60f, 1.60f, 1.12f, 2.86f);     // the console screen: the one you can use
     screen(-4.60f, -3.00f, 1.40f, 2.50f);    // timing
     screen(3.00f, 4.60f, 1.40f, 2.50f);      // team history
     screen(-6.00f, -5.00f, 1.50f, 2.30f);    // records
     screen(5.00f, 6.00f, 1.50f, 2.30f);      // the circuit
-    // the console: a counter under the screens, a keyboard on it
-    hqBox(V3(-1.90f, D - 0.55f, 0), V3(1.90f, D - 0.10f, 0.95f), RGBA(40, 44, 52));
-    hqBox(V3(-1.95f, D - 0.57f, 0.95f), V3(1.95f, D - 0.08f, 1.00f), RGBA(70, 76, 86));
-    hqBox(V3(-0.55f, D - 0.48f, 1.00f), V3(0.55f, D - 0.24f, 1.03f), RGBA(24, 26, 30));
-    // the way out to the garage, in the near wall: a door with a sign over it
-    hqBox(V3(-1.05f, -D, 0), V3(1.05f, -D + 0.04f, 2.35f), RGBA(58, 62, 72));
-    hqBox(V3(-1.15f, -D, 2.35f), V3(1.15f, -D + 0.06f, 2.50f), RGBA(255, 150, 40));
+    // the console: a white counter, a black glass top, a keyboard -- clean, nothing on the front
+    hqBox(V3(-1.90f, D - 0.55f, 0.10f), V3(1.90f, D - 0.10f, 0.90f), lacquer);
+    hqBox(V3(-1.94f, D - 0.57f, 0.90f), V3(1.94f, D - 0.08f, 0.94f), RGBA(24, 27, 32));
+    hqBox(V3(-0.55f, D - 0.48f, 0.94f), V3(0.55f, D - 0.24f, 0.955f), RGBA(18, 20, 24));
+    hqQuad(V3(-1.90f, D - 0.56f, 0.10f), V3(1.90f, D - 0.56f, 0.10f), V3(1.90f, D - 0.56f, 0.12f), V3(-1.90f, D - 0.56f, 0.12f), RGBA(255, 255, 250), RGBA(255, 255, 250));   // the toe-kick light
+    // the way out to the garage: a flush white door with a slim steel handle and a green exit light
+    hqQuad(V3(-1.05f, -D + 0.012f, 0.05f), V3(1.05f, -D + 0.012f, 0.05f), V3(1.05f, -D + 0.012f, 2.38f), V3(-1.05f, -D + 0.012f, 2.38f), RGBA(240, 242, 245), RGBA(244, 246, 248));
+    hqQuad(V3(-1.05f, -D + 0.014f, 0.05f), V3(-1.03f, -D + 0.014f, 0.05f), V3(-1.03f, -D + 0.014f, 2.38f), V3(-1.05f, -D + 0.014f, 2.38f), RGBA(198, 202, 207), RGBA(198, 202, 207));
+    hqQuad(V3(1.03f, -D + 0.014f, 0.05f), V3(1.05f, -D + 0.014f, 0.05f), V3(1.05f, -D + 0.014f, 2.38f), V3(1.03f, -D + 0.014f, 2.38f), RGBA(198, 202, 207), RGBA(198, 202, 207));
+    hqQuad(V3(-1.05f, -D + 0.014f, 2.36f), V3(1.05f, -D + 0.014f, 2.36f), V3(1.05f, -D + 0.014f, 2.38f), V3(-1.05f, -D + 0.014f, 2.38f), RGBA(198, 202, 207), RGBA(198, 202, 207));
+    hqBox(V3(0.78f, -D + 0.006f, 0.95f), V3(0.82f, -D + 0.03f, 1.30f), RGBA(120, 126, 134));
+    hqBox(V3(-0.07f, -D + 0.010f, 2.40f), V3(0.07f, -D + 0.018f, 2.44f), RGBA(90, 200, 130));   // the exit light
 }
 }   // namespace
 
@@ -2339,12 +2363,13 @@ void Game::drawHQ(float dt) {
     if (!hqBuilt) buildHQ();
     // the camera follows along the desk to the model being looked at
     hqLook += (HQ_CAR_X[hqSel] - hqLook) * (1 - expf(-dt * 4.0f));
-    V3 eye(hqLook * 0.85f + sinf(t * 0.4f) * 0.02f, -0.30f, 1.16f + sinf(t * 0.31f) * 0.008f);
-    V3 target(hqLook, HQ_DESK_Y + 0.25f, HQ_TOP + 0.20f);
+    // (the desk seen from a step back, so the clean room reads behind the model cars)
+    V3 eye(hqLook * 0.85f + sinf(t * 0.4f) * 0.02f, -0.55f, 1.22f + sinf(t * 0.31f) * 0.008f);
+    V3 target(hqLook, HQ_DESK_Y + 0.05f, HQ_TOP + 0.10f);
     V3 fwd = norm(target - eye);
     float fov = 42;
     if (walkMenus) walkMenuCamera(eye, fwd, fov);      // [walk] the office on foot
-    gfx::beginFrame(RGBA(30, 34, 44));
+    gfx::beginFrame(RGBA(228, 231, 234));   // (the white room: a light clear colour behind it)
     M4 proj = M4::perspective(fov, (float)SCREEN_W / SCREEN_H, 0.05f, 120.0f), view = M4::lookDir(V3(0, 0, 0), fwd, Z);
     gfx::setProjection(proj); gfx::setView(view);
     clip::setMatrices(proj, view);
@@ -2354,17 +2379,6 @@ void Game::drawHQ(float dt) {
     clip::drawWorld(hq.data(), (int)hq.size(), M4::translate(V3(0, 0, 0) - eye));
     R.camRight = norm(cross(fwd, Z)); R.camUp = cross(R.camRight, fwd);
     M4 rel = M4::translate(V3(0, 0, 0) - eye);
-    // the posters: the team's colours and the era's year
-    for (int e = 0; e < ERA_COUNT; e++) {
-        float x = e == 0 ? -7.0f : 7.0f;     // the class posters at the ends of the pit wall's screens
-        u32 mn, sc; R.teamColours(&CARS[eraFirstCar(e) + (set.car % TEAMS_PER_ERA)], mn, sc);
-        M4 face = rel * M4::basis(V3(1, 0, 0), Z, V3(0, -1, 0), V3(x, HQ_D - 0.09f, 1.65f));
-        R.quad3D(face, -0.55f, -0.55f, 0.55f, 0.55f, e == hqSel ? RGBA(250, 250, 245) : RGBA(200, 200, 196));
-        R.quad3D(face * M4::translate(V3(0, 0, 0.004f)), -0.55f, -0.55f, 0.55f, -0.15f, mn | 0xFF000000u);
-        R.quad3D(face * M4::translate(V3(0, 0, 0.006f)), -0.55f, -0.19f, 0.55f, -0.15f, sc | 0xFF000000u);
-        R.text3D(face * M4::translate(V3(0, 0.08f, 0.008f)), ERA_SHORT[e], 0.22f, RGBA(30, 30, 34), true);
-    }
-    R.text3D(rel * M4::basis(V3(1, 0, 0), Z, V3(0, -1, 0), V3(0, HQ_D - 0.06f, 3.10f)), "ENDURANCE MOTOR RACING", 0.20f, RGBA(255, 150, 40), true);
     // the model cars: each era's car of the player's team slot, the chosen one turning on its plinth
     for (int e = 0; e < ERA_COUNT; e++) {
         int idx = eraFirstCar(e) + (set.car % TEAMS_PER_ERA);
@@ -2384,7 +2398,13 @@ void Game::drawHQ(float dt) {
     if (screen != SCR_HQ) {
         drawOptionsFlat();
         // the console's line over the category list, as on foot (the pages have their own bottom bars)
-        if (noteT > 0 && optCat < 0) { gfx::setDepthTest(false); gfx::setBlend(true); R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 34, note, GOLD, 0.8f); gfx::setBlend(false); gfx::setDepthTest(true); }
+        if (noteT > 0 && optCat < 0) {
+            gfx::setDepthTest(false); gfx::setBlend(true);
+            float w = R.font.width(note, 0.8f) + 20;
+            gfx::drawFill2D(SCREEN_W / 2 - w / 2, SCREEN_H - 38, w, 16, RGBA(8, 10, 14, 190));
+            R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 34, note, GOLD, 0.8f);
+            gfx::setBlend(false); gfx::setDepthTest(true);
+        }
         if (cfg.showFps) drawFps();
         finishFrame();
         return;

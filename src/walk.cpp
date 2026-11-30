@@ -225,12 +225,12 @@ void walkHud(Renderer& R, const char* prompt, const char* help, const char* info
     if (prompt && *prompt) {
         char b[96]; snprintf(b, sizeof b, "X   %s", prompt);
         float w = R.font.width(b, 0.95f) + 28;
-        gfx::drawFill2D(SCREEN_W / 2 - w / 2, SCREEN_H - 58, w, 22, RGBA(0, 0, 0, 170));
+        gfx::drawFill2D(SCREEN_W / 2 - w / 2, SCREEN_H - 58, w, 22, RGBA(0, 0, 0, 205));
         gfx::drawFill2D(SCREEN_W / 2 - w / 2, SCREEN_H - 58, w, 2, W_ACC);
         R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 55, b, W_ACC, 0.95f);
     }
     if (help && *help) {
-        gfx::drawFill2D(0, SCREEN_H - 18, SCREEN_W, 18, RGBA(0, 0, 0, 140));
+        gfx::drawFill2D(0, SCREEN_H - 18, SCREEN_W, 18, RGBA(0, 0, 0, 205));
         R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 15, help, W_DIM, 0.6f);
     }
     gfx::setBlend(false); gfx::setDepthTest(true);
@@ -241,6 +241,9 @@ static void label3D(Renderer& R, const V3& at, const V3& eye, const V3& fwd, con
     M4 face = M4::translate(at - eye) * M4::basis(R.camRight, R.camUp, fwd * -1.0f, V3(0, 0, 0));
     float d = len(at - eye);
     float h = (active ? 0.20f : 0.14f) * fmaxf(1.0f, d / 6.0f);     // (far ones a little bigger, to stay readable)
+    // a dark plate under the words: the headquarters' walls are white, so white text needs it
+    float w = (float)R.font.width(s) * (h / (float)R.font.lineH);
+    R.quad3D(face * M4::translate(V3(0, 0, -0.004f)), -w * 0.5f - h * 0.35f, -h * 0.62f, w * 0.5f + h * 0.35f, h * 0.62f, RGBA(8, 10, 14, 175));
     R.text3D(face, s, h, active ? W_GOLD : W_WHITE, true);
 }
 
@@ -379,9 +382,9 @@ void Game::drawWalkHub(const V3& eye, const V3& fwd) {
 }
 
 // ------------------------------------------------------------------ headquarters on foot
-// The team's trackside headquarters: one big room over the pit lane. The long window on the left looks
-// out at the circuit; the pit wall's bank of screens is on the far wall, and in front of it the console --
-// the one monitor you can use: your class, and the settings. The room and the screen frames are built
+// The team's trackside headquarters: one clean room over the pit lane. White wallpaper, a pale stone
+// floor, full-height glass on the circuit, five flush screens on the far wall and the console under them
+// (the one screen you can use: your class, and the settings). The room and the screen frames are built
 // once (menu.cpp buildHQ); only the words on the screens are drawn each frame.
 void Game::walkHQLayout() {
     Walker& w = walker;
@@ -389,7 +392,6 @@ void Game::walkHQLayout() {
     w.minX = -7.6f; w.maxX = 7.6f; w.minY = -6.1f; w.maxY = 6.1f; w.ceiling = 3.6f;
     w.boxes.push_back({-1.98f, 0.5f, 1.98f, 1.4f, 0.76f});     // the principal's desk (walk round it)
     w.boxes.push_back({-0.3f, 2.5f, 0.3f, 3.1f, 1.05f});       // the chair behind it
-    w.boxes.push_back({7.45f, -2.6f, 7.98f, 1.2f, 2.4f});      // the trophy cabinet
     w.boxes.push_back({-1.90f, 5.95f, 1.90f, 6.42f, 0.95f});   // the console counter
     w.stations.push_back({0.0f, 5.30f, 1.35f, WST_CONSOLE, "TEAM CONSOLE", 1.10f});
     if (hqChosen) w.stations.push_back({0.0f, -5.75f, 1.15f, WST_LIST, "MAIN MENU", 1.20f});
@@ -549,7 +551,13 @@ void Game::drawWalkHQ(const V3& eye, const V3& fwd) {
         gfx::setBlend(false); gfx::setDepthWrite(true);
     }
     // what the headquarters is saying (the voice's words: the clip, or just these while it isn't made)
-    if (noteT > 0) { gfx::setDepthTest(false); gfx::setBlend(true); R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 34, note, W_GOLD, 0.8f); gfx::setBlend(false); gfx::setDepthTest(true); }
+    if (noteT > 0) {
+        gfx::setDepthTest(false); gfx::setBlend(true);
+        float w = R.font.width(note, 0.8f) + 20;      // (a dark pill: the room is white now)
+        gfx::drawFill2D(SCREEN_W / 2 - w / 2, SCREEN_H - 38, w, 16, RGBA(8, 10, 14, 190));
+        R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 34, note, W_GOLD, 0.8f);
+        gfx::setBlend(false); gfx::setDepthTest(true);
+    }
 }
 
 // ------------------------------------------------------------------ the R&D headquarters on foot
@@ -955,7 +963,13 @@ void Game::drawWalkRnd() {
                 walker.run ? "Move: d-pad / left stick   L: walk   Right stick: look   X: use   O: team screens"
                            : "Move: d-pad / left stick   L: run   Right stick: look   X: use   O: team screens", info);
     }
-    if (noteT > 0) { gfx::setDepthTest(false); gfx::setBlend(true); R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 34, note, W_GOLD, 0.8f); gfx::setBlend(false); gfx::setDepthTest(true); }
+    if (noteT > 0) {
+        gfx::setDepthTest(false); gfx::setBlend(true);
+        float w = R.font.width(note, 0.8f) + 20;      // (a dark pill: the room is white now)
+        gfx::drawFill2D(SCREEN_W / 2 - w / 2, SCREEN_H - 38, w, 16, RGBA(8, 10, 14, 190));
+        R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 34, note, W_GOLD, 0.8f);
+        gfx::setBlend(false); gfx::setDepthTest(true);
+    }
     if (cfg.showFps) drawFps();
     finishFrame();
 }
@@ -1480,7 +1494,7 @@ void Game::drawPlans() {
         R.font.drawCentre(SCREEN_W / 2, y0 + 196, l2, RGBA(150, 210, 255), 0.5f);
     }
     R.font.drawCentre(SCREEN_W / 2, y0 + h - 10, "In the race: the PIT RADIO (right stick left, or hold SELECT) calls a plan", W_DIM, 0.5f);
-    gfx::drawFill2D(0, SCREEN_H - 18, SCREEN_W, 18, RGBA(0, 0, 0, 140));
+    gfx::drawFill2D(0, SCREEN_H - 18, SCREEN_W, 18, RGBA(0, 0, 0, 205));
     R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 15, "UP/DOWN  row     LEFT/RIGHT  change     X  select     O  back to the pits", W_DIM, 0.6f);
     gfx::setBlend(false); gfx::setDepthTest(true);
 }
@@ -1619,7 +1633,13 @@ void Game::drawWalkPit() {
         walkHud(R, prompt, walker.run ? "Move: d-pad / left stick   L: walk   Right stick: look   X: use   START: pause"
                                       : "Move: d-pad / left stick   L: run   Right stick: look   X: use   START: pause", info);
     }
-    if (noteT > 0) { gfx::setDepthTest(false); gfx::setBlend(true); R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 34, note, W_GOLD, 0.8f); gfx::setBlend(false); gfx::setDepthTest(true); }
+    if (noteT > 0) {
+        gfx::setDepthTest(false); gfx::setBlend(true);
+        float w = R.font.width(note, 0.8f) + 20;      // (a dark pill: the room is white now)
+        gfx::drawFill2D(SCREEN_W / 2 - w / 2, SCREEN_H - 38, w, 16, RGBA(8, 10, 14, 190));
+        R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 34, note, W_GOLD, 0.8f);
+        gfx::setBlend(false); gfx::setDepthTest(true);
+    }
     if (cfg.showFps) drawFps();
     finishFrame();
 }

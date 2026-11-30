@@ -231,6 +231,15 @@ int main(int argc, char** argv) {
         { int ids[12]; int n = g.optRows(ids); for (int i = 0; i < n; i++) if (ids[i] == 27) g.sel = i; }
         press(g, &Pad::cross);                     // (Music)
         for (int i = 0; i < 8; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_music");
+        g.screen = SCR_HQ; g.walkMenus = true; g.hqMenu = false;   // (back to the room after the settings)
+        g.noteT = 0; g.note[0] = 0;
+        g.walker.place(-2.0f, -1.0f, 0.0f);        // (the right wall: the cabinet and the trophy niche)
+        for (int i = 0; i < 10; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_wall");
+        g.walker.place(0.0f, -3.2f, 4.712f);        // (the way out, behind the desk)
+        for (int i = 0; i < 10; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_door");
+        // the desk view (not on foot): the same clean room
+        g.walkMenus = false; g.screen = SCR_HQ; g.hqMenu = false;
+        for (int i = 0; i < 10; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hq_desk");
         return 0;
     }
     if (mode == "hqvoice") {

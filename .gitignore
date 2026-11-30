@@ -22,3 +22,5 @@ trophies.sav
 *.gst
 fl_test
 emr_gl
+# Local secrets written by `elevenlabs onboard`
+/.env

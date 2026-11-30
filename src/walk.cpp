@@ -394,6 +394,16 @@ void Game::walkHQLayout() {
     w.stations.push_back({-3.85f, 1.6f, 0.9f, WST_HISTORY, "TEAM HISTORY", 1.75f});
     hqHistLoaded = hqHist.load(eraSave("career", era));
     w.place(0.0f, -2.3f, PI_ * 0.5f);
+    hqSay("office", "The cars on the desk are your classes. Pick the one you want to race.");
+}
+
+// a voice in the headquarters: a person in the room, not the radio (no filter), on the garage's voice
+// channel -- DATA/sfx/hq_<clip>.raw. The words show on the screen while it speaks; a clip that isn't
+// made yet is skipped and only the words show (the same as the engineer's radio)
+void Game::hqSay(const char* clip, const char* subtitle) {
+    if (subtitle) { snprintf(note, sizeof note, "%s", subtitle); noteT = 4.0f; }
+    snprintf(hqClip, sizeof hqClip, "hq_%s", clip);
+    sound::voice(hqClip);
 }
 
 void Game::updateWalkHQ(float dt, const Pad& p) {
@@ -403,20 +413,30 @@ void Game::updateWalkHQ(float dt, const Pad& p) {
     if (walker.nearSt >= 0 && walker.stations[walker.nearSt].id < ERA_COUNT) hqSel = walker.stations[walker.nearSt].id;
     if (use && t > 0.3f) {
         int id = walker.stations[walker.nearSt].id;
-        if (id == WST_RECORDS) { screen = SCR_RECORDS; recFrom = SCR_HQ; recTrack = set.track; recSes = 0; recCls = era; walkList = false; return; }
+        if (id == WST_RECORDS) {
+            hqSay("records", "Records. The best laps in this class at this circuit.");
+            screen = SCR_RECORDS; recFrom = SCR_HQ; recTrack = set.track; recSes = 0; recCls = era; walkList = false;
+            return;
+        }
         if (id == WST_HISTORY) {
             // the team screen's history page (the career of this class), if there is one
             if (career.load(eraSave("career", era))) {
+                hqSay("history", "Team history. Our seasons, wins and podiums.");
                 careerMode = true; champMode = false; career.apply(); careerLivery();
                 screen = SCR_CAREER; careerPage = 6; sel = 0; t = 0; walker.scene = -1;
-            } else { snprintf(note, sizeof note, "No career in this class yet"); noteT = 2.5f; }
+            } else hqSay("no_career", "No career in this class yet. Start one and it shows up here.");
             return;
         }
-        if (id < ERA_COUNT) chooseEra(id);
+        if (id < ERA_COUNT) { hqSay("era", "That's our class, then. Good choice."); chooseEra(id); }
+        else hqSay("garage", "The garage is through that door. Let's get to work.");
         screen = SCR_TITLE; sel = 0; t = 0; walkList = false; walker.scene = -1;   // (the garage: in at the door)
         return;
     }
-    if (pressed(p, &Pad::circle) && hqChosen) { screen = SCR_TITLE; sel = 0; t = 0; walkList = false; walker.scene = -1; return; }
+    if (pressed(p, &Pad::circle) && hqChosen) {
+        hqSay("garage", "The garage is through that door. Let's get to work.");
+        screen = SCR_TITLE; sel = 0; t = 0; walkList = false; walker.scene = -1;
+        return;
+    }
     if (cfg.attractOn && idle > cfg.attract && !aiDrivesPlayer) { idle = 0; introBegin(1); }
 }
 
@@ -461,6 +481,416 @@ void Game::drawWalkHQ(const V3& eye, const V3& fwd) {
         label3D(R, at + V3(0, 0, 0.22f), eye, fwd, s.label, on);
         gfx::setBlend(false); gfx::setDepthWrite(true);
     }
+    // what the headquarters is saying (the voice's words: the clip, or just these while it isn't made)
+    if (noteT > 0) { gfx::setDepthTest(false); gfx::setBlend(true); R.font.drawCentre(SCREEN_W / 2, 30, note, W_GOLD, 0.8f); gfx::setBlend(false); gfx::setDepthTest(true); }
+}
+
+// ------------------------------------------------------------------ the R&D headquarters on foot
+// A building of its own beyond the factory: the office where the projects are run, and the four test
+// rigs around it -- the wind tunnel, the simulator, the machine shop and the test bench. Each rig runs
+// one test day between races (Career::runTest) and its machinery works while it does: the tunnel's fan
+// and smoke over the car, the simulator's laps, the mill's sparks, the engine on the bench.
+static const float RND_TEST_LEN = 9.0f;      // how long a test run shows on the rigs (seconds)
+// the four rigs, in RDT_* order (career.h): the station each stands at (walk.h) and its label
+struct RndRigDef { int id; float x, y, r, labelZ; const char* label; };
+static const RndRigDef RND_RIGS[RDT_COUNT] = {
+    {WST_RND_TUNNEL,  0.0f,  2.45f, 1.35f, 2.9f, "WIND TUNNEL"},
+    {WST_RND_SIM,     8.6f,  3.60f, 1.15f, 2.5f, "SIMULATOR"},
+    {WST_RND_SHOP,    8.4f, -1.70f, 1.20f, 2.3f, "MACHINE SHOP"},
+    {WST_RND_DYNO,   -3.8f, -2.20f, 1.15f, 2.3f, "TEST BENCH"},
+};
+static int rndRig(int station) {             // the RDT_* rig standing at a station (else -1)
+    for (int i = 0; i < RDT_COUNT; i++) if (RND_RIGS[i].id == station) return i;
+    return -1;
+}
+
+namespace {
+std::vector<WorldVertex> rndGeom;
+bool rndBuilt = false;
+u32 shadeR(u32 c, float k) { return RGBA((int)((c & 255) * k), (int)(((c >> 8) & 255) * k), (int)(((c >> 16) & 255) * k)); }
+
+void rq(const V3& a, const V3& b, const V3& c, const V3& d, u32 ca, u32 cb) {
+    WorldVertex A{0, 0, ca, a.x, a.y, a.z}, B{0, 0, ca, b.x, b.y, b.z}, C{0, 0, cb, c.x, c.y, c.z}, D{0, 0, cb, d.x, d.y, d.z};
+    WorldVertex v[6] = {A, B, C, A, C, D};
+    for (int i = 0; i < 6; i++) rndGeom.push_back(v[i]);
+}
+// a box on the ground: its five faces (no bottom), each lit by which way it faces
+void rb(const V3& lo, const V3& hi, u32 col) {
+    V3 c[8];
+    for (int i = 0; i < 8; i++) c[i] = V3(i & 1 ? hi.x : lo.x, i & 2 ? hi.y : lo.y, i & 4 ? hi.z : lo.z);
+    static const int F[5][4] = {{4, 5, 7, 6}, {1, 3, 7, 5}, {0, 4, 6, 2}, {2, 6, 7, 3}, {0, 1, 5, 4}};
+    static const float L[5] = {1.0f, 0.85f, 0.7f, 0.78f, 0.62f};
+    for (int f = 0; f < 5; f++) {
+        u32 k = shadeR(col, L[f]);
+        const int* q = F[f];
+        int idx[6] = {q[0], q[1], q[2], q[0], q[2], q[3]};
+        for (int i : idx) rndGeom.push_back(WorldVertex{0, 0, k, c[i].x, c[i].y, c[i].z});
+    }
+}
+// a line on a screen: the face's local frame (x along the screen, y up, z out towards us)
+void rs(Renderer& R, const M4& face, float y, const char* s, float size, u32 col) {
+    R.text3D(face * M4::translate(V3(0, y, 0.008f)), s, size, col, true);
+}
+
+void rndBuild() {
+    rndBuilt = true; rndGeom.clear();
+    const float W = 12, D = 9, H = 6, door = 1.15f;
+    const u32 FLOOR = RGBA(98, 102, 110), WALL = RGBA(196, 200, 208), WALLD = RGBA(150, 154, 162);
+    const u32 DESK = RGBA(120, 78, 48), METAL = RGBA(120, 126, 136), DARK = RGBA(38, 40, 46), RED = RGBA(190, 40, 36);
+    // the floor in strips, and the walkway in from the door
+    for (int i = 0; i < 8; i++) {
+        float x0 = -W + i * 3.0f, x1 = x0 + 3.0f;
+        u32 c = shadeR(FLOOR, 0.86f + 0.14f * (i % 2));
+        rq(V3(x0, -D, 0), V3(x1, -D, 0), V3(x1, D, 0), V3(x0, D, 0), shadeR(c, 1.08f), shadeR(c, 0.8f));
+    }
+    rq(V3(-1.2f, -D, 0.004f), V3(1.2f, -D, 0.004f), V3(1.2f, 1.2f, 0.004f), V3(-1.2f, 1.2f, 0.004f), RGBA(226, 168, 42), RGBA(226, 168, 42));
+    // the walls (the south one has the way out to the team's screen) and the ceiling's lights
+    rq(V3(-W, D, 0), V3(W, D, 0), V3(W, D, H), V3(-W, D, H), WALLD, WALL);
+    rq(V3(-W, -D, 0), V3(-W, D, 0), V3(-W, D, H), V3(-W, -D, H), shadeR(WALLD, 0.85f), shadeR(WALL, 0.85f));
+    rq(V3(W, -D, 0), V3(W, D, 0), V3(W, D, H), V3(W, -D, H), shadeR(WALLD, 0.92f), shadeR(WALL, 0.92f));
+    for (int s = -1; s <= 1; s += 2)
+        rq(V3(s * W, -D, 0), V3(s * door, -D, 0), V3(s * door, -D, H), V3(s * W, -D, H), shadeR(WALLD, 0.7f), shadeR(WALL, 0.7f));
+    rq(V3(-door, -D, 2.5f), V3(door, -D, 2.5f), V3(door, -D, H), V3(-door, -D, H), shadeR(WALL, 0.65f), shadeR(WALL, 0.7f));
+    rq(V3(-W, -D, H), V3(W, -D, H), V3(W, D, H), V3(-W, D, H), RGBA(50, 52, 60), RGBA(44, 46, 54));
+    for (int i = -1; i <= 1; i++)
+        rq(V3(i * 6.0f - 0.25f, -7.6f, H - 0.03f), V3(i * 6.0f + 0.25f, -7.6f, H - 0.03f), V3(i * 6.0f + 0.25f, 7.6f, H - 0.03f), V3(i * 6.0f - 0.25f, 7.6f, H - 0.03f), RGBA(255, 255, 245), RGBA(255, 255, 245));
+    // ---- the R&D office, down the west wall: the desk, its monitors, the whiteboard of projects
+    rb(V3(-11.4f, -3.7f, 0), V3(-10.2f, -0.9f, 0.78f), DESK);
+    rb(V3(-11.3f, -3.2f, 0.78f), V3(-11.1f, -2.5f, 1.12f), DARK);
+    rb(V3(-11.3f, -1.9f, 0.78f), V3(-11.1f, -1.2f, 1.12f), DARK);
+    rb(V3(-11.4f, 0.2f, 0), V3(-10.4f, 0.55f, 0.55f), RGBA(62, 64, 72));
+    rb(V3(-11.95f, 0.9f, 1.15f), V3(-11.88f, 3.9f, 2.75f), RGBA(238, 238, 240));
+    rb(V3(-9.9f, -3.1f, 0), V3(-9.4f, -2.5f, 0.48f), RGBA(58, 62, 72));
+    rb(V3(-9.9f, -2.55f, 0.48f), V3(-9.4f, -2.3f, 1.05f), RGBA(58, 62, 72));
+    rb(V3(-9.9f, -0.9f, 0), V3(-9.4f, -0.3f, 0.48f), RGBA(58, 62, 72));
+    rb(V3(-9.9f, -1.35f, 0.48f), V3(-9.4f, -1.1f, 1.05f), RGBA(58, 62, 72));
+    // ---- the wind tunnel across the middle of the hall: an enclosed test section, the fan at the back
+    rb(V3(-3.4f, 3.2f, -0.2f), V3(3.4f, 8.8f, 0.28f), RGBA(68, 72, 80));
+    rb(V3(-3.55f, 3.2f, 0.28f), V3(-3.4f, 8.8f, 3.95f), RGBA(146, 152, 162));
+    rb(V3(3.4f, 3.2f, 0.28f), V3(3.55f, 8.8f, 3.95f), RGBA(146, 152, 162));
+    rb(V3(-3.55f, 3.2f, 3.8f), V3(3.55f, 8.8f, 3.95f), RGBA(118, 124, 134));
+    rq(V3(-3.55f, 3.2f, 3.8f), V3(3.55f, 3.2f, 3.8f), V3(3.55f, 8.8f, 3.8f), V3(-3.55f, 8.8f, 3.8f), RGBA(188, 194, 202), RGBA(152, 158, 166));   // its ceiling, seen from inside
+    rb(V3(-3.55f, 8.6f, 0.28f), V3(3.55f, 8.8f, 3.95f), RGBA(94, 100, 110));
+    rb(V3(-1.5f, 4.2f, 0.28f), V3(1.5f, 8.5f, 0.34f), RGBA(28, 30, 34));
+    for (int i = 0; i < 5; i++) {
+        float y = 3.6f + i * 1.1f;
+        rb(V3(-3.5f, y, 0.3f), V3(-3.42f, y + 0.08f, 3.9f), RGBA(255, 150, 40));
+        rb(V3(3.42f, y, 0.3f), V3(3.5f, y + 0.08f, 3.9f), RGBA(255, 150, 40));
+    }
+    rb(V3(3.8f, 2.9f, 0), V3(4.9f, 3.6f, 1.0f), METAL);
+    // ---- the simulator in the north-east corner: the platform, the screen rig, the seat and wheel
+    rb(V3(6.3f, 2.6f, 0), V3(10.9f, 8.4f, 0.14f), RGBA(46, 50, 58));
+    rb(V3(6.6f, 7.9f, 0.14f), V3(6.8f, 8.1f, 3.2f), METAL);
+    rb(V3(10.4f, 7.9f, 0.14f), V3(10.6f, 8.1f, 3.2f), METAL);
+    rb(V3(6.6f, 7.9f, 3.1f), V3(10.6f, 8.1f, 3.25f), METAL);
+    for (int k = 0; k < 3; k++) rb(V3(7.0f + k * 1.3f, 7.78f, 1.75f), V3(8.2f + k * 1.3f, 7.86f, 2.95f), DARK);
+    rb(V3(8.0f, 5.5f, 0.14f), V3(9.0f, 6.2f, 0.55f), RGBA(40, 44, 52));
+    rb(V3(8.0f, 6.05f, 0.55f), V3(9.0f, 6.25f, 1.25f), RGBA(40, 44, 52));
+    rb(V3(8.35f, 5.0f, 0.14f), V3(8.65f, 5.2f, 1.05f), METAL);
+    rb(V3(8.1f, 4.8f, 1.0f), V3(8.9f, 5.1f, 1.35f), DARK);
+    rb(V3(8.2f, 4.4f, 0.14f), V3(8.8f, 4.9f, 0.3f), RGBA(70, 74, 84));
+    rb(V3(5.6f, 3.2f, 0), V3(6.2f, 4.4f, 1.9f), RGBA(70, 76, 88));
+    // ---- the machine shop in the south-east corner: the bench, the mill, the lathe, the parts rack
+    rb(V3(10.1f, -7.0f, 0.78f), V3(11.5f, -1.0f, 0.88f), RGBA(122, 100, 70));
+    rb(V3(10.2f, -6.9f, 0), V3(11.4f, -6.7f, 0.78f), METAL);
+    rb(V3(10.2f, -1.3f, 0), V3(11.4f, -1.1f, 0.78f), METAL);
+    rb(V3(8.9f, -5.8f, 0), V3(9.7f, -5.0f, 1.95f), RGBA(88, 94, 106));
+    rb(V3(8.85f, -5.85f, 1.95f), V3(9.85f, -4.95f, 2.2f), RGBA(68, 74, 86));
+    rb(V3(8.9f, -5.75f, 1.05f), V3(9.9f, -4.95f, 1.15f), METAL);
+    rb(V3(7.1f, -3.8f, 0), V3(9.3f, -2.5f, 0.95f), RGBA(96, 102, 114));
+    rb(V3(7.3f, -3.6f, 0.95f), V3(8.0f, -2.7f, 1.25f), METAL);
+    rb(V3(6.4f, -7.3f, 0), V3(7.2f, -4.2f, 1.9f), RGBA(80, 86, 98));
+    rb(V3(8.3f, -7.3f, 0), V3(9.5f, -6.6f, 1.1f), RED);
+    rb(V3(9.6f, -2.7f, 0.88f), V3(9.9f, -1.9f, 1.35f), DARK);
+    // ---- the test bench in the south-west corner: the engine on its cart, the absorber, the extractor
+    rb(V3(-4.7f, -6.5f, 0), V3(-2.5f, -4.4f, 0.5f), RGBA(64, 68, 78));
+    rb(V3(-4.4f, -6.2f, 0.5f), V3(-3.0f, -4.7f, 1.2f), RGBA(74, 78, 88));
+    for (int k = 0; k < 4; k++) rb(V3(-4.3f + k * 0.32f, -6.3f, 1.2f), V3(-4.15f + k * 0.32f, -4.6f, 1.42f), METAL);
+    rb(V3(-3.1f, -5.2f, 0.5f), V3(-1.7f, -4.6f, 1.05f), RGBA(110, 116, 126));
+    rb(V3(-6.1f, -6.6f, 0), V3(-5.3f, -5.8f, H - 0.06f), RGBA(118, 124, 134));
+    rb(V3(-5.9f, -5.95f, 1.1f), V3(-5.5f, -5.55f, 1.5f), RGBA(58, 62, 70));
+    rb(V3(-3.15f, -3.5f, 0), V3(-2.35f, -3.1f, 1.1f), METAL);
+    // the way out: the frame of the door to the team's screens
+    rb(V3(-1.35f, -9.0f, 0), V3(-1.15f, -8.82f, 2.6f), RGBA(70, 74, 82));
+    rb(V3(1.15f, -9.0f, 0), V3(1.35f, -8.82f, 2.6f), RGBA(70, 74, 82));
+    rb(V3(-1.35f, -8.96f, 2.4f), V3(1.35f, -8.8f, 2.62f), RGBA(70, 74, 82));
+    gfx::flushCache(rndGeom.data(), (int)rndGeom.size() * (int)sizeof(WorldVertex));
+}
+}   // namespace
+
+void Game::walkRndLayout() {
+    Walker& w = walker;
+    w.clear(); w.scene = WALK_RND;
+    w.minX = -12; w.maxX = 12; w.minY = -9; w.maxY = 9; w.ceiling = 6;
+    w.roofs.push_back({-12, -9, 12, 9, 6});
+    w.boxes.push_back({-12.3f, -9, -11.95f, 9, 6});           // west wall
+    w.boxes.push_back({11.95f, -9, 12.3f, 9, 6});             // east wall
+    w.boxes.push_back({-12, 8.9f, 12, 9.3f, 6});              // north wall
+    w.boxes.push_back({-12, -9.3f, -1.15f, -8.9f, 6});        // the south wall, either side of the door
+    w.boxes.push_back({1.15f, -9.3f, 12, -8.9f, 6});
+    w.boxes.push_back({-11.4f, -3.7f, -10.2f, -0.9f, 0.78f}); // the office desk
+    w.boxes.push_back({-11.4f, 0.2f, -10.4f, 0.55f, 0.55f});  // the printer
+    w.boxes.push_back({-9.9f, -3.1f, -9.4f, -2.3f, 1.05f});   // the chairs
+    w.boxes.push_back({-9.9f, -1.35f, -9.4f, -0.3f, 1.05f});
+    w.boxes.push_back({-3.55f, 3.2f, -3.4f, 8.8f, 4});       // the tunnel's west wall
+    w.boxes.push_back({3.4f, 3.2f, 3.55f, 8.8f, 4});          // its east wall
+    w.boxes.push_back({-3.55f, 8.6f, 3.55f, 8.8f, 4});        // the fan wall
+    w.boxes.push_back({-3.55f, 3.2f, 3.55f, 3.4f, 4});        // its glass front
+    w.boxes.push_back({-1.5f, 4.2f, 1.5f, 8.5f, 0.34f});      // the rolling road (a step)
+    w.boxes.push_back({3.8f, 2.9f, 4.9f, 3.6f, 1.0f});        // the tunnel's console
+    w.boxes.push_back({6.3f, 2.6f, 10.9f, 8.4f, 0.14f});      // the simulator's platform (a step)
+    w.boxes.push_back({8.0f, 5.5f, 9.0f, 6.25f, 1.25f});      // its seat
+    w.boxes.push_back({6.6f, 7.9f, 10.6f, 8.1f, 3.2f});       // the screen rig's frame
+    w.boxes.push_back({5.6f, 3.2f, 6.2f, 4.4f, 1.9f});        // the sim's hardware cabinet
+    w.boxes.push_back({10.1f, -7.0f, 11.5f, -1.0f, 0.88f});   // the machine shop's bench
+    w.boxes.push_back({8.85f, -5.85f, 9.85f, -4.95f, 2.2f});  // the mill
+    w.boxes.push_back({7.1f, -3.8f, 9.3f, -2.5f, 1.25f});     // the lathe
+    w.boxes.push_back({6.4f, -7.3f, 7.2f, -4.2f, 1.9f});      // the parts rack
+    w.boxes.push_back({8.3f, -7.3f, 9.5f, -6.6f, 1.1f});      // the tool chest
+    w.boxes.push_back({-4.7f, -6.5f, -2.5f, -4.4f, 0.5f});    // the engine cart
+    w.boxes.push_back({-4.4f, -6.2f, -3.0f, -4.7f, 1.42f});   // the engine
+    w.boxes.push_back({-6.1f, -6.6f, -5.3f, -5.8f, 6});       // the extractor duct
+    w.boxes.push_back({-3.15f, -3.5f, -2.35f, -3.1f, 1.1f});  // the dyno's screen stand
+    w.stations.push_back({-9.3f, -2.3f, 1.15f, WST_RND_OFFICE, "R&D OFFICE", 1.95f});
+    for (const RndRigDef& g : RND_RIGS) w.stations.push_back({g.x, g.y, g.r, g.id, g.label, g.labelZ});
+    w.stations.push_back({0.0f, -8.15f, 1.0f, WST_RND_EXIT, "BACK TO THE TEAM", 2.7f});
+    w.place(0.0f, -6.6f, PI_ * 0.5f);
+    hqSay("rnd_hello", "Research and development. Four rigs, one test day between races.");
+}
+
+int Game::rndRunTest(int station) {
+    int st = rndRig(station);
+    if (st < 0 || !career.active) return -1;
+    int d = career.rdTestDept(st);
+    if (!career.canTest(st)) {
+        const char* clip = "rig_none";
+        if (career.testUsed[st]) { snprintf(note, sizeof note, "That rig's been used since the last race"); clip = "rig_used"; }
+        else if (d >= 0) { snprintf(note, sizeof note, "%s level %d: %d race%s to go", RD_DEPT_NAMES[d], career.rd[d].active + 1, career.rd[d].left, career.rd[d].left == 1 ? "" : "s"); clip = "test_running"; }
+        else snprintf(note, sizeof note, "Nothing in the works for that rig to test");
+        noteT = 3.0f;
+        hqSay(clip);
+        return -1;
+    }
+    int lv = career.rd[d].active + 1;
+    bool research = career.rd[d].research != 0, last = career.rd[d].left <= 1;
+    career.runTest(st);
+    career.apply();
+    career.save(eraSave("career", career.cls));
+    rndStation = station; rndT = 0;
+    const char* clip = "test_running";
+    if (last && research) { snprintf(note, sizeof note, "%s level %d is researched: the build is cheaper now", RD_DEPT_NAMES[d], lv); clip = "test_research"; }
+    else if (last) { snprintf(note, sizeof note, "%s level %d is ready", RD_DEPT_NAMES[d], career.rdLevel(d)); clip = "test_ready"; }
+    else snprintf(note, sizeof note, "%s test: level %d in %d race%s", RD_DEPT_NAMES[d], lv, career.rd[d].left, career.rd[d].left == 1 ? "" : "s");
+    noteT = 4.0f;
+    hqSay(clip);
+    return d;
+}
+
+void Game::updateWalkRnd(float dt, const Pad& p) {
+    if (walker.scene != WALK_RND) walkRndLayout();
+    if (rndStation >= 0 && (rndT += dt) > RND_TEST_LEN) { rndStation = -1; rndT = 0; }
+    bool use = walker.update(dt, p, prev);
+    if (walker.moving || fabsf(p.rstickX) > 0.15f || fabsf(p.rstickY) > 0.15f) idle = 0;
+    // out of the hall, both ways: the R&D page, with the hall's notes cleared (a rig's message belongs
+    // to the rig, not to the page it would otherwise still be showing)
+    auto leave = [&]() {
+        screen = SCR_CAREER; careerPage = 3; sel = RD_DEPTS + 1; careerFromRnd = false; t = 0;
+        walker.scene = -1; note[0] = 0; noteT = 0; rndStation = -1; rndT = 0;
+    };
+    if (pressed(p, &Pad::circle)) { leave(); return; }      // O: back to the team's screens
+    if (!use) return;
+    int id = walker.stations[walker.nearSt].id;
+    if (id == WST_RND_EXIT) { leave(); return; }
+    if (id == WST_RND_OFFICE) {             // the office desk: the project screen, and O comes back here
+        careerFromRnd = true; screen = SCR_CAREER; careerPage = 3; sel = 0; t = 0; walker.scene = -1;
+        note[0] = 0; noteT = 0; rndStation = -1; rndT = 0;
+        hqSay("rnd_office", "Projects. That's where the money goes.");
+        return;
+    }
+    rndRunTest(id);
+}
+
+void Game::drawWalkRnd() {
+    if (!rndBuilt) rndBuild();
+    int carIdx = career.active ? career.carIndex() : eraFirstCar(era % ERA_COUNT);
+    if (carIdx != rndCarShown) { R.freeCarsExcept(carIdx); rndCarShown = carIdx; }
+    V3 eye, target;
+    walker.camera(eye, target);
+    V3 fwd = norm(target - eye);
+    gfx::beginFrame(RGBA(26, 30, 38));
+    M4 proj = M4::perspective(70.0f, (float)SCREEN_W / SCREEN_H, 0.05f, 120.0f), view = M4::lookDir(V3(0, 0, 0), fwd, V3(0, 0, 1));
+    gfx::setProjection(proj); gfx::setView(view); clip::setMatrices(proj, view);
+    gfx::setFog(false, 0, 1, 0);
+    gfx::setDepthTest(true); gfx::setDepthWrite(true); gfx::setBlend(false);
+    gfx::bindTexture(nullptr);
+    clip::drawWorld(rndGeom.data(), (int)rndGeom.size(), M4::translate(V3(0, 0, 0) - eye));
+    R.camRight = norm(cross(fwd, V3(0, 0, 1))); R.camUp = cross(R.camRight, fwd);
+    M4 rel = M4::translate(V3(0, 0, 0) - eye);
+    const bool tun = rndStation == WST_RND_TUNNEL, sim = rndStation == WST_RND_SIM;
+    const bool shop = rndStation == WST_RND_SHOP, dyno = rndStation == WST_RND_DYNO;
+    const float tt = rndT;
+    // ---- the car in the tunnel, on its rolling road, nose to the fan
+    R.drawCarModel(carIdx, rel * M4::translate(V3(0, 6.05f, 0.34f)) * M4::rotZ(PI_ * 0.5f), false);
+    // the fan: a hub and its blades, turning while a test runs
+    {
+        float a = tun ? tt * 16.0f : 0.35f;
+        M4 hub = rel * M4::translate(V3(0, 8.5f, 2.05f));
+        R.box3D(hub, V3(-0.24f, -0.12f, -0.24f), V3(0.24f, 0.12f, 0.24f), RGBA(78, 84, 94));
+        for (int k = 0; k < 6; k++) {
+            M4 b = hub * M4::rotY(a + k * 0.5236f);
+            R.box3D(b, V3(-1.25f, -0.03f, -0.13f), V3(1.25f, 0.03f, 0.13f), RGBA(122, 130, 142));
+        }
+    }
+    // the glass of the test section, and the control room's screen
+    gfx::setBlend(true); gfx::setDepthWrite(false);
+    R.quad3D(rel * M4::basis(V3(1, 0, 0), V3(0, 0, 1), V3(0, -1, 0), V3(0, 3.28f, 2.1f)), -3.4f, -1.78f, 3.4f, 1.78f, RGBA(150, 200, 235, tun ? 52 : 34));
+    if (tun) {      // the smoke, streaking back over the car
+        for (int i = 0; i < 36; i++) {
+            float ph = fmodf(tt * 0.5f + i * 0.137f, 1.0f);
+            float y = 8.3f - ph * 4.4f;
+            float x = -2.9f + fmodf(i * 0.61f, 5.8f);
+            float z = 0.55f + fmodf(i * 0.37f, 2.9f);
+            R.box3D(rel * M4::translate(V3(x, y, z)), V3(-0.02f, 0, -0.02f), V3(0.02f, 0.45f, 0.02f), RGBA(226, 236, 250, 110));
+        }
+    }
+    gfx::setBlend(false); gfx::setDepthWrite(true);
+    {
+        M4 face = rel * M4::basis(V3(1, 0, 0), V3(0, 0, 1), V3(0, -1, 0), V3(4.35f, 2.89f, 1.05f));
+        R.quad3D(face, -0.5f, -0.32f, 0.5f, 0.32f, tun ? RGBA(22, 48, 42) : RGBA(12, 16, 24));
+        char b[24];
+        rs(R, face, 0.17f, "WIND TUNNEL", 0.09f, RGBA(140, 200, 255));
+        snprintf(b, sizeof b, tun ? "%.0f m/s" : "READY", tun ? 44.0f + 20.0f * sinf(tt * 1.7f) : 0.0f);
+        rs(R, face, -0.02f, b, 0.14f, tun ? RGBA(160, 255, 190) : RGBA(150, 170, 190));
+        snprintf(b, sizeof b, "CD %.2f", 0.74f + 0.05f * sinf(tt * 2.3f));
+        rs(R, face, -0.2f, b, 0.09f, RGBA(160, 255, 190));
+    }
+    // ---- the whiteboard of projects (always up, the department levels and what is in the works)
+    {
+        M4 face = rel * M4::basis(V3(0, 1, 0), V3(0, 0, 1), V3(1, 0, 0), V3(-11.86f, 2.4f, 1.95f));
+        rs(R, face, 0.62f, "R&D", 0.2f, RGBA(40, 60, 120));
+        char b[48];
+        for (int d = 0; d < RD_DEPTS; d++) {
+            int lv = career.active ? career.rdLevel(d) : 0;
+            if (career.active && career.rd[d].active >= 0) {
+                const RdProj& q = career.rd[d];
+                snprintf(b, sizeof b, "%s %d/5  %s%d: %d race%s", RD_DEPT_NAMES[d], lv, q.research ? "RES" : "LV", q.active + 1, q.left, q.left == 1 ? "" : "s");
+            } else snprintf(b, sizeof b, "%s %d/5  idle", RD_DEPT_NAMES[d], lv);
+            rs(R, face, 0.38f - d * 0.2f, b, 0.1f, career.active && career.ruleDept == d ? RGBA(190, 60, 40) : RGBA(40, 60, 120));
+        }
+    }
+    // ---- the simulator's three screens and its wheel
+    {
+        char b[32];
+        for (int k = 0; k < 3; k++) {
+            M4 face = rel * M4::basis(V3(1, 0, 0), V3(0, 0, 1), V3(0, -1, 0), V3(7.6f + k * 1.3f, 7.75f, 2.35f));
+            R.quad3D(face, -0.56f, -0.56f, 0.56f, 0.56f, sim ? RGBA(24, 44, 74) : RGBA(10, 14, 22));
+            if (!sim) continue;
+            if (k == 0) {
+                rs(R, face, 0.3f, "SIM LAP", 0.1f, RGBA(140, 200, 255));
+                snprintf(b, sizeof b, "1:%02d.%03d", 29 + (int)(tt * 0.3f) % 5, (int)fmodf(tt * 37.0f, 1000.0f));
+                rs(R, face, 0.04f, b, 0.16f, RGBA(255, 255, 255));
+                snprintf(b, sizeof b, "DELTA %+.2f", -0.18f + 0.05f * sinf(tt));
+                rs(R, face, -0.24f, b, 0.09f, RGBA(160, 255, 190));
+            } else if (k == 1) {
+                rs(R, face, 0.4f, "STINT", 0.09f, RGBA(140, 200, 255));
+                for (int i = 0; i < 10; i++) {
+                    bool on = (int)(tt * 2.0f) % 10 >= i;
+                    R.quad3D(face * M4::translate(V3(-0.42f + i * 0.09f, -0.05f, 0.004f)), 0, 0, 0.07f, 0.42f, on ? RGBA(90, 230, 120) : RGBA(40, 46, 56));
+                }
+                rs(R, face, -0.28f, "PIT CREW DRILL", 0.075f, RGBA(200, 220, 255));
+            } else {
+                rs(R, face, 0.32f, "STOP", 0.09f, RGBA(140, 200, 255));
+                snprintf(b, sizeof b, "%.1f s", 20.8f - 1.4f * fminf(tt / RND_TEST_LEN, 1.0f));
+                rs(R, face, 0.05f, b, 0.16f, RGBA(255, 255, 255));
+                snprintf(b, sizeof b, "CREW %d", 1 + (int)(tt / 2.0f) % 3);
+                rs(R, face, -0.24f, b, 0.09f, RGBA(200, 220, 255));
+            }
+        }
+        M4 wheel = rel * M4::translate(V3(8.5f, 4.95f, 1.18f)) * M4::rotZ(0.4f) * M4::rotY(sim ? 0.3f * sinf(tt * 2.4f) : 0.0f);
+        R.box3D(wheel, V3(-0.32f, -0.07f, -0.32f), V3(0.32f, 0.07f, 0.32f), RGBA(28, 30, 36));
+    }
+    // ---- the machine shop: the mill's head working, and its sparks
+    {
+        if (shop) {
+            M4 head = rel * M4::translate(V3(8.85f, -5.85f, 1.95f + 0.03f * sinf(tt * 9.0f)));
+            R.box3D(head, V3(0.02f, 0, 0.02f), V3(1.0f, 0.9f, 0.28f), RGBA(68, 74, 86));
+            for (int i = 0; i < 26; i++) {
+                float ph = fmodf(tt * 1.7f + i * 0.19f, 1.0f);
+                float ang = i * 2.399f, sp = 0.7f + (i % 5) * 0.22f;
+                float x = 9.45f + cosf(ang) * sp * ph;
+                float y = -5.25f + sinf(ang) * sp * ph;
+                float z = 1.45f + 0.9f * ph - 2.4f * ph * ph;
+                R.box3D(rel * M4::translate(V3(x, y, z)), V3(-0.02f, -0.02f, -0.02f), V3(0.02f, 0.02f, 0.02f), RGBA(255, 210, 90, 230));
+            }
+        }
+        M4 face = rel * M4::basis(V3(0, -1, 0), V3(0, 0, 1), V3(-1, 0, 0), V3(9.6f, -2.3f, 1.35f));
+        R.quad3D(face, -0.28f, -0.2f, 0.28f, 0.2f, shop ? RGBA(20, 44, 36) : RGBA(12, 16, 24));
+        rs(R, face, 0.06f, shop ? "PART 7/9" : "CNC", 0.09f, shop ? RGBA(160, 255, 190) : RGBA(150, 170, 190));
+        if (shop) rs(R, face, -0.1f, "-0.04 kg", 0.07f, RGBA(160, 255, 190));
+    }
+    // ---- the test bench: the engine running, its extractor, and the dyno's screen
+    {
+        if (dyno) {
+            M4 e = rel * M4::translate(V3(0.008f * sinf(tt * 55.0f), -0.006f * sinf(tt * 47.0f), 0));
+            R.box3D(e, V3(-4.4f, -6.2f, 0.5f), V3(-3.0f, -4.7f, 1.2f), RGBA(80, 84, 94));
+            gfx::setBlend(true); gfx::setDepthWrite(false);
+            for (int i = 0; i < 6; i++) {
+                float ph = fmodf(tt * 1.8f + i * 0.17f, 1.0f);
+                R.box3D(rel * M4::translate(V3(-5.65f + 0.05f * sinf(i * 2.1f), -5.75f + 0.04f * cosf(i * 1.7f), 1.7f + ph * 0.9f)),
+                        V3(-0.055f, -0.055f, -0.055f), V3(0.055f, 0.055f, 0.055f), RGBA(255, 150, 50, (u32)(200 * (1 - ph))));
+            }
+            gfx::setBlend(false); gfx::setDepthWrite(true);
+        }
+        M4 face = rel * M4::basis(V3(-1, 0, 0), V3(0, 0, 1), V3(0, 1, 0), V3(-2.75f, -3.45f, 1.1f));
+        R.quad3D(face, -0.55f, -0.34f, 0.55f, 0.34f, RGBA(20, 22, 26));
+        R.quad3D(face * M4::translate(V3(0, 0, 0.006f)), -0.5f, -0.29f, 0.5f, 0.29f, dyno ? RGBA(26, 48, 30) : RGBA(12, 16, 24));
+        char b[24];
+        snprintf(b, sizeof b, dyno ? "%d rpm" : "IDLE", dyno ? (int)(4200 + 2400 * (0.5f + 0.5f * sinf(tt * 2.0f))) : 0);
+        rs(R, face, 0.09f, b, 0.1f, dyno ? RGBA(160, 255, 160) : RGBA(150, 170, 190));
+        snprintf(b, sizeof b, dyno ? "%.0f kW" : "BENCH", dyno ? 470.0f + 24.0f * sinf(tt * 2.0f) : 0.0f);
+        rs(R, face, -0.1f, b, 0.075f, dyno ? RGBA(160, 255, 160) : RGBA(150, 170, 190));
+    }
+    // ---- the stations: a marker and its label (with the rig's state)
+    {
+        char lab[64];
+        for (int i = 0; i < (int)walker.stations.size(); i++) {
+            const WalkStation& s = walker.stations[i];
+            bool on = i == walker.nearSt;
+            V3 m(s.x, s.y, s.labelZ);
+            float dx = s.x - walker.x, dy = s.y - walker.y;
+            if (!on && dx * dx + dy * dy > 400) continue;
+            float ms = clampW(len(m - eye) / 7.0f, 1.0f, 4.0f);
+            Walker::marker(R, M4::translate(m - eye) * M4::scale(ms, ms, ms), walker.t + i, on);
+            int st = rndRig(s.id);
+            if (st >= 0 && career.active && career.canTest(st)) snprintf(lab, sizeof lab, "%s  TEST READY", s.label);
+            else if (st >= 0 && career.active && career.testUsed[st]) snprintf(lab, sizeof lab, "%s  USED", s.label);
+            else snprintf(lab, sizeof lab, "%s", s.label);
+            gfx::setBlend(true); gfx::setDepthTest(false);
+            label3D(R, m + V3(0, 0, 0.3f), eye, fwd, lab, on);
+            gfx::setBlend(false); gfx::setDepthTest(true);
+        }
+    }
+    // the words
+    {
+        char info[64], prompt[96] = "";
+        snprintf(info, sizeof info, "R&D HEADQUARTERS  -  %s", career.active ? TEAM_NAMES[career.name % TEAM_NAME_COUNT] : "no career");
+        if (walker.nearSt >= 0) {
+            const WalkStation& s = walker.stations[walker.nearSt];
+            int st = rndRig(s.id);
+            if (st >= 0 && career.active && career.canTest(st)) {
+                int d = career.rdTestDept(st);       // (canTest: a project is running, so there is one)
+                snprintf(prompt, sizeof prompt, "Run the test: %s level %d in %d race%s", RD_DEPT_NAMES[d], career.rd[d].active + 1, career.rd[d].left, career.rd[d].left == 1 ? "" : "s");
+            } else if (st >= 0 && career.active && career.testUsed[st]) snprintf(prompt, sizeof prompt, "%s: used since the last race", s.label);
+            else if (st >= 0) snprintf(prompt, sizeof prompt, "%s: nothing in the works", s.label);
+            else snprintf(prompt, sizeof prompt, "%s", s.label);
+        }
+        walkHud(R, prompt[0] ? prompt : nullptr,
+                walker.run ? "Move: d-pad / left stick   L: walk   Right stick: look   X: use   O: team screens"
+                           : "Move: d-pad / left stick   L: run   Right stick: look   X: use   O: team screens", info);
+    }
+    if (noteT > 0) { gfx::setDepthTest(false); gfx::setBlend(true); R.font.drawCentre(SCREEN_W / 2, 30, note, W_GOLD, 0.8f); gfx::setBlend(false); gfx::setDepthTest(true); }
+    if (cfg.showFps) drawFps();
+    finishFrame();
 }
 
 // ------------------------------------------------------------------ the pits on foot

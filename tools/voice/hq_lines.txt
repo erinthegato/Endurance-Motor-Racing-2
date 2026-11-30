@@ -1,0 +1,23 @@
+# The headquarters voice lines (ElevenLabs). One line each: <clip name>|<words to say>.
+# tools/voice/make_hq_voice.py reads this file and writes DATA/sfx/hq_<clip name>.raw (22 050 Hz, full
+# band -- a person in the room, not a radio). The game asks for these clips at the headquarters stations
+# (walk.cpp): the office desk and the two monitors in the headquarters, then the R&D hall's rigs and its
+# office. A clip that isn't made yet is skipped and the words show on the screen instead, so the game
+# plays fine with only some of them recorded.
+
+# ---- the headquarters office (the desk with the class cars, the records and team history monitors)
+office|The cars on the desk are your classes. Pick the one you want to race.
+era|That's our class, then. Good choice.
+records|Records. The best laps in this class at this circuit.
+history|Team history. Our seasons, wins and podiums.
+no_career|No career in this class yet. Start one, and it shows up here.
+garage|The garage is through that door. Let's get to work.
+
+# ---- the R&D headquarters (the hall with the four test rigs)
+rnd_hello|Research and development. Four rigs, one test day between races.
+test_ready|Test's done. That level's ready.
+test_running|The test's running. It comes through in a few races.
+test_research|Researched. That build's cheaper now.
+rig_used|That rig's already been used since the last race.
+rig_none|Nothing in the works for that rig to test.
+rnd_office|Projects. That's where the money goes.

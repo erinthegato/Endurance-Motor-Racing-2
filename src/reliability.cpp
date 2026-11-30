@@ -3,6 +3,7 @@
 // and cars that retire. Which of these are on comes from the settings (Car realism, Race::real).
 // 1980 cars break far more often than the modern ones, as they did.
 #include "race.h"
+#include "career.h"     // g_careerRel: the career car's R&D reliability
 #include <cstdio>
 #include <cstring>
 #include <cmath>
@@ -105,6 +106,8 @@ void Race::reliability(Car& c, float dt) {
     float stress = 1 + 2.5f * fmaxf(0.0f, rpmFrac - 0.9f) + (c.su.map == MAP_ATTACK ? 0.4f : 0) + fmaxf(0.0f, R.engT - 108) * 0.06f
                  + c.damage() * 1.5f + (c.offTrack ? 0.5f : 0);
     float hazard = FAIL_RATE[c.def->era % ERA_COUNT] / 3600.0f * stress * rs;
+    // career: the R&D department's reliability work (and the test bench) make our car tougher
+    if (c.player && set.career && g_careerRel > 0) { float k = 1; for (int i = 0; i < g_careerRel; i++) k *= 0.88f; hazard *= k; }
     if (frnd() >= hazard) return;
     float w[MF_COUNT], sum = 0;
     for (int k = 0; k < MF_COUNT; k++) {

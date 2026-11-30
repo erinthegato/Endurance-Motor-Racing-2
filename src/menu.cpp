@@ -1814,7 +1814,7 @@ void Game::screenCareer(Panel& P) {
             snprintf(b, sizeof b, "Races: < %s >", len);
             P.text(20, 50 + CAREER_ROWS * rh - 5, b, sel == 0 ? GOLD : DIM, 0.62f);
         }
-        const char* items[CAREER_ROWS - 1] = {"Sponsors", "Drivers", "Upgrades", "Livery", "Standings", "Team history", "Delete career", "Save and quit"};
+        const char* items[CAREER_ROWS - 1] = {"Sponsors", "Drivers", "R&D", "Livery", "Standings", "Team history", "Delete career", "Save and quit"};
         for (int i = 0; i < CAREER_ROWS - 1; i++) row(i + 1, items[i], i == 6 ? RGBA(255, 120, 100) : WHITE);
         const bool modal = c.broke() || (c.money < 0 && !c.debt.warned);
         if (!modal) {
@@ -1826,7 +1826,7 @@ void Game::screenCareer(Panel& P) {
                  "champ.", cp, me ? me->pts : 0.0f);
         if (!cp) snprintf(b, sizeof b, "%s  round %d/%d  no points yet", ERA_SHORT[c.cls % ERA_COUNT], rd + 1, CHAMP_ROUND_COUNT);
         line(b, WHITE);
-        snprintf(b, sizeof b, "#%d  Eng %d  Aero %d  Wt %d  Pit %d", c.number, c.up[0], c.up[1], c.up[2], c.up[3]); line(b, DIM);
+        snprintf(b, sizeof b, "#%d  Eng %d  Aero %d  Wt %d  Pit %d  Rel %d", c.number, c.up[0], c.up[1], c.up[2], c.up[3], c.relLevel); line(b, DIM);
         char n1[24], n2[24];
         Car tmp; tmp.drv[1] = c.crew[0].d; tmp.drv[2] = c.crew[1].d;
         Race::driverName(tmp, 1, n1, sizeof n1); Race::driverName(tmp, 2, n2, sizeof n2);
@@ -1952,25 +1952,102 @@ void Game::screenCareer(Panel& P) {
         line("Signing fee: one race's pay.", DIM);
         line("Rating = speed; stamina = how", DIM); line("long before they tire.", DIM);
     } else if (careerPage == 3) {
-        P.text(20, 48, "UPGRADES", ACC, 0.62f);
-        static const char* WHAT[UP_COUNT] = {"+1.5% power a level", "more grip, faster corners", "-7 kg a level", "6% faster pit stops a level"};
-        for (int i = 0; i < UP_COUNT; i++) {
-            float yy = 66 + i * 36;
-            if (i == sel) P.fill(12, yy - 3, 192, 33, RGBA(255, 150, 40, 230));
-            P.text(18, yy, UPGRADE_NAMES[i], i == sel ? INK : WHITE, 0.72f);
-            for (int k = 0; k < UP_MAX; k++) P.fill(110 + k * 18, yy + 3, 14, 8, k < c.up[i] ? RGBA(80, 220, 90) : RGBA(60, 64, 74));
-            int cost = c.upgradeCost(i);
-            if (cost) { money(m, sizeof m, cost); snprintf(b, sizeof b, "next level %s", m); } else snprintf(b, sizeof b, "top level");
-            P.text(18, yy + 15, b, i == sel ? INK : DIM, 0.6f);
+        // the R&D department (F1 My Team style): a level of the car per department, built over races
+        P.text(20, 46, "R&D DEPARTMENT", ACC, 0.6f);
+        for (int i = 0; i < RD_DEPTS + 3; i++) {
+            float yy = 62 + i * 24;
+            bool on = i == sel;
+            if (on) P.fill(12, yy - 2, 192, 21, RGBA(255, 150, 40, 230));
+            if (i < RD_DEPTS) {
+                int lv = c.rdLevel(i);
+                const RdProj& p = c.rd[i];
+                snprintf(b, sizeof b, "%s  %d/%d", RD_DEPT_NAMES[i], lv, UP_MAX);
+                P.text(18, yy, b, on ? INK : WHITE, 0.64f);
+                for (int k = 0; k < UP_MAX; k++)
+                    P.fill(140 + k * 12, yy + 3, 9, 7, k < lv ? RGBA(20, 110, 30) : (on ? RGBA(120, 90, 50) : RGBA(60, 64, 74)));
+                if (p.active >= 0) snprintf(b, sizeof b, "%s level %d: %d race%s left", p.research ? "Research" : "Building", p.active + 1, p.left, p.left == 1 ? "" : "s");
+                else if (lv >= UP_MAX) snprintf(b, sizeof b, "top level");
+                else { char mm[16]; money(mm, sizeof mm, c.rdCost(i)); snprintf(b, sizeof b, "%slevel %d in %s, %d race%s", p.resLevel == lv ? "researched: " : "", lv + 1, mm, c.rdRaces(i), c.rdRaces(i) == 1 ? "" : "s"); }
+                P.text(18, yy + 11, b, on ? INK : DIM, 0.5f);
+            } else if (i == RD_DEPTS) {
+                P.text(20, yy, "Facilities >", on ? INK : WHITE, 0.68f);
+            } else if (i == RD_DEPTS + 1) {
+                P.text(20, yy - 1, "Visit the R&D HQ >", on ? INK : WHITE, 0.68f);
+                P.text(20, yy + 10, "walk the bays, run the rigs", on ? INK : DIM, 0.5f);
+            } else {
+                P.text(20, yy, "Back", on ? INK : WHITE, 0.72f);
+            }
         }
-        { float yy = 66 + 4 * 36; if (sel == 4) P.fill(12, yy - 3, 192, 21, RGBA(255, 150, 40, 230)); P.text(20, yy, "Back", sel == 4 ? INK : WHITE, 0.74f); }
         money(m, sizeof m, c.money); snprintf(b, sizeof b, "Budget %s", m); line(b, GOLD, 0.9f); y += 4;
-        if (sel < UP_COUNT) { line(UPGRADE_NAMES[sel], ACC, 0.7f); line(WHAT[sel], WHITE); }
-        y += 6;
-        const CarDef& d = CARS[c.carIndex()];
-        snprintf(b, sizeof b, "Power %.0f kW   Mass %.0f kg", d.powerKW, d.massKg); line(b, DIM);
-        snprintf(b, sizeof b, "Grip x%.3f", d.grip); line(b, DIM);
-        line("Upgrades last the whole career.", DIM);
+        if (sel < RD_DEPTS) {
+            const RdProj& p = c.rd[sel];
+            int lv = c.rdLevel(sel);
+            line(RD_DEPT_NAMES[sel], ACC, 0.76f);
+            line(RD_DEPT_WHAT[sel], WHITE, 0.62f);
+            snprintf(b, sizeof b, "Level %d of %d", lv, UP_MAX); line(b, DIM, 0.6f);
+            y += 2;
+            if (p.active >= 0) {
+                snprintf(b, sizeof b, "%s level %d", p.research ? "Researching" : "Building", p.active + 1); line(b, GOLD, 0.64f);
+                int tot = p.research ? RD_RESEARCH_RACES : std::max(1, c.rdRaces(sel));
+                P.fill(222, y - 2, 236, 5, RGBA(40, 44, 54));
+                P.fill(222, y - 2, 236 * (1.0f - (float)p.left / (float)tot), 5, RGBA(80, 220, 90));
+                y += 9;
+                snprintf(b, sizeof b, "%d race%s to go", p.left, p.left == 1 ? "" : "s"); line(b, GOLD, 0.6f);
+            } else if (lv >= UP_MAX) {
+                line("Top level reached", GOLD, 0.64f);
+            } else {
+                money(m, sizeof m, c.rdCost(sel));
+                snprintf(b, sizeof b, "Build: %s, %d race%s", m, c.rdRaces(sel), c.rdRaces(sel) == 1 ? "" : "s"); line(b, WHITE, 0.6f);
+                money(m, sizeof m, c.rdResCost(sel));
+                snprintf(b, sizeof b, "Research first: %s, %d races", m, RD_RESEARCH_RACES); line(b, RGBA(140, 200, 255), 0.6f);
+                if (p.resLevel == lv) line("Researched: 55% off, a race less", RGBA(120, 230, 120), 0.58f);
+            }
+            if (c.ruleDept == sel) {
+                line("NEW RULES THIS SEASON", RGBA(255, 120, 60), 0.58f);
+                line("+45% cost, +1 race", RGBA(255, 120, 60), 0.58f);
+            }
+            y += 4;
+            line("X  start the build", GOLD, 0.58f);
+            line("SQUARE  research it first", GOLD, 0.58f);
+        } else {
+            line("THE FACILITIES", ACC, 0.76f);
+            line("Behind the R&D department.", DIM, 0.6f);
+            y += 2;
+            line("Design office: a race off", WHITE, 0.58f);
+            line("every project, a level.", DIM, 0.54f);
+            line("Machine shop: 15% off", WHITE, 0.58f);
+            line("project costs, a level.", DIM, 0.54f);
+            line("Test bench: reliability", WHITE, 0.58f);
+            line("cheaper, tougher cars.", DIM, 0.54f);
+            y += 4;
+            line("X: go to the facilities", GOLD, 0.58f);
+        }
+    } else if (careerPage == 4) {
+        P.text(20, 46, "FACILITIES", ACC, 0.62f);
+        for (int f = 0; f < FAC_COUNT; f++) {
+            float yy = 64 + f * 40;
+            bool on = f == sel;
+            if (on) P.fill(12, yy - 3, 192, 36, RGBA(255, 150, 40, 230));
+            snprintf(b, sizeof b, "%s  %d/%d", RD_FAC_NAMES[f], c.fac[f], FAC_MAX);
+            P.text(18, yy, b, on ? INK : WHITE, 0.66f);
+            for (int k = 0; k < FAC_MAX; k++)
+                P.fill(160 + k * 12, yy + 4, 9, 7, k < c.fac[f] ? RGBA(20, 110, 30) : (on ? RGBA(120, 90, 50) : RGBA(60, 64, 74)));
+            int cost = c.facCost(f);
+            if (cost) { money(m, sizeof m, cost); snprintf(b, sizeof b, "next level %s", m); } else snprintf(b, sizeof b, "fully built");
+            P.text(18, yy + 16, b, on ? INK : DIM, 0.56f);
+        }
+        { float yy = 64 + FAC_COUNT * 40; if (sel == FAC_COUNT) P.fill(12, yy - 3, 192, 21, RGBA(255, 150, 40, 230)); P.text(20, yy, "Back", sel == FAC_COUNT ? INK : WHITE, 0.74f); }
+        money(m, sizeof m, c.money); snprintf(b, sizeof b, "Budget %s", m); line(b, GOLD, 0.9f); y += 4;
+        if (sel < FAC_COUNT) {
+            line(RD_FAC_NAMES[sel], ACC, 0.76f);
+            if (sel == FAC_DESIGN) { line("Each level takes a race off", WHITE, 0.6f); line("every project (never below 1).", DIM, 0.56f); }
+            if (sel == FAC_MACHINE) { line("Each level cuts 15% off the", WHITE, 0.6f); line("cost of every project.", DIM, 0.56f); }
+            if (sel == FAC_TEST) { line("Reliability projects 10%", WHITE, 0.6f); line("cheaper, and 6% fewer", WHITE, 0.6f); line("breakdowns a level.", DIM, 0.56f); }
+            y += 4;
+            line("One project per department.", DIM, 0.56f);
+            line("Builds take races to arrive.", DIM, 0.56f);
+            line("X  build the next level", GOLD, 0.58f);
+        }
     } else if (careerPage == 6) {
         // the team's history: a row per season (the one being run last), the totals under it
         P.fill(8, 42, 464, 206, RGBA(0, 0, 0, 200));
@@ -2036,7 +2113,9 @@ void Game::screenCareer(Panel& P) {
         if (!n) line("No races run yet this season", DIM);
     }
     if (noteT > 0) { P.fill(0, P.vh - 20, P.vw, 20, RGBA(0, 0, 0, 200)); P.textC(240, P.vh - 17, note, GOLD, 0.72f); }
-    else P.textC(240, P.vh - 17, careerPage == 7 ? "UP/DOWN choose   X confirm   O cancel" : careerPage == 2 ? "X / SQUARE hire   O back" : (careerPage == 0 && sel == 0 ? "LEFT/RIGHT race length   X race   O back" : "UP/DOWN choose   X select   O back"), DIM, 0.68f);
+    else P.textC(240, P.vh - 17, careerPage == 7 ? "UP/DOWN choose   X confirm   O cancel" : careerPage == 2 ? "X / SQUARE hire   O back" :
+                 careerPage == 3 ? (careerFromRnd ? "X build   SQUARE research   O walk the HQ" : "X build   SQUARE research   O back") : careerPage == 4 ? "X build   O back" :
+                 (careerPage == 0 && sel == 0 ? "LEFT/RIGHT race length   X race   O back" : "UP/DOWN choose   X select   O back"), DIM, 0.68f);
 }
 
 // ------------------------------------------------------------------ settings > controls > car realism

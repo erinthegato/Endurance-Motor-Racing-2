@@ -214,7 +214,7 @@ void Game::frame(float dt, const Pad& pad) {
 #else
     const long UPLOAD_BUDGET = 512 * 512;      // (the Vita: one 512 x 512 picture's conversion a frame)
 #endif
-    bool streaming = screen == SCR_RACE || screen == SCR_WALK || screen == SCR_INTRO || screen == SCR_REPLAY;
+    bool streaming = screen == SCR_RACE || screen == SCR_WALK || screen == SCR_RND || screen == SCR_INTRO || screen == SCR_REPLAY;
     static const bool noBudget = getenv("EMR_NOBUDGET") != nullptr;   // (tests: to compare)
     gfx::setUploadBudget(streaming && !noBudget ? UPLOAD_BUDGET : 0);
     // music: menus, results, podium (its own tune), the highlights reel, and on track -- practice,
@@ -1100,6 +1100,9 @@ void Game::update(float dt, const Pad& p) {
     case SCR_WALK:
         updateWalkPit(dt, p);      // [walk] on foot in the garage and the pits, or at one of its desks (walk.cpp)
         break;
+    case SCR_RND:
+        updateWalkRnd(dt, p);      // [walk] on foot in the R&D headquarters: the test rigs (walk.cpp)
+        break;
 
     case SCR_GARAGE: {
         // practice / qualifying: the car is in its garage; the session carries on outside
@@ -1581,6 +1584,7 @@ void Game::draw() {
         if (optionsFrom == SCR_PAUSE && raceLoaded) drawRaceView(); else gfx::beginFrame(0);
         drawHudEdit(); finishFrame(); return;
     }
+    if (screen == SCR_RND) { drawWalkRnd(); return; }   // [walk] the R&D headquarters
     bool pausedOptions = (screen == SCR_OPTIONS || screen == SCR_CONTROLS || screen == SCR_REALISM || screen == SCR_MUSIC) && optionsFrom == SCR_PAUSE && raceLoaded;
     if (pausedOptions) { drawRaceView(); drawOptionsFlat(); finishFrame(); return; }
     if (screen == SCR_RACE || screen == SCR_PAUSE || screen == SCR_RESULTS || screen == SCR_TEAM || screen == SCR_REEL || screen == SCR_REPLAY || screen == SCR_PHOTO) {
@@ -1888,6 +1892,10 @@ void Game::updateCareer(int dx, int dy, bool ok, bool back, bool square) {
         if (sel == 4) { screen = SCR_LIVERY; sel = 0; t = 0; return; }
         if (sel == 7) { careerPage = 7; careerDelStep = 1; sel = 0; return; }     // delete: "No" is where the cursor starts
         careerPage = sel; sel = 0;
+        if (careerPage == 3 && career.rdDone >= 0) {          // a level arrived at the last race
+            snprintf(note, sizeof note, "%s level %d is ready", RD_DEPT_NAMES[career.rdDone], career.rdDoneLv);
+            noteT = 4; career.rdDone = -1;
+        }
         return;
     }
     if (careerPage == 7) {
@@ -1904,7 +1912,42 @@ void Game::updateCareer(int dx, int dy, bool ok, bool back, bool square) {
         }
         return;
     }
-    int rows = careerPage == 1 ? 4 : careerPage == 2 ? 7 : careerPage == 3 ? 5 : 1;
+    if (careerPage == 3) {
+        // R&D: a project per department, the buildings that back them up (page 4), and the headquarters
+        // itself on foot -- the office desk comes back to this screen, so O goes back on foot from here
+        const int rows = RD_DEPTS + 3;
+        sel = (sel + dy + rows) % rows;
+        if (back && careerFromRnd) { careerFromRnd = false; screen = SCR_RND; t = 0; walker.scene = -1; note[0] = 0; noteT = 0; return; }
+        if (back || (ok && sel == rows - 1)) { careerPage = 0; sel = 3; return; }
+        if (ok && sel == RD_DEPTS) { careerPage = 4; sel = 0; return; }
+        if (ok && sel == RD_DEPTS + 1) { careerFromRnd = false; screen = SCR_RND; t = 0; walker.scene = -1; note[0] = 0; noteT = 0; return; }
+        if (sel >= RD_DEPTS || (!ok && !square)) return;
+        int d = sel, lv = career.rdLevel(d);
+        bool research = square && !ok;
+        if (career.rdStart(d, research)) {
+            career.apply(); saveIt();
+            if (research) snprintf(note, sizeof note, "Researching %s level %d: done in %d races", RD_DEPT_NAMES[d], lv + 1, career.rd[d].left);
+            else snprintf(note, sizeof note, "%s level %d in the works: %d race%s", RD_DEPT_NAMES[d], lv + 1, career.rd[d].left, career.rd[d].left == 1 ? "" : "s");
+        } else if (career.rd[d].active >= 0) snprintf(note, sizeof note, "%s is busy: one project at a time", RD_DEPT_NAMES[d]);
+        else if (lv >= UP_MAX) snprintf(note, sizeof note, "%s is at the top level", RD_DEPT_NAMES[d]);
+        else if (research && career.rd[d].resLevel == lv) snprintf(note, sizeof note, "%s level %d is researched already", RD_DEPT_NAMES[d], lv + 1);
+        else if (career.money < 0) snprintf(note, sizeof note, "In debt: no R&D until the budget is back");
+        else snprintf(note, sizeof note, "Not enough money for that project");
+        noteT = 2.5f;
+        return;
+    }
+    if (careerPage == 4) {
+        const int rows = FAC_COUNT + 1;
+        sel = (sel + dy + rows) % rows;
+        if (back || (ok && sel == rows - 1)) { careerPage = 3; sel = RD_DEPTS; return; }
+        if (ok) {
+            if (career.buyFacility(sel)) { saveIt(); snprintf(note, sizeof note, "%s built to level %d", RD_FAC_NAMES[sel], career.fac[sel]); }
+            else snprintf(note, sizeof note, career.fac[sel] >= FAC_MAX ? "Fully built already" : career.money < 0 ? "In debt: no building work until the budget is back" : "Not enough money");
+            noteT = 2.5f;
+        }
+        return;
+    }
+    int rows = careerPage == 1 ? 4 : careerPage == 2 ? 7 : 1;
     sel = (sel + dy + rows) % rows;
     if (back || (ok && sel == rows - 1)) { int pg = careerPage; careerPage = 0; sel = pg; return; }
     if (careerPage == 1 && ok) {
@@ -1916,12 +1959,6 @@ void Game::updateCareer(int dx, int dy, bool ok, bool back, bool square) {
         int seat = ok ? 0 : 1;
         if (career.hire(sel, seat)) { saveIt(); snprintf(note, sizeof note, "Hired for seat %d", seat + 2); }
         else snprintf(note, sizeof note, career.money < 0 ? "In debt: no hiring until the budget is back" : "Not enough money for the signing fee");
-        noteT = 2.5f;
-    }
-    if (careerPage == 3 && ok) {
-        int cost = career.upgradeCost(sel);
-        if (career.buyUpgrade(sel)) { career.apply(); saveIt(); snprintf(note, sizeof note, "%s upgraded to level %d", UPGRADE_NAMES[sel], career.up[sel]); }
-        else snprintf(note, sizeof note, !cost ? "Already at the top level" : career.money < 0 ? "In debt: no upgrades until the budget is back" : "Not enough money");
         noteT = 2.5f;
     }
 }

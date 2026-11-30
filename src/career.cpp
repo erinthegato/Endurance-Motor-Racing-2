@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 
 const char* TEAM_NAMES[] = {"Code 4 Endurance", "Gato Motorsport", "Midnight Racing", "Apex Endurance", "Northlight Racing",
     "Blue Hour Motorsport", "Redline Collective", "Sunrise Racing Team", "Ironclad Endurance", "Velvet Comet Racing",
@@ -71,6 +72,7 @@ void Career::begin(int nm, int cl, int diff, int mins) {
     active = true; name = nm; cls = cl; difficulty = diff; raceMin = mins;
     money = hyper(*this) ? 4000 : 1500;
     season = 1; reputation = 0;
+    newRules();                        // the first season's regulation change
     style = 0; colA = 0; colB = 1; colC = 2;
     // a free race number
     for (int tries = 0; tries < 200; tries++) {
@@ -130,6 +132,7 @@ RaceSettings Career::roundSettings() const {
     s.skipCar = skipCar; s.skipNum = skipNum;
     s.crew[1] = crew[0].d; s.crew[2] = crew[1].d;
     s.pitCrewLevel = up[UP_PIT];
+    g_careerRel = relLevel + fac[FAC_TEST];   // the cars' reliability: the R&D levels and the test bench
     // every round is a full race weekend, like a quick race: practice, qualifying (sets the grid), race
     // (older careers were saved with race-only rounds)
     s.weekend = true;
@@ -145,18 +148,128 @@ int Career::runningCost(int round) const {
 
 int Career::salaries() const { return crew[0].salary + crew[1].salary; }
 
-int Career::upgradeCost(int k) const {
-    static const int COST[UP_MAX] = {120, 200, 320, 480, 700};
-    if (up[k] >= UP_MAX) return 0;
-    return (int)(COST[up[k]] * (hyper(*this) ? 2.2f : 1.0f));
+// ------------------------------------------------------------------ R&D
+// The departments, what a level of each gives, and the three buildings it all happens in
+const char* const RD_DEPT_NAMES[RD_DEPTS] = {"Engine", "Aero", "Weight", "Pit crew", "Reliability"};
+const char* const RD_DEPT_WHAT[RD_DEPTS] = {"+1.5% power a level", "More grip, faster corners", "-7 kg a level",
+                                            "6% faster stops a level", "Fewer mechanical failures"};
+const char* const RD_FAC_NAMES[FAC_COUNT] = {"Design office", "Machine shop", "Test bench"};
+
+int Career::rdLevel(int d) const {
+    if (d == RD_RELIABLE) return relLevel;
+    return d >= 0 && d < UP_COUNT ? up[d] : 0;
 }
 
-bool Career::buyUpgrade(int k) {
-    int c = upgradeCost(k);
-    if (!c || money < c) return false;
-    money -= c; up[k]++;
+int Career::rdBaseCost(int d) const {
+    static const int COST[UP_MAX] = {120, 200, 320, 480, 700};
+    int lv = rdLevel(d);
+    if (lv >= UP_MAX) return 0;
+    return (int)(COST[lv] * (hyper(*this) ? 2.2f : 1.0f));
+}
+
+int Career::rdCost(int d) const {
+    int c = rdBaseCost(d);
+    if (!c) return 0;
+    c = (int)(c * (1.0f - 0.15f * fac[FAC_MACHINE]));            // the machine shop builds it cheaper
+    if (d == RD_RELIABLE) c = (int)(c * (1.0f - 0.10f * fac[FAC_TEST]));
+    if (ruleDept == d) c = (int)(c * 1.45f);                    // this season's rules
+    if (rd[d].resLevel == rdLevel(d)) c = (int)(c * 0.45f);     // researched: the build is much cheaper
+    return std::max(1, c);
+}
+
+int Career::rdResCost(int d) const {
+    int c = rdBaseCost(d);
+    if (!c) return 0;
+    float k = 1.0f - 0.15f * fac[FAC_MACHINE];
+    if (d == RD_RELIABLE) k *= 1.0f - 0.10f * fac[FAC_TEST];
+    return std::max(1, (int)(c * 0.2f * k));        // a fifth of the build, but two races
+}
+
+int Career::rdRaces(int d) const {
+    int lv = rdLevel(d);
+    if (lv >= UP_MAX) return 0;
+    int r = 2 + lv / 2;                    // the first levels are quicker than the last
+    r -= fac[FAC_DESIGN];                  // the design office brings it forward a race a level
+    if (ruleDept == d) r++;                // the rules mean more work for one department
+    if (rd[d].resLevel == lv) r--;         // researched: fewer wrong turns
+    return std::max(1, r);
+}
+
+bool Career::rdStart(int d, bool research) {
+    if (d < 0 || d >= RD_DEPTS) return false;
+    RdProj& p = rd[d];
+    int lv = rdLevel(d);
+    if (p.active >= 0 || lv >= UP_MAX) return false;    // one project at a time, and no level past the top
+    if (research && p.resLevel == lv) return false;     // that level is researched already
+    int c = research ? rdResCost(d) : rdCost(d);
+    if (money < c) return false;
+    money -= c;
+    p.active = lv;
+    p.research = research ? 1 : 0;
+    p.left = research ? RD_RESEARCH_RACES : rdRaces(d);
+    if (!research) p.resLevel = -1;                     // the research is spent on the build
     return true;
 }
+
+// a project's time is up: the research is read out, or the level goes into the car
+void Career::rdFinish(int d) {
+    if (d < 0 || d >= RD_DEPTS) return;
+    RdProj& p = rd[d];
+    if (p.active < 0) return;
+    if (p.research) { int lv = p.active; p = RdProj(); p.resLevel = lv; return; }
+    if (d == RD_RELIABLE) relLevel++; else up[d]++;
+    rdDone = d; rdDoneLv = rdLevel(d);
+    p = RdProj();
+}
+
+// a race has gone by: every project comes on, and the test rigs are free again
+void Career::rdAdvance() {
+    for (int i = 0; i < RDT_COUNT; i++) testUsed[i] = 0;
+    for (int d = 0; d < RD_DEPTS; d++) {
+        if (rd[d].active < 0) continue;
+        if (--rd[d].left <= 0) rdFinish(d);
+    }
+}
+
+// the departments a test day on each rig helps, in the order they are tried (RDT_* ids, career.h):
+// the bench falls back to the reliability work when no engine project is in the works
+static const int RIG_DEPTS[RDT_COUNT][2] = {
+    {RD_AERO, -1}, {RD_PIT, -1}, {RD_WEIGHT, -1}, {RD_ENGINE, RD_RELIABLE}};
+
+int Career::rdTestDept(int st) const {
+    if (st < 0 || st >= RDT_COUNT) return -1;
+    for (int d : RIG_DEPTS[st]) if (d >= 0 && rd[d].active >= 0) return d;
+    return -1;
+}
+
+bool Career::canTest(int st) const {
+    if (st < 0 || st >= RDT_COUNT || testUsed[st]) return false;
+    int d = rdTestDept(st);
+    return d >= 0 && rd[d].left > 0;
+}
+
+bool Career::runTest(int st) {
+    if (!canTest(st)) return false;
+    int d = rdTestDept(st);
+    testUsed[st] = 1;
+    if (--rd[d].left <= 0) rdFinish(d);      // a test can be the last day of a project
+    return true;
+}
+
+int Career::facCost(int f) const {
+    static const int COST[FAC_MAX] = {250, 500, 900};
+    if (f < 0 || f >= FAC_COUNT || fac[f] >= FAC_MAX) return 0;
+    return (int)(COST[fac[f]] * (hyper(*this) ? 2.0f : 1.0f));
+}
+
+bool Career::buyFacility(int f) {
+    int c = facCost(f);
+    if (!c || money < c) return false;
+    money -= c; fac[f]++;
+    return true;
+}
+
+void Career::newRules() { ruleDept = irnd(RD_DEPTS); }
 
 bool Career::hire(int m, int seat) {
     if (m < 0 || m > 5 || seat < 0 || seat > 1 || market[m].free) return false;
@@ -238,11 +351,13 @@ void Career::afterRace(const Race& r, const std::vector<int>& qualiOrder) {
             if (cp < rp) { cur.rivalBonus = hyper(*this) ? 600 : 250; money += cur.rivalBonus; reputation += 2; }
         }
     }
+    rdAdvance();                       // the R&D department's work comes on with every race
     debtAfterRace();
     if (champ.over()) endSeasonStats(classPos());
 }
 
 int g_careerRival = 0;
+int g_careerRel = 0;
 
 int Career::rivalClassPos() const {
     if (!cur.rivalNum) return 0;
@@ -354,6 +469,7 @@ void Career::newSeason() {
     int lastPos = classPos();
     if (!cur.done && champ.over()) endSeasonStats(lastPos);
     season++;
+    newRules();                        // a new season, new regulations
     RaceSettings base = champ.base;
     champ.begin(base);
     for (auto& s : sponsor) s = Sponsor();          // contracts run for one season
@@ -381,19 +497,24 @@ bool Career::load(const char* path) {
     bool ok = n > 0 && n <= (long)sizeof c && fread(&c, 1, (size_t)n, f) == (size_t)n && c.magic == 0x52414343 && c.active;
     fclose(f);
     // older versions are this layout cut short: version 1 stops before the debt fields, version 2 before
-    // the rival and history. Whatever their padding wrote over the newer fields is reset, and the season
-    // being run gets what can be read back (the standings' wins and poles) and a rival.
-    bool old = false;
+    // the rival and history, version 3 before the R&D department (its fields keep the defaults they were
+    // built with). Whatever their padding wrote over the newer fields is reset, and the season being run
+    // gets what can be read back (the standings' wins and poles), a rival and a regulation change.
+    bool old = false, v3 = false;
     if (ok && c.version == 1 && n >= (long)offsetof(Career, debt)) { c.debt = CareerDebt(); old = true; }
     else if (ok && c.version == 2 && n >= (long)offsetof(Career, cur)) old = true;
+    else if (ok && c.version == 3 && n >= (long)offsetof(Career, cur)) v3 = true;
     else if (!(ok && c.version == CAREER_VERSION && n == (long)sizeof c)) return false;
     if (old) {
         c.cur = SeasonStat(); c.histN = 0; c.life = CareerLife();
         for (auto& h : c.hist) h = SeasonStat();
-        c.version = CAREER_VERSION;
         c.cur.season = c.season; c.cur.cls = c.cls; c.cur.moneyStart = c.money; c.cur.races = c.champ.round;
         if (const ChampEntry* e = c.champ.find(c.number)) { c.cur.wins = e->wins; c.cur.poles = e->poles; }
         c.pickRival();
+    }
+    if (old || v3) {
+        c.version = CAREER_VERSION;
+        if (c.ruleDept < 0 || c.ruleDept >= RD_DEPTS) c.ruleDept = irnd(RD_DEPTS);
     }
     *this = c;
     return true;

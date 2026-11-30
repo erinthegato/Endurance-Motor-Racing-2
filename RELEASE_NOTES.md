@@ -30,6 +30,12 @@ built in code to the 2027 technical regulations, on the nine circuits of the 202
 - Pit stops: a Driver row to hand the car to a team-mate (you go to the pit wall as manager); the screen
   opens on RELEASE THE CAR
 - Career: timed and full-length races (6 h to 24 h), chosen for a new career or changed in the team hub
+- The R&D headquarters on foot, from the R&D page: the office, the wind tunnel with the car on its rolling
+  road (fan and smoke running during a test), the simulator (laps and a crew drill), the machine shop and the
+  test bench; each rig runs one test day between races and brings its department's project a race forward
+- Career R&D: five departments whose levels are projects that take races to arrive; research before the
+  build to save money and a race, three facilities (design office, machine shop, test bench) and a
+  regulation change for one department every season
 - The race engineer says much more: rain on the way, the radar, the tyres (cold, up to temperature, overheating),
   full-course yellows and slow zones, blue flags, night falling and sunrise, a tired driver, the driving-time
   limit, one hour and ten minutes to go, and other cars retiring (your sister car, the class leader, the car ahead)

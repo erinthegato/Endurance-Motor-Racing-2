@@ -3,18 +3,19 @@
 // the left stick, L toggles running, the right stick turns the camera (third person, kept out of walls),
 // X uses the station in reach, O backs out.
 //
-// The walker lives in its own flat local frame (x, y on the ground, z up, right-handed): the menu garage
-// and the office use their own coordinates; the pits use (metres from the pit entry, metres to the left
-// of the centre line), which the game turns into the world with Track::world.
+// The walker lives in its own flat local frame (x, y on the ground, z up, right-handed): the menu garage,
+// the office and the R&D headquarters use their own coordinates; the pits use (metres from the pit entry,
+// metres to the left of the centre line), which the game turns into the world with Track::world.
 #pragma once
 #include "render.h"
 #include <vector>
 
 // the walkable areas
-enum { WALK_HUB = 0, WALK_HQ, WALK_PIT };
+enum { WALK_HUB = 0, WALK_HQ, WALK_PIT, WALK_RND };
 // station ids the game gives meaning to (the main menu's stations use the title item ids 0..9)
 enum { WST_LIST = 100, WST_ENGINEER = 200, WST_CAR = 201, WST_SETUP = 210, WST_SESSION, WST_PLANS, WST_SETUPENG,
-       WST_RECORDS = 300, WST_HISTORY };     // headquarters: the records and team history monitors
+       WST_RECORDS = 300, WST_HISTORY,      // headquarters: the records and team history monitors
+       WST_RND_OFFICE = 400, WST_RND_TUNNEL, WST_RND_SIM, WST_RND_SHOP, WST_RND_DYNO, WST_RND_EXIT };   // the R&D HQ
 
 // an obstacle: a box on the ground (h: its height -- low ones up to STEP_H are stepped onto, tall ones
 // over CAM_H also stop the camera), a turned box (a car), a post

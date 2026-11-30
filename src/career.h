@@ -1,12 +1,39 @@
 // Career mode: you run your own endurance team. Your car (a fictional make, CARS[careerCarIndex(cls)])
 // takes the place of one entry on the grid. Between races you manage the budget, sign sponsors, hire
-// the two team-mates who share the car with you, buy upgrades and paint the livery. Each season is the
-// 8-round championship; the career is saved to career.sav after every change.
+// the two team-mates who share the car with you, run the R&D department and paint the livery. Each
+// season is the 8-round championship; the career is saved to career.sav after every change.
 #pragma once
 #include "champ.h"
 
 enum Upgrade { UP_ENGINE = 0, UP_AERO, UP_WEIGHT, UP_PIT, UP_COUNT };
 static const int UP_MAX = 5;
+
+// ---- R&D (the F1 My Team way): a new level of the car is a project, not a purchase. A department
+// works on one level at a time and it takes races to arrive. Research first (a fifth of the money, two
+// races): the build is then 55 % cheaper and a race shorter, so the level lands a race later than
+// building straight away, for much less. The
+// design office shortens projects, the machine shop makes them cheaper, the test bench makes the
+// reliability work cheaper and the cars tougher. Every season the rules change for one department:
+// its projects cost more and take longer.
+enum { RD_ENGINE = UP_ENGINE, RD_AERO = UP_AERO, RD_WEIGHT = UP_WEIGHT, RD_PIT = UP_PIT, RD_RELIABLE, RD_DEPTS };
+enum { FAC_DESIGN = 0, FAC_MACHINE, FAC_TEST, FAC_COUNT };
+static const int FAC_MAX = 3;
+// the R&D headquarters' test stations (walk.cpp): each runs one test between races and brings the
+// department it tests a race forward (the tunnel: aero, the simulator: pit crew, the shop: weight, the
+// bench: engine or reliability, whichever is in the works)
+enum { RDT_TUNNEL = 0, RDT_SIM, RDT_SHOP, RDT_DYNO, RDT_COUNT };
+static const int RD_RESEARCH_RACES = 2;   // a research run: cheap, but the build waits behind it
+extern const char* const RD_DEPT_NAMES[RD_DEPTS];   // Engine, Aero, Weight, Pit crew, Reliability
+extern const char* const RD_DEPT_WHAT[RD_DEPTS];    // what a level gives, one short line
+extern const char* const RD_FAC_NAMES[FAC_COUNT];   // Design office, Machine shop, Test bench
+
+// one department's work: at most one project at a time
+struct RdProj {
+    int active = -1;     // the level being worked on (-1: nothing)
+    int left = 0;        // races until it is finished
+    int research = 0;    // 1: this run is the research (no gain, but the build is cheaper)
+    int resLevel = -1;   // the level whose research is done
+};
 static const int LIVERY_STYLES = 6;
 static const int LIVERY_COLOURS_N = 16;
 
@@ -26,7 +53,7 @@ struct Hire { Driver d; int salary = 0; bool free = true; };                    
 
 // in debt: a race of grace to get the money back, then unpaid team-mates and sponsors may walk out,
 // and a third race in a row that ends in the red (or debt past the floor) folds the team
-static const int CAREER_VERSION = 3;      // 2: the debt fields; 3: the rival and the team history (older saves load as a prefix)
+static const int CAREER_VERSION = 4;      // 2: the debt fields; 3: the rival and the team history; 4: R&D (older saves load as a prefix)
 static const int DEBT_RACES_MAX = 3;
 static const float DEBT_LEAVE_P = 0.35f;  // each unpaid team-mate, per race in debt after the first
 struct CareerDebt {
@@ -54,6 +81,7 @@ struct CareerLife {
 static const int CAREER_HIST = 12;       // seasons kept in the history (older ones still count in the totals)
 static const float RIVAL_SKILL = 1.012f; // the rival's drivers are a little sharper than the rest
 extern int g_careerRival;                // the rival's race number for the next career race (Race::start reads it)
+extern int g_careerRel;                  // the career car's reliability levels (Race::mech reads it; 0 outside a career)
 
 struct Career {
     int magic = 0x52414343;     // 'CCAR'
@@ -79,6 +107,13 @@ struct Career {
     SeasonStat cur;
     SeasonStat hist[CAREER_HIST]; int histN = 0;
     CareerLife life;
+    // version 4: the R&D department (keep these last: older saves stop just before them)
+    RdProj rd[RD_DEPTS];
+    int fac[FAC_COUNT] = {};
+    int relLevel = 0;                  // reliability levels (fewer mechanical failures)
+    int ruleDept = -1;                 // this season's regulation change
+    int rdDone = -1, rdDoneLv = 0;     // the level finished at the last race (the team screen's note)
+    int testUsed[RDT_COUNT] = {};      // the R&D HQ's test rigs used since the last race
 
     void begin(int name, int cls, int difficulty, int raceMin);
     void apply() const;                      // our car's name, number, colour and upgrades into CARS
@@ -87,8 +122,21 @@ struct Career {
     void newSeason();
     void newOffers();
     void newMarket();
-    int upgradeCost(int k) const;
-    bool buyUpgrade(int k);
+    // ---- R&D
+    int rdLevel(int d) const;                // d: an RD_* id (up[] for the four car departments, relLevel for reliability)
+    int rdBaseCost(int d) const;             // the level's price before any discount
+    int rdCost(int d) const;                 // the build, after research, the facilities and the rules
+    int rdResCost(int d) const;              // the research run
+    int rdRaces(int d) const;                // how long the build takes, in races
+    bool rdStart(int d, bool research);      // start it (false: busy, top level, already researched, no money)
+    void rdAdvance();                        // a race has gone by: projects come on
+    void rdFinish(int d);                    // the project in `d` is done: its level into the car
+    int rdTestDept(int st) const;            // the department a test station's test helps (-1: nothing in the works)
+    bool canTest(int st) const;              // that project is running, and the station is unused since the last race
+    bool runTest(int st);                    // a test day: that project a race forward
+    int facCost(int f) const;
+    bool buyFacility(int f);
+    void newRules();                         // this season's regulation change
     bool hire(int marketIdx, int seat);
     bool sign(int offerIdx);
     int runningCost(int round) const;        // entry, crew, tyres and fuel for one round

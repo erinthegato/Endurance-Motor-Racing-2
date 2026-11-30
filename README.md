@@ -58,6 +58,22 @@ endurance racing of the original EMR put back. Not for distribution.
 * **Modes**: quick race, time trial, championship (the 9-round season in your class: WEC points per class,
   double at Le Mans, a point for class pole, classified at 70 %), career (your own two-car team in a
   class), race weekends (practice, qualifying, race), replays, photo mode, trophies.
+* **R&D** (career, the F1 My Team way): the Upgrades page is a department now. Engine, aero, weight, pit
+  crew and reliability each gain one level at a time, and a level is a project that takes races to
+  arrive (2 to 4). Research it first (a fifth of the price, two races) and the build is 55 % cheaper
+  and a race shorter, so the level lands a race later than building straight away, for far less money. One project per department at a
+  time. The facilities: the design office takes a race off every project, the machine shop 15 % off
+  their cost, the test bench makes the reliability work cheaper and the cars tougher (6 % fewer
+  mechanical failures a level). Every season the regulations change for one department: its projects
+  cost 45 % more and take a race longer. The levels go into the car at once: power, grip, weight, pit
+  stops, and reliability cutting breakdowns in the race. Career saves are version 4; older ones still load.
+* **The R&D headquarters on foot** (career, from the R&D page): walk the building past the office, the wind
+  tunnel (your car on its rolling road, the fan turning and the smoke streaking over it while a test
+  runs), the simulator (lap times, a stint and a pit crew drill on its three screens), the machine shop
+  (the mill throwing sparks, a part losing weight) and the test bench (the engine shaking on its cart,
+  the extractor pulling). Each rig runs one test day between races: it brings that department's project
+  a race forward, so a level can even be finished at the rigs. The office desk opens the project page;
+  O there puts you back on the floor.
 * **Race lengths**: laps, the real distance, timed races (10 min to 6 h standing for the event's real
   length), or **Full length (real time)**: the real 6 / 8 / 24 hours (Qatar's 1812 km in up to 10 h),
   in the championship too (save and resume).

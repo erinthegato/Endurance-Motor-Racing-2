@@ -216,6 +216,86 @@ int main(int argc, char** argv) {
         fprintf(stderr, "after O, O: screen %d (hq %d)\n", (int)g.screen, (int)SCR_HQ);
         return 0;
     }
+    if (mode == "hqvoice") {
+        // hqvoice: the headquarters voice -- each station asks for its own clip (DATA/sfx/hq_<name>.raw;
+        // none made yet: the words show and the game carries on). Checks the clip asked for, not the sound
+        sound::musicFile(nullptr);
+        g.walkMenus = true;
+        int bad = 0;
+        auto want = [&](const char* clip, const char* where) {
+            fprintf(stderr, "  %-12s asks %-18s %s\n", where, g.hqClip, g.noteT > 0 ? g.note : "");
+            if (strcmp(g.hqClip, clip)) { fprintf(stderr, "  FAIL %s: wanted %s\n", where, clip); bad++; }
+        };
+        auto enter = [&](int scr) {
+            g.screen = (Screen)scr; g.t = 1.0f; g.walker.scene = -1;
+            Pad q{}; g.frame(1.0f / 30, q);
+        };
+        auto useSt = [&](int id) {
+            g.screen = SCR_HQ; g.t = 1.0f; g.walker.scene = -1;
+            Pad a{}; g.frame(1.0f / 30, a);
+            for (const WalkStation& s : g.walker.stations)
+                if (s.id == id) { g.walker.place(s.x, s.y - 0.45f, 0); g.t = 1.0f; }
+            Pad b{}; g.frame(1.0f / 30, b);            // nearSt found
+            Pad c{}; c.cross = true; g.frame(1.0f / 30, c);
+            Pad d{}; g.frame(1.0f / 30, d);
+        };
+        g.hqChosen = true; g.hqSel = 0;
+        enter(SCR_HQ);
+        want("hq_office", "office");
+        useSt(WST_RECORDS); want("hq_records", "records");
+        fprintf(stderr, "  records opened screen %d (SCR_RECORDS %d)\n", (int)g.screen, (int)SCR_RECORDS);
+        useSt(WST_HISTORY); want(g.screen == SCR_CAREER ? "hq_history" : "hq_no_career", "history");
+        useSt(0);           want("hq_era", "class");
+        useSt(WST_LIST);    want("hq_garage", "door");
+        enter(SCR_RND);
+        want("hq_rnd_hello", "r+d hall");
+        for (const WalkStation& s : g.walker.stations)
+            if (s.id == WST_RND_OFFICE) { g.walker.place(s.x, s.y - 0.45f, 0); g.t = 1.0f; }
+        { Pad a{}; g.frame(1.0f / 30, a); Pad b{}; b.cross = true; g.frame(1.0f / 30, b); Pad c{}; g.frame(1.0f / 30, c); }
+        want("hq_rnd_office", "r+d office");
+        fprintf(stderr, "hqvoice: %s (%d bad)\n", bad ? "FAIL" : "ok", bad);
+        return bad ? 1 : 0;
+    }
+    if (mode == "hqvoice") {
+        // hqvoice: the headquarters voice -- each station asks for its own clip (DATA/sfx/hq_<name>.raw;
+        // none made yet: the words show and the game carries on). Checks the clip asked for, not the sound
+        sound::musicFile(nullptr);
+        g.walkMenus = true;
+        int bad = 0;
+        auto want = [&](const char* clip, const char* where) {
+            fprintf(stderr, "  %-12s asks %-18s %s\n", where, g.hqClip, g.noteT > 0 ? g.note : "");
+            if (strcmp(g.hqClip, clip)) { fprintf(stderr, "  FAIL %s: wanted %s\n", where, clip); bad++; }
+        };
+        auto enter = [&](int scr) {
+            g.screen = (Screen)scr; g.t = 1.0f; g.walker.scene = -1;
+            Pad q{}; g.frame(1.0f / 30, q);
+        };
+        auto useSt = [&](int id) {
+            g.screen = SCR_HQ; g.t = 1.0f; g.walker.scene = -1;
+            Pad a{}; g.frame(1.0f / 30, a);
+            for (const WalkStation& s : g.walker.stations)
+                if (s.id == id) { g.walker.place(s.x, s.y - 0.45f, 0); g.t = 1.0f; }
+            Pad b{}; g.frame(1.0f / 30, b);            // nearSt found
+            Pad c{}; c.cross = true; g.frame(1.0f / 30, c);
+            Pad d{}; g.frame(1.0f / 30, d);
+        };
+        g.hqChosen = true; g.hqSel = 0;
+        enter(SCR_HQ);
+        want("hq_office", "office");
+        useSt(WST_RECORDS); want("hq_records", "records");
+        fprintf(stderr, "  records opened screen %d (SCR_RECORDS %d)\n", (int)g.screen, (int)SCR_RECORDS);
+        useSt(WST_HISTORY); want(g.screen == SCR_CAREER ? "hq_history" : "hq_no_career", "history");
+        useSt(0);           want("hq_era", "class");
+        useSt(WST_LIST);    want("hq_garage", "door");
+        enter(SCR_RND);
+        want("hq_rnd_hello", "r+d hall");
+        for (const WalkStation& s : g.walker.stations)
+            if (s.id == WST_RND_OFFICE) { g.walker.place(s.x, s.y - 0.45f, 0); g.t = 1.0f; }
+        { Pad a{}; g.frame(1.0f / 30, a); Pad b{}; b.cross = true; g.frame(1.0f / 30, b); Pad c{}; g.frame(1.0f / 30, c); }
+        want("hq_rnd_office", "r+d office");
+        fprintf(stderr, "hqvoice: %s (%d bad)\n", bad ? "FAIL" : "ok", bad);
+        return bad ? 1 : 0;
+    }
     if (mode == "duck") {
         // duck: an engine at steady revs, then a radio call; the engine's level before, during and after
         sound::musicFile(nullptr);
@@ -1854,9 +1934,55 @@ int main(int argc, char** argv) {
             }
             check(l.cur.rivalResult == -1 && l.cur.rivalBonus == 0 && l.life.rivalsLost == 1 && l.reputation >= rep0, "behind the rival at the end: no bonus, no penalty");
         }
+        // R&D: a level is a project that takes races; research makes the build cheaper and quicker; the
+        // facilities help; the season's rules cost one department more; reliability reaches the car
+        {
+            Career d; d.begin(3, ERA_GT3, 1, 5);
+            int plain = d.rdRaces((d.ruleDept + 1) % RD_DEPTS);
+            check(d.ruleDept >= 0 && d.ruleDept < RD_DEPTS && d.rdCost(d.ruleDept) > d.rdBaseCost(d.ruleDept) &&
+                  d.rdRaces(d.ruleDept) == plain + 1, "R&D: the season's rules cost one department more and take longer");
+            int lv0 = d.rdLevel(RD_ENGINE), cost0 = d.rdCost(RD_ENGINE), races0 = d.rdRaces(RD_ENGINE);
+            d.money = 5000;
+            check(cost0 > 0 && races0 >= 1 && d.rdStart(RD_ENGINE, false) && d.rd[RD_ENGINE].left == races0, "R&D: a project starts and lists its races");
+            check(!d.rdStart(RD_ENGINE, true) && !d.rdStart(RD_ENGINE, false), "R&D: one project at a time in a department");
+            for (int i = 0; i < races0 - 1; i++) d.rdAdvance();
+            check(d.rdLevel(RD_ENGINE) == lv0, "R&D: nothing arrives before its races are up");
+            d.rdAdvance();
+            check(d.rdLevel(RD_ENGINE) == lv0 + 1 && d.rd[RD_ENGINE].active < 0 && d.rdDone == RD_ENGINE, "R&D: the level arrives when its last race is run");
+            int costNow = d.rdCost(RD_ENGINE), racNow = d.rdRaces(RD_ENGINE);
+            int resCost = d.rdResCost(RD_ENGINE);
+            check(d.rdStart(RD_ENGINE, true) && d.rd[RD_ENGINE].research == 1 && d.rd[RD_ENGINE].left == RD_RESEARCH_RACES && resCost < costNow, "R&D: research is cheaper, and takes its own races");
+            for (int i = 1; i < RD_RESEARCH_RACES; i++) d.rdAdvance();
+            check(d.rd[RD_ENGINE].resLevel < 0, "R&D: the research is not in before its races are up");
+            d.rdAdvance();
+            check(d.rd[RD_ENGINE].resLevel == lv0 + 1 && d.rdCost(RD_ENGINE) < costNow / 2 && d.rdRaces(RD_ENGINE) < racNow,
+                  "R&D: researched, the build is less than half and a race shorter");
+            check(!d.rdStart(RD_ENGINE, true), "R&D: the same level is not researched twice");
+            int facBefore = d.rdRaces(RD_ENGINE);
+            check(d.buyFacility(FAC_DESIGN) && d.rdRaces(RD_ENGINE) == (facBefore > 1 ? facBefore - 1 : 1), "R&D: the design office brings a project forward");
+            int costBefore = d.rdCost(RD_AERO);
+            check(d.buyFacility(FAC_MACHINE) && d.rdCost(RD_AERO) < costBefore, "R&D: the machine shop makes a project cheaper");
+            int relCost = d.rdResCost(RD_RELIABLE);
+            check(d.buyFacility(FAC_TEST) && d.rdResCost(RD_RELIABLE) < relCost, "R&D: the test bench cheapens the reliability work");
+            d.roundSettings();
+            check(g_careerRel == 1, "R&D: the test bench's reliability reaches the car");
+            d.relLevel = 2;
+            d.roundSettings();
+            check(g_careerRel == 3 && d.roundSettings().career, "R&D: reliability levels add to it (career races only)");
+            g_careerRel = 0;
+            d.rdAdvance();                       // (nothing running: harmless)
+            d.money = 5000;
+            check(d.rdStart(RD_AERO, false), "R&D: a project on the move");
+            check(d.save("ch_rd.sav"), "saved (version 4)");
+            Career w2;
+            check(w2.load("ch_rd.sav") && w2.version == CAREER_VERSION && w2.rd[RD_AERO].active == d.rd[RD_AERO].active &&
+                  w2.fac[FAC_DESIGN] == 1 && w2.fac[FAC_MACHINE] == 1 && w2.fac[FAC_TEST] == 1 && w2.relLevel == 2 && w2.ruleDept == d.ruleDept,
+                  "version 4 loads back with the projects, the facilities and the rules");
+            remove("ch_rd.sav");
+        }
         if (hist) {
-            // the save: version 3 round trip, versions 1 and 2 (saves from v3.5 / v3.6) still loading
-            check(c.save("ch_v3.sav"), "saved (version 3)");
+            // the save: a round trip, versions 1 and 2 (saves from v3.5 / v3.6) and 3 still loading
+            check(c.save("ch_v3.sav"), "saved (the current version)");
             Career w; check(w.load("ch_v3.sav") && w.histN == 1 && w.life.seasons == 1 && w.cur.rivalNum == c.cur.rivalNum && w.version == CAREER_VERSION, "version 3 loads back with its history");
             remove("ch_v3.sav");
             char cwd[512] = ""; if (!getcwd(cwd, sizeof cwd)) cwd[0] = 0;
@@ -1874,6 +2000,73 @@ int main(int argc, char** argv) {
             press(g, &Pad::circle);
             check(g.careerPage == 0 && g.sel == 6, "O: back to the team screen");
             if (shots) { g.sel = 0; Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/ch_team.ppm"); }
+            // the R&D pages: a build running, a research running, and the facilities
+            c.money = std::max(c.money, 6000);
+            c.rdStart(RD_ENGINE, false); c.rdStart(RD_RELIABLE, true); c.rd[RD_AERO].resLevel = c.rdLevel(RD_AERO);
+            g.screen = SCR_CAREER; g.careerPage = 3; g.sel = 0;
+            if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/ch_rd.ppm"); }
+            g.sel = RD_DEPTS;                          // the Facilities row, for its blurb
+            if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/ch_rd_fac.ppm"); }
+            g.careerPage = 4; g.sel = 0;
+            if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/ch_facilities.ppm"); }
+            g.careerPage = 0; g.sel = 0;
+            // the R&D headquarters on foot: the bays, a test day at each rig, and the office desk
+            {
+                c.money = std::max(c.money, 9000);
+                for (int d = 0; d < RD_DEPTS; d++) c.rd[d] = RdProj();
+                for (int i = 0; i < RDT_COUNT; i++) c.testUsed[i] = 0;
+                check(c.rdStart(RD_AERO, false) && c.rdStart(RD_PIT, false) && c.rdStart(RD_WEIGHT, false) && c.rdStart(RD_ENGINE, false),
+                      "R&D HQ: a project in four departments to test");
+                g.screen = SCR_CAREER; g.careerPage = 3; g.sel = RD_DEPTS + 1; press(g, &Pad::cross);
+                check(g.screen == SCR_RND, "R&D HQ: it opens from the R&D page");
+                { Pad z{}; g.frame(1.0f / 30, z); }
+                check(g.walker.scene == WALK_RND && g.walker.stations.size() >= 6, "R&D HQ: laid out, the office, the four rigs and the door");
+                if (shots) shot(g, out + "/rnd_hall.ppm");
+                // the wind tunnel: a test day comes off the aero project
+                int aero = c.rd[RD_AERO].left;
+                g.walker.place(0.0f, 2.2f, 3.14159f * 0.5f);
+                press(g, &Pad::cross);
+                check(c.rd[RD_AERO].left == aero - 1 && c.testUsed[RDT_TUNNEL], "R&D HQ: a tunnel test day brings the aero project a race on");
+                g.walker.place(0.0f, 1.3f, 3.14159f * 0.5f);
+                for (int i = 0; i < 40; i++) { Pad z{}; g.frame(1.0f / 30, z); }
+                if (shots) shot(g, out + "/rnd_tunnel.ppm");
+                aero = c.rd[RD_AERO].left;
+                press(g, &Pad::cross);
+                check(c.rd[RD_AERO].left == aero && g.noteT > 0, "R&D HQ: the tunnel is used up until the next race");
+                // the gold note at the top is a few seconds' message: it goes on its own
+                for (int i = 0; i < 240; i++) { Pad z{}; g.frame(1.0f / 60, z); }
+                check(g.noteT <= 0, "R&D HQ: the note clears after a few seconds");
+                if (shots) shot(g, out + "/rnd_clear.ppm");
+                // the simulator, the machine shop and the bench
+                g.walker.place(8.6f, 3.4f, 3.14159f * 0.5f); press(g, &Pad::cross);
+                check(c.testUsed[RDT_SIM], "R&D HQ: the simulator runs a crew drill");
+                for (int i = 0; i < 30; i++) { Pad z{}; g.frame(1.0f / 30, z); }
+                if (shots) shot(g, out + "/rnd_sim.ppm");
+                g.walker.place(8.4f, -1.5f, 3.14159f * 0.5f); press(g, &Pad::cross);
+                check(c.testUsed[RDT_SHOP], "R&D HQ: the machine shop machines a part");
+                g.walker.place(8.4f, -0.7f, -3.14159f * 0.5f);   // (looking south, down the shop)
+                for (int i = 0; i < 25; i++) { Pad z{}; g.frame(1.0f / 30, z); }
+                if (shots) shot(g, out + "/rnd_shop.ppm");
+                g.walker.place(-3.0f, -2.3f, 3.14159f * 0.5f); press(g, &Pad::cross);
+                check(c.testUsed[RDT_DYNO], "R&D HQ: the test bench runs the engine");
+                g.walker.place(-4.2f, -1.5f, -3.14159f * 0.5f);  // (looking south into the bench cell)
+                for (int i = 0; i < 25; i++) { Pad z{}; g.frame(1.0f / 30, z); }
+                if (shots) shot(g, out + "/rnd_dyno.ppm");
+                // a race brings the rigs back
+                c.rdAdvance();
+                check(!c.testUsed[RDT_TUNNEL] && !c.testUsed[RDT_SIM] && !c.testUsed[RDT_SHOP] && !c.testUsed[RDT_DYNO], "R&D HQ: the rigs are free again after a race");
+                // the office desk: the project screen, and O comes back on foot to it
+                g.walker.place(-9.3f, -2.3f, 3.14159f);
+                press(g, &Pad::cross);
+                check(g.screen == SCR_CAREER && g.careerPage == 3 && g.careerFromRnd, "R&D HQ: the office desk opens the project screen");
+                press(g, &Pad::circle);
+                check(g.screen == SCR_RND && !g.careerFromRnd, "R&D HQ: O there goes back on foot");
+                // and the way out
+                g.walker.place(0.0f, -8.15f, 3.14159f * 0.5f);
+                press(g, &Pad::cross);
+                check(g.screen == SCR_CAREER && g.careerPage == 3 && !g.careerFromRnd, "R&D HQ: the door goes back to the team screen");
+                g.sel = 0; g.careerPage = 0;
+            }
             // delete: cancel keeps it, the second question too, confirm removes the save (records stay)
             remove(records::path()); records::clear();
             records::submit(TRACKS[0].id, CARS[0].id, CARS[0].cls, REC_RACE, false, 99.0f, "You");
@@ -1931,8 +2124,8 @@ int main(int argc, char** argv) {
         check(c.debt.warned == 1 && g.screen == SCR_CAREER, "X: rules read");
         if (shots) { Pad q{}; g.frame(1.0f / 30, q); shot(g, out + "/cd_banner.ppm"); }
         // no spending
-        int upCost = c.upgradeCost(0);
-        check(upCost > 0 && !c.buyUpgrade(0), "no upgrades in debt");
+        int upCost = c.rdCost(0);
+        check(upCost > 0 && !c.rdStart(0, false), "no R&D in debt");
         check(!c.hire(0, 0), "no hiring in debt");
         // race 2 in the red: both team-mates walk, both sponsors pull out (odds forced)
         Hire old0 = c.crew[0], old1 = c.crew[1]; int sp0 = c.sponsor[0].name;

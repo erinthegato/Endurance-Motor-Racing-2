@@ -36,7 +36,8 @@ enum Screen { SCR_TITLE, SCR_TRACK, SCR_CAR, SCR_SETTINGS, SCR_HELP, SCR_RACE, S
               SCR_LOADING,    // the loading slideshow while a session is built over several frames (loading.cpp)
               SCR_RECORDS,    // lap records and leaderboards (records.cpp)
               SCR_MUSIC,      // Settings > Sound > Music: each song on or off
-              SCR_INTERVIEW };   // career: the reporter after the race (interview.cpp)
+              SCR_INTERVIEW,  // career: the reporter after the race (interview.cpp)
+              SCR_RND };      // [walk] the R&D headquarters on foot: the tunnel, the simulator, the shop, the bench (walk.cpp)
 
 struct Game {
     Screen screen = SCR_TITLE;
@@ -53,7 +54,7 @@ struct Game {
     setupeng::Ui engUi;           // the setup engineer in the garage (practice / qualifying): her conversation
     float weekendRubber = 0.1f;   // the track rubber carried from practice to qualifying to the race
     void ghostPath(char* out, int n) const;
-    int careerPage = 0;           // team screen page: 0 main, 1 sponsors, 2 drivers, 3 upgrades, 5 standings, 6 history, 7 delete
+    int careerPage = 0;           // team screen page: 0 main, 1 sponsors, 2 drivers, 3 R&D, 4 facilities, 5 standings, 6 history, 7 delete
     int careerDelStep = 0;        // deleting the career: 1 the first question, 2 "are you sure"
     int recTrack = 0, recSes = 0, recCls = 0; Screen recFrom = SCR_TITLE;   // the records screen: what it shows, where O goes
     void checkLapRecord();        // records: the player's new best laps into the table
@@ -299,6 +300,8 @@ struct Game {
     int introWarmBlock = -1;             // the attract movie's circuit whose textures are already on the GPU
     // a circuit loading behind a title card, a slice a frame (introLoadStart / introLoadStep)
     int introLoading = -1, introLoadPhase = 0, introCarNext = 0; std::vector<int> introCars;
+    bool careerFromRnd = false;    // [walk] the R&D page was opened from the office desk (O goes back on foot; the tests read it)
+    char hqClip[24] = "";          // [walk] (tests) the last headquarters voice clip asked for
 #ifdef PLATFORM_DESKTOP
     static constexpr double INTRO_SLICE_MS = 8;
 #else
@@ -368,6 +371,16 @@ private:
     void walkHQLayout();
     void updateWalkHQ(float dt, const Pad& p);
     void drawWalkHQ(const V3& eye, const V3& fwd);
+    void hqSay(const char* clip, const char* subtitle = nullptr);   // a headquarters voice line (DATA/sfx/hq_<clip>.raw)
+    // [walk] the R&D headquarters (walk.cpp): the bays, each with its test rig
+    int rndCarShown = -1;          // the car model the tunnel is holding
+    int rndStation = -1;           // the WST_RND_* station whose test is running
+    float rndT = 0;                // seconds into it
+    void walkRndLayout();
+    void updateWalkRnd(float dt, const Pad& p);
+    void drawWalkRnd();
+    int rndRunTest(int station);   // start a rig's test day: the department it helped (-1: nothing)
+
     void walkPitLayout();
     void updateWalkPit(float dt, const Pad& p, bool onFoot = true);
     Camera walkPitCamera() const;

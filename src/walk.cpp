@@ -395,6 +395,9 @@ void Game::walkHQLayout() {
     w.boxes.push_back({-0.3f, 2.5f, 0.3f, 3.1f, 1.05f});       // the chair behind it
     w.boxes.push_back({-1.90f, 5.95f, 1.90f, 6.42f, 0.95f});   // the console counter
     w.stations.push_back({0.0f, 5.30f, 1.35f, WST_CONSOLE, "TEAM CONSOLE", 1.10f});
+    // the pit wall's other screens: the records board and the team's history (the principal reads them)
+    w.stations.push_back({-5.50f, 5.10f, 1.30f, WST_RECORDS, "RECORDS", 1.75f});
+    w.stations.push_back({3.80f, 5.10f, 1.40f, WST_HISTORY, "TEAM HISTORY", 1.75f});
     if (hqChosen) w.stations.push_back({0.0f, -5.75f, 1.15f, WST_LIST, "MAIN MENU", 1.20f});
     hqHistLoaded = hqHist.load(eraSave("career", era));
     w.place(0.0f, -4.4f, PI_ * 0.5f);
@@ -417,6 +420,7 @@ void Game::updateWalkHQ(float dt, const Pad& p) {
         int n = ERA_COUNT + 1;
         int dy = pressed(p, &Pad::up) ? -1 : (pressed(p, &Pad::down) ? 1 : 0);
         hqMenuSel = (hqMenuSel + dy + n) % n;
+        if (hqMenuSel < ERA_COUNT) hqSel = hqMenuSel;      // (the principal speaks of the class you are on)
         if (pressed(p, &Pad::cross)) {
             if (hqMenuSel < ERA_COUNT) {
                 chooseEra(hqMenuSel);
@@ -436,8 +440,18 @@ void Game::updateWalkHQ(float dt, const Pad& p) {
     if (walker.moving || fabsf(p.rstickX) > 0.15f || fabsf(p.rstickY) > 0.15f) idle = 0;
     if (use && t > 0.3f) {
         int id = walker.stations[walker.nearSt].id;
+        if (id == WST_RECORDS) { sound::voice("hq_records"); screen = SCR_RECORDS; recFrom = SCR_HQ; recTrack = set.track; recSes = 0; recCls = era; walkList = false; return; }
+        if (id == WST_HISTORY) {
+            // the team screen's history page (the career of this class), if there is one
+            if (career.load(eraSave("career", era))) {
+                sound::voice("hq_history");
+                careerMode = true; champMode = false; career.apply(); careerLivery();
+                screen = SCR_CAREER; careerPage = 6; sel = 0; t = 0; walker.scene = -1;
+            } else { snprintf(note, sizeof note, "No career in this class yet"); noteT = 2.5f; sound::voice("hq_nocareer"); }
+            return;
+        }
         if (id == WST_CONSOLE) {
-            hqMenu = true; hqMenuSel = era;
+            hqMenu = true; hqMenuSel = era; hqSel = era;
             hqSay("console", "Class, or settings. Up and down, then X.");
             return;
         }

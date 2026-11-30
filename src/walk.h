@@ -14,6 +14,7 @@
 enum { WALK_HUB = 0, WALK_HQ, WALK_PIT, WALK_RND };
 // station ids the game gives meaning to (the main menu's stations use the title item ids 0..9)
 enum { WST_LIST = 100, WST_ENGINEER = 200, WST_CAR = 201, WST_SETUP = 210, WST_SESSION, WST_PLANS, WST_SETUPENG,
+       WST_RECORDS = 300, WST_HISTORY,      // headquarters: the records and team history screens
        WST_CONSOLE = 310,                   // headquarters: the one monitor you can use (class + settings)
        WST_RND_OFFICE = 400, WST_RND_TUNNEL, WST_RND_SIM, WST_RND_SHOP, WST_RND_DYNO, WST_RND_EXIT };   // the R&D HQ
 

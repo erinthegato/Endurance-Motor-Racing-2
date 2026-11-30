@@ -42,6 +42,9 @@ built in code to the 2027 technical regulations, on the nine circuits of the 202
 - Career R&D: five departments whose levels are projects that take races to arrive; research before the
   build to save money and a race, three facilities (design office, machine shop, test bench) and a
   regulation change for one department every season
+- A voice at headquarters: the team principal (ElevenLabs) welcomes you as you walk in, says a word about each
+  class as you go down the console's class list, and reads the records board and the team history screens
+  (stand in front of them)
 - The race engineer says much more: rain on the way, the radar, the tyres (cold, up to temperature, overheating),
   full-course yellows and slow zones, blue flags, night falling and sunrise, a tired driver, the driving-time
   limit, one hour and ten minutes to go, and other cars retiring (your sister car, the class leader, the car ahead)

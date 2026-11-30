@@ -875,6 +875,7 @@ void Game::update(float dt, const Pad& p) {
     t += dt;
     if (screen != SCR_RACE) tiltCal = false;          // re-centre tilt steering whenever driving starts again
     noteT -= dt;
+    hqVoice();                                        // (the team principal, at headquarters)
     bool any = p.cross || p.circle || p.square || p.triangle || p.start || p.select || p.up || p.down || p.left || p.right || p.l || p.r;
     idle = any ? 0 : idle + dt;
     // menu steps: the d-pad or the left stick, with repeat while held (nav.h)
@@ -947,7 +948,7 @@ void Game::update(float dt, const Pad& p) {
         // team headquarters: the four eras' cars on the desk
         if (dx) hqSel = (hqSel + dx + ERA_COUNT) % ERA_COUNT;
         if (cfg.attractOn && idle > cfg.attract && !aiDrivesPlayer) { idle = 0; introBegin(1); break; }
-        if ((ok || pressed(p, &Pad::start)) && t > 0.3f) { chooseEra(hqSel); screen = SCR_TITLE; sel = 0; t = 0; }   // X picks the class
+        if ((ok || pressed(p, &Pad::start)) && t > 0.3f) { chooseEra(hqSel); sound::voice("hq_chosen"); screen = SCR_TITLE; sel = 0; t = 0; }   // X picks the class
         else if (back && t > 0.3f) { hqSel = era; screen = SCR_TITLE; sel = 0; t = 0; }                           // O: the main menu, class unchanged
         break;
     case SCR_SHOWROOM: {

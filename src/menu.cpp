@@ -2206,13 +2206,22 @@ void hqBox(const V3& lo, const V3& hi, u32 col) {
     hqQuad(a, d, h, e, shade(col, 0.62f), shade(col, 0.62f)); hqQuad(b, c, g, f, shade(col, 0.9f), shade(col, 0.9f));
 }
 
+// a white piece of furniture: the same box with only a hint of shading, so it stays white in the room
+void hqWhiteBox(const V3& lo, const V3& hi, u32 col) {
+    V3 a(lo.x, lo.y, lo.z), b(hi.x, lo.y, lo.z), c(hi.x, hi.y, lo.z), d(lo.x, hi.y, lo.z);
+    V3 e(lo.x, lo.y, hi.z), f(hi.x, lo.y, hi.z), g(hi.x, hi.y, hi.z), h(lo.x, hi.y, hi.z);
+    hqQuad(e, f, g, h, col, col);
+    hqQuad(a, b, f, e, shade(col, 0.97f), shade(col, 0.97f)); hqQuad(d, c, g, h, shade(col, 0.99f), shade(col, 0.99f));
+    hqQuad(a, d, h, e, shade(col, 0.95f), shade(col, 0.95f)); hqQuad(b, c, g, f, shade(col, 0.99f), shade(col, 0.99f));
+}
+
 void buildHQ() {
     hqBuilt = true;
     hq.clear();
     const float W = HQ_W, D = HQ_D, H = HQ_H;
     // ---- a clean, sterile headquarters: white wallpaper, pale porcelain floor, nothing hung on the walls
     const u32 tileA = RGBA(232, 234, 236), joint = RGBA(203, 207, 212);
-    const u32 wall = RGBA(250, 251, 252), seam = RGBA(228, 231, 235), reveal = RGBA(199, 203, 208);
+    const u32 wall = RGBA(250, 251, 252), seam = RGBA(232, 235, 239), reveal = RGBA(199, 203, 208);
     const u32 lacquer = RGBA(243, 245, 247), glassTop = RGBA(223, 231, 236), steel = RGBA(152, 158, 166);
     // the floor: 1 m porcelain tiles with hairline joints -- no rug
     hqQuad(V3(-W, -D, 0), V3(W, -D, 0), V3(W, D, 0), V3(-W, D, 0), tileA, tileA);
@@ -2232,11 +2241,11 @@ void buildHQ() {
     hqQuad(V3(W, -D, 0.03f), V3(W, D, 0.03f), V3(W, D, H - 0.05f), V3(W, -D, H - 0.05f), shade(wall, 0.97f), shade(wall, 0.97f));
     hqQuad(V3(-W, -D, 0.03f), V3(W, -D, 0.03f), V3(W, -D, H - 0.05f), V3(-W, -D, H - 0.05f), shade(wall, 0.9f), shade(wall, 0.9f));
     for (float x = -W + 0.9f; x < W - 0.05f; x += 0.9f) {          // the wallpaper's seams
-        hqQuad(V3(x, D - 0.002f, 0.03f), V3(x + 0.010f, D - 0.002f, 0.03f), V3(x + 0.010f, D - 0.002f, H - 0.05f), V3(x, D - 0.002f, H - 0.05f), seam, seam);
-        hqQuad(V3(x, -D + 0.002f, 0.03f), V3(x + 0.010f, -D + 0.002f, 0.03f), V3(x + 0.010f, -D + 0.002f, H - 0.05f), V3(x, -D + 0.002f, H - 0.05f), shade(seam, 0.94f), shade(seam, 0.94f));
+        hqQuad(V3(x, D - 0.002f, 0.03f), V3(x + 0.026f, D - 0.002f, 0.03f), V3(x + 0.026f, D - 0.002f, H - 0.05f), V3(x, D - 0.002f, H - 0.05f), seam, seam);
+        hqQuad(V3(x, -D + 0.002f, 0.03f), V3(x + 0.026f, -D + 0.002f, 0.03f), V3(x + 0.026f, -D + 0.002f, H - 0.05f), V3(x, -D + 0.002f, H - 0.05f), shade(seam, 0.94f), shade(seam, 0.94f));
     }
     for (float y = -D + 0.9f; y < D - 0.05f; y += 0.9f)
-        hqQuad(V3(W - 0.002f, y, 0.03f), V3(W - 0.002f, y + 0.010f, 0.03f), V3(W - 0.002f, y + 0.010f, H - 0.05f), V3(W - 0.002f, y, H - 0.05f), seam, seam);
+        hqQuad(V3(W - 0.002f, y, 0.03f), V3(W - 0.002f, y + 0.026f, 0.03f), V3(W - 0.002f, y + 0.026f, H - 0.05f), V3(W - 0.002f, y, H - 0.05f), seam, seam);
     // the shadow gaps: a thin line where the walls meet the floor and the ceiling (no skirting, no boards)
     hqQuad(V3(-W, D - 0.004f, 0), V3(W, D - 0.004f, 0), V3(W, D - 0.004f, 0.035f), V3(-W, D - 0.004f, 0.035f), reveal, reveal);
     hqQuad(V3(W - 0.004f, -D, 0), V3(W - 0.004f, D, 0), V3(W - 0.004f, D, 0.035f), V3(W - 0.004f, -D, 0.035f), reveal, reveal);
@@ -2264,6 +2273,10 @@ void buildHQ() {
     hqQuad(V3(-15.0f, -70, -0.19f), V3(-14.7f, -70, -0.19f), V3(-14.7f, 70, -0.19f), V3(-15.0f, 70, -0.19f), RGBA(238, 238, 233), RGBA(238, 238, 233));
     // the pit wall outside: a clean white wall with one thin orange line (no team boards)
     hqBox(V3(-18.2f, -70, -0.2f), V3(-17.9f, 70, 0.58f), RGBA(228, 231, 235));
+    for (int i = 0; i < 12; i++) {   // the garages behind it: soft grey doors, so the lane has depth
+        float y0 = -58 + i * 11.0f;
+        hqQuad(V3(-17.89f, y0 + 1.0f, -0.18f), V3(-17.89f, y0 + 8.5f, -0.18f), V3(-17.89f, y0 + 8.5f, 0.42f), V3(-17.89f, y0 + 1.0f, 0.42f), RGBA(214, 218, 223), RGBA(218, 222, 227));
+    }
     hqQuad(V3(-17.88f, -70, 0.50f), V3(-17.88f, 70, 0.50f), V3(-17.88f, 70, 0.56f), V3(-17.88f, -70, 0.56f), RGBA(255, 150, 40), RGBA(255, 150, 40));
     hqQuad(V3(-72, -70, -0.21f), V3(-34, -70, -0.21f), V3(-34, 70, -0.21f), V3(-72, 70, -0.21f), RGBA(108, 150, 86), RGBA(100, 142, 80));
     hqQuad(V3(-58, -70, -0.19f), V3(-42, -70, -0.19f), V3(-42, 70, -0.19f), V3(-58, 70, -0.19f), RGBA(104, 106, 112), RGBA(116, 118, 124));
@@ -2286,15 +2299,15 @@ void buildHQ() {
         hqQuad(V3(x - 0.072f, -5.3f, H - 0.006f), V3(x + 0.072f, -5.3f, H - 0.006f), V3(x + 0.072f, 5.3f, H - 0.006f), V3(x - 0.072f, 5.3f, H - 0.006f), RGBA(255, 255, 252), RGBA(255, 255, 252));
     }
     // the desk: a white lacquer slab on two slim end panels, a glass work surface -- no modesty panel
-    hqBox(V3(-1.98f, 0.50f, HQ_TOP - 0.045f), V3(1.98f, 1.40f, HQ_TOP - 0.006f), lacquer);
+    hqWhiteBox(V3(-1.98f, 0.50f, HQ_TOP - 0.045f), V3(1.98f, 1.40f, HQ_TOP - 0.006f), lacquer);
     hqQuad(V3(-1.94f, 0.53f, HQ_TOP + 0.001f), V3(1.94f, 0.53f, HQ_TOP + 0.001f), V3(1.94f, 1.37f, HQ_TOP + 0.001f), V3(-1.94f, 1.37f, HQ_TOP + 0.001f), glassTop, glassTop);
-    hqBox(V3(-1.96f, 0.56f, 0), V3(-1.90f, 1.34f, HQ_TOP - 0.045f), lacquer);
-    hqBox(V3(1.90f, 0.56f, 0), V3(1.96f, 1.34f, HQ_TOP - 0.045f), lacquer);
+    hqWhiteBox(V3(-1.96f, 0.56f, 0), V3(-1.90f, 1.34f, HQ_TOP - 0.045f), lacquer);
+    hqWhiteBox(V3(1.90f, 0.56f, 0), V3(1.96f, 1.34f, HQ_TOP - 0.045f), lacquer);
     hqBox(V3(-1.86f, 0.89f, HQ_TOP - 0.10f), V3(1.86f, 0.93f, HQ_TOP - 0.045f), steel);
     // the plinths: frosted glass blocks with an under-line of light
     for (int e = 0; e < ERA_COUNT; e++) {
         float x = HQ_CAR_X[e];
-        hqBox(V3(x - 0.32f, HQ_DESK_Y - 0.16f, HQ_TOP + 0.001f), V3(x + 0.32f, HQ_DESK_Y + 0.16f, HQ_TOP + HQ_PLINTH), RGBA(226, 233, 239));
+        hqWhiteBox(V3(x - 0.32f, HQ_DESK_Y - 0.16f, HQ_TOP + 0.001f), V3(x + 0.32f, HQ_DESK_Y + 0.16f, HQ_TOP + HQ_PLINTH), RGBA(234, 239, 244));
         hqQuad(V3(x - 0.31f, HQ_DESK_Y - 0.161f, HQ_TOP + 0.002f), V3(x + 0.31f, HQ_DESK_Y - 0.161f, HQ_TOP + 0.002f),
                V3(x + 0.31f, HQ_DESK_Y - 0.161f, HQ_TOP + 0.011f), V3(x - 0.31f, HQ_DESK_Y - 0.161f, HQ_TOP + 0.011f), RGBA(255, 255, 250), RGBA(255, 255, 250));
     }
@@ -2302,9 +2315,9 @@ void buildHQ() {
     hqBox(V3(-1.62f, 0.66f, HQ_TOP + 0.001f), V3(-1.36f, 0.86f, HQ_TOP + 0.012f), RGBA(206, 210, 215));
     hqQuad(V3(-1.62f, 0.86f, HQ_TOP + 0.012f), V3(-1.36f, 0.86f, HQ_TOP + 0.012f), V3(-1.36f, 0.91f, HQ_TOP + 0.19f), V3(-1.62f, 0.91f, HQ_TOP + 0.19f), RGBA(150, 158, 168), RGBA(190, 198, 206));
     // the chair: a white shell on a slim steel column
-    hqBox(V3(-0.26f, 2.62f, 0.46f), V3(0.26f, 3.02f, 0.53f), RGBA(240, 242, 245));
+    hqWhiteBox(V3(-0.26f, 2.62f, 0.46f), V3(0.26f, 3.02f, 0.53f), RGBA(243, 245, 247));
     hqBox(V3(-0.03f, 2.56f, 0.53f), V3(0.03f, 3.06f, 0.60f), steel);            // (the back's spine: a gap under it)
-    hqBox(V3(-0.24f, 2.72f, 0.60f), V3(0.24f, 3.06f, 1.04f), RGBA(244, 246, 248));
+    hqWhiteBox(V3(-0.24f, 2.72f, 0.60f), V3(0.24f, 3.06f, 1.04f), RGBA(246, 248, 250));
     hqBox(V3(-0.03f, 2.54f, 0.10f), V3(0.03f, 2.62f, 0.46f), steel);
     hqBox(V3(-0.30f, 2.50f, 0), V3(0.30f, 2.56f, 0.10f), RGBA(132, 138, 146));
     // a low floating cabinet under the trophies: white, handleless, a shadow gap under it
@@ -2342,7 +2355,7 @@ void buildHQ() {
     screen(-6.00f, -5.00f, 1.50f, 2.30f);    // records
     screen(5.00f, 6.00f, 1.50f, 2.30f);      // the circuit
     // the console: a white counter, a black glass top, a keyboard -- clean, nothing on the front
-    hqBox(V3(-1.90f, D - 0.55f, 0.10f), V3(1.90f, D - 0.10f, 0.90f), lacquer);
+    hqWhiteBox(V3(-1.90f, D - 0.55f, 0.10f), V3(1.90f, D - 0.10f, 0.90f), lacquer);
     hqBox(V3(-1.94f, D - 0.57f, 0.90f), V3(1.94f, D - 0.08f, 0.94f), RGBA(24, 27, 32));
     hqBox(V3(-0.55f, D - 0.48f, 0.94f), V3(0.55f, D - 0.24f, 0.955f), RGBA(18, 20, 24));
     hqQuad(V3(-1.90f, D - 0.56f, 0.10f), V3(1.90f, D - 0.56f, 0.10f), V3(1.90f, D - 0.56f, 0.12f), V3(-1.90f, D - 0.56f, 0.12f), RGBA(255, 255, 250), RGBA(255, 255, 250));   // the toe-kick light

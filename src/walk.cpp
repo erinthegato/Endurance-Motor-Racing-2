@@ -403,16 +403,17 @@ void Game::updateWalkHQ(float dt, const Pad& p) {
     if (walker.nearSt >= 0 && walker.stations[walker.nearSt].id < ERA_COUNT) hqSel = walker.stations[walker.nearSt].id;
     if (use && t > 0.3f) {
         int id = walker.stations[walker.nearSt].id;
-        if (id == WST_RECORDS) { screen = SCR_RECORDS; recFrom = SCR_HQ; recTrack = set.track; recSes = 0; recCls = era; walkList = false; return; }
+        if (id == WST_RECORDS) { sound::voice("hq_records"); screen = SCR_RECORDS; recFrom = SCR_HQ; recTrack = set.track; recSes = 0; recCls = era; walkList = false; return; }
         if (id == WST_HISTORY) {
             // the team screen's history page (the career of this class), if there is one
             if (career.load(eraSave("career", era))) {
+                sound::voice("hq_history");
                 careerMode = true; champMode = false; career.apply(); careerLivery();
                 screen = SCR_CAREER; careerPage = 6; sel = 0; t = 0; walker.scene = -1;
-            } else { snprintf(note, sizeof note, "No career in this class yet"); noteT = 2.5f; }
+            } else { snprintf(note, sizeof note, "No career in this class yet"); noteT = 2.5f; sound::voice("hq_nocareer"); }
             return;
         }
-        if (id < ERA_COUNT) chooseEra(id);
+        if (id < ERA_COUNT) { chooseEra(id); sound::voice("hq_chosen"); }
         screen = SCR_TITLE; sel = 0; t = 0; walkList = false; walker.scene = -1;   // (the garage: in at the door)
         return;
     }

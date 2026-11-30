@@ -1240,6 +1240,7 @@ void Game::screenHelp(Panel& P) {
         {"Epidemic Sound", "Velveteen - Do You Wanna Follow"},
         {"", ""},
         {"Team radio voice", "ElevenLabs"},
+        {"Headquarters voice", "ElevenLabs (the team principal)"},
         {"Cars, wheels, cockpits", "Modelled in Blender"},
         {"Pit crew, safety cars, props", "Modelled in Blender"},
         {"Circuit outlines", "bacinger/f1-circuits (MIT)"},
@@ -2166,6 +2167,24 @@ void buildHQ() {
     }
 }
 }   // namespace
+
+// the principal at headquarters: his welcome as you walk in, then a word for the class looked at (the
+// monitors and the pick get theirs where they are used: walk.cpp, the SCR_HQ pick). Each visit says its
+// welcome once; the class line waits for the welcome to finish.
+void Game::hqVoice() {
+    if (screen != SCR_HQ) { hqSpoke = false; return; }
+    if (!hqSpoke) {
+        hqSpoke = true;
+        hqVoiceClass = hqSel;             // (the class he speaks of next is the one already on screen)
+        sound::voice("hq_welcome");
+        return;
+    }
+    if (hqSel != hqVoiceClass) {
+        if (sound::voiceBusy()) return;   // (let the welcome finish first)
+        hqVoiceClass = hqSel;
+        sound::voice(hqSel == ERA_HYPER ? "hq_hyper" : "hq_gt3");
+    }
+}
 
 void Game::chooseEra(int e) {
     era = e; hqChosen = true;

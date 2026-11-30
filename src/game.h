@@ -194,9 +194,12 @@ struct Game {
     void screenRealism(Panel& P);
     void updateRealism(int dx, int dy, bool ok, bool back);     // the rows the Controls page shows (CR_* ids), in order
     void chooseEra(int e);
+    void hqVoice();                      // the team principal at headquarters (DATA/sfx/hq_*.raw)
     std::string hqTheme;                 // the headquarters theme playing ("" none)
     Career hqHist; bool hqHistLoaded = false;   // headquarters: the class's career, for the history monitor
     int hqSel = 3; bool hqChosen = false; float hqLook = 3;   // (headquarters: the era looked at, picked yet)
+    bool hqSpoke = false;                // headquarters: the principal's welcome said this visit
+    int hqVoiceClass = -1;               // ...and the class he last spoke of
     // [walk] on foot (walk.cpp): the main menu garage, the headquarters and the pits are walked round
     Walker walker;
     bool walkMenus = true;       // the main menu and headquarters on foot (the PC tests turn it off for the old flow)

@@ -30,6 +30,8 @@ built in code to the 2027 technical regulations, on the nine circuits of the 202
 - Pit stops: a Driver row to hand the car to a team-mate (you go to the pit wall as manager); the screen
   opens on RELEASE THE CAR
 - Career: timed and full-length races (6 h to 24 h), chosen for a new career or changed in the team hub
+- A voice at headquarters: the team principal (ElevenLabs) welcomes you as you walk in, says a word about each
+  class as you look at its model car, and reads the records board and the team history monitors
 - The race engineer says much more: rain on the way, the radar, the tyres (cold, up to temperature, overheating),
   full-course yellows and slow zones, blue flags, night falling and sunrise, a tired driver, the driving-time
   limit, one hour and ten minutes to go, and other cars retiring (your sister car, the class leader, the car ahead)

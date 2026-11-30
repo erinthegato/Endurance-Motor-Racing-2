@@ -31,8 +31,9 @@ built in code to the 2027 technical regulations, on the nine circuits of the 202
   opens on RELEASE THE CAR
 - Career: timed and full-length races (6 h to 24 h), chosen for a new career or changed in the team hub
 - The headquarters is trackside now: a bigger room over the pit lane, the window on the circuit and a pit
-  wall of five screens. One monitor is the console: your class and a settings page on it (up/down, X,
-  left/right, O), while the other screens show timing, team history, the records and the circuit
+  wall of five screens. One monitor is the console: pick your class there, or take its SETTINGS row to the
+  real Settings screen (the one from the main menu, drawn over the room); the other screens show timing,
+  team history, the records and the circuit
 - The R&D headquarters on foot, from the R&D page: the office, the wind tunnel with the car on its rolling
   road (fan and smoke running during a test), the simulator (laps and a crew drill), the machine shop and the
   test bench; each rig runs one test day between races and brings its department's project a race forward

@@ -383,17 +383,6 @@ void Game::drawWalkHub(const V3& eye, const V3& fwd) {
 // out at the circuit; the pit wall's bank of screens is on the far wall, and in front of it the console --
 // the one monitor you can use: your class, and the settings. The room and the screen frames are built
 // once (menu.cpp buildHQ); only the words on the screens are drawn each frame.
-enum { HQ_SET_FPS = 0, HQ_SET_MIRROR, HQ_SET_WHEEL, HQ_SET_APEX, HQ_SET_BACK, HQ_SET_COUNT };
-static bool hqSetOn(const Config& c, int row) {
-    switch (row) {
-        case HQ_SET_FPS: return c.showFps;
-        case HQ_SET_MIRROR: return c.mirror;
-        case HQ_SET_WHEEL: return !c.hideWheel;
-        case HQ_SET_APEX: return c.lookApex;
-        default: return false;
-    }
-}
-
 void Game::walkHQLayout() {
     Walker& w = walker;
     w.clear(); w.scene = WALK_HQ;
@@ -422,36 +411,22 @@ void Game::updateWalkHQ(float dt, const Pad& p) {
     if (walker.scene != WALK_HQ) walkHQLayout();
     // the console's menu has the pad while it is open: the walker stands still
     if (hqMenu) {
+        int n = ERA_COUNT + 1;
         int dy = pressed(p, &Pad::up) ? -1 : (pressed(p, &Pad::down) ? 1 : 0);
-        int dx = pressed(p, &Pad::left) ? -1 : (pressed(p, &Pad::right) ? 1 : 0);
-        if (hqMenuPage == 0) {
-            int n = ERA_COUNT + 1;
-            hqMenuSel = (hqMenuSel + dy + n) % n;
-            if (pressed(p, &Pad::cross)) {
-                if (hqMenuSel < ERA_COUNT) {
-                    chooseEra(hqMenuSel);
-                    hqMenu = false;
-                    hqSay("era", "That's our class, then. Good choice.");
-                } else {
-                    hqMenuPage = 1; hqMenuSel = 0;
-                    hqSay("settings", "Settings. Left or right changes a value.");
-                }
-            } else if (pressed(p, &Pad::circle)) hqMenu = false;
-        } else {
-            hqMenuSel = (hqMenuSel + dy + HQ_SET_COUNT) % HQ_SET_COUNT;
-            if (hqMenuSel == HQ_SET_BACK) {
-                if (dx || pressed(p, &Pad::cross)) { hqMenuPage = 0; hqMenuSel = ERA_COUNT; }
-            } else if (dx || pressed(p, &Pad::cross)) {
-                switch (hqMenuSel) {
-                    case HQ_SET_FPS: cfg.showFps = !cfg.showFps; break;
-                    case HQ_SET_MIRROR: cfg.mirror = !cfg.mirror; break;
-                    case HQ_SET_WHEEL: cfg.hideWheel = !cfg.hideWheel; break;
-                    default: cfg.lookApex = !cfg.lookApex; break;
-                }
-                cfg.save();
+        hqMenuSel = (hqMenuSel + dy + n) % n;
+        if (pressed(p, &Pad::cross)) {
+            if (hqMenuSel < ERA_COUNT) {
+                chooseEra(hqMenuSel);
+                hqMenu = false;
+                hqSay("era", "That's our class, then. Good choice.");
+            } else {
+                // settings live in one place: open the real Settings screen (O comes back to the console)
+                hqMenu = false;
+                screen = SCR_OPTIONS; optionsFrom = SCR_HQ; optCat = -1; sel = 0;
+                hqSay("settings", "Settings. O comes back to the console.");
+                return;
             }
-            if (pressed(p, &Pad::circle)) { hqMenuPage = 0; hqMenuSel = ERA_COUNT; }
-        }
+        } else if (pressed(p, &Pad::circle)) hqMenu = false;
         return;
     }
     bool use = walker.update(dt, p, prev);
@@ -459,7 +434,7 @@ void Game::updateWalkHQ(float dt, const Pad& p) {
     if (use && t > 0.3f) {
         int id = walker.stations[walker.nearSt].id;
         if (id == WST_CONSOLE) {
-            hqMenu = true; hqMenuPage = 0; hqMenuSel = era;
+            hqMenu = true; hqMenuSel = era;
             hqSay("console", "Class, or settings. Up and down, then X.");
             return;
         }
@@ -505,7 +480,7 @@ void Game::drawWalkHQ(const V3& eye, const V3& fwd) {
         line(0, 0.00f, ERA_SHORT[era], 0.150f, W_WHITE);
         line(0, -0.26f, TRACKS[set.track % TRACK_COUNT].name, 0.080f, W_DIM);
         line(0, -0.52f, "X  OPEN", 0.090f, W_ACC);
-    } else if (hqMenuPage == 0) {
+    } else {
         line(0, 0.38f, "TEAM CONSOLE", 0.095f, W_GOLD);
         line(0, 0.17f, "CLASS", 0.060f, W_DIM);
         for (int e = 0; e < ERA_COUNT; e++) {
@@ -518,22 +493,8 @@ void Game::drawWalkHQ(const V3& eye, const V3& fwd) {
             float y = 0.00f - ERA_COUNT * 0.22f - 0.10f;
             bool on = hqMenuSel == ERA_COUNT;
             if (on) bar(0, y, 0.66f, 0.075f, RGBA(255, 150, 40, 200));
-            line(0, y, "SETTINGS", 0.095f, on ? RGBA(20, 20, 24) : W_WHITE);
+            line(0, y, "SETTINGS  >", 0.095f, on ? RGBA(20, 20, 24) : W_WHITE);
         }
-        
-    } else {
-        static const char* NAMES[HQ_SET_COUNT] = {"SHOW FPS", "REAR-VIEW MIRROR", "STEERING WHEEL", "LOOK TO APEX", "BACK"};
-        line(0, 0.38f, "SETTINGS", 0.095f, W_GOLD);
-        for (int i = 0; i < HQ_SET_COUNT; i++) {
-            float y = 0.14f - i * 0.20f;
-            bool on = hqMenuSel == i;
-            if (on) bar(0, y, 0.72f, 0.072f, RGBA(255, 150, 40, 200));
-            if (i == HQ_SET_BACK) snprintf(b, sizeof b, "%s", NAMES[i]);
-            else if (i == HQ_SET_WHEEL) snprintf(b, sizeof b, "%s   %s", NAMES[i], hqSetOn(cfg, i) ? "SHOWN" : "HIDDEN");
-            else snprintf(b, sizeof b, "%s   %s", NAMES[i], hqSetOn(cfg, i) ? "ON" : "OFF");
-            line(0, y, b, 0.070f, on ? RGBA(20, 20, 24) : W_WHITE);
-        }
-        
     }
     // ---- the other screens: timing, team history, records, the circuit
     {

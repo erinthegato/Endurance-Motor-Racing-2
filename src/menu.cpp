@@ -366,7 +366,9 @@ static void header(Panel& P, const char* title) {
 
 
 void Game::drawMenus(float dt) {
-    if (screen == SCR_HQ) { drawHQ(dt); return; }
+    // the settings opened at the headquarters console: the real screens, drawn over the room
+    bool hqOptions = optionsFrom == SCR_HQ && isOptionsScreen(screen);
+    if (screen == SCR_HQ || hqOptions) { drawHQ(dt); return; }
     if (!built) buildGarage(&R);
     // the camera walks to the station of the current screen
     // the car in its box: the highlighted car, the chosen car, or (on the title) each car in turn
@@ -1067,7 +1069,10 @@ void Game::drawOptionsFlat() {
     gfx::setDepthTest(false); gfx::setBlend(true); gfx::setFog(false, 0, 1, 0);
     gfx::drawFill2D(0, 0, SCREEN_W, SCREEN_H, RGBA(6, 9, 16, 215));
     Panel P; P.R = &R; P.flat = true;
-    if (screen == SCR_OPTIONS) screenOptions(P); else if (screen == SCR_REALISM) screenRealism(P); else screenControls(P);
+    if (screen == SCR_OPTIONS) screenOptions(P);
+    else if (screen == SCR_REALISM) screenRealism(P);
+    else if (screen == SCR_MUSIC) screenMusic(P);
+    else screenControls(P);
     gfx::setBlend(false); gfx::setDepthTest(true);
 }
 
@@ -2330,7 +2335,7 @@ void Game::chooseEra(int e) {
     if (!inCal) set.track = eraTrack(e, 0);
 }
 
-void Game::drawHQ(float dt) {
+void Game::drawHQBackdrop(float dt) {
     if (!hqBuilt) buildHQ();
     // the camera follows along the desk to the model being looked at
     hqLook += (HQ_CAR_X[hqSel] - hqLook) * (1 - expf(-dt * 4.0f));
@@ -2372,7 +2377,21 @@ void Game::drawHQ(float dt) {
         R.quad3D(plaque, -0.11f, -0.035f, 0.11f, 0.035f, e == hqSel ? RGBA(255, 150, 40) : RGBA(190, 160, 80));
         R.text3D(plaque * M4::translate(V3(0, -0.022f, 0.002f)), ERA_SHORT[e], 0.045f, RGBA(20, 20, 20), true);
     }
-    if (walkMenus) drawWalkHQ(eye, fwd);      // [walk]
+    // [walk] the screens' words and the stations (not when the room is only the backdrop for Settings)
+    if (walkMenus && screen == SCR_HQ) drawWalkHQ(eye, fwd);
+}
+
+void Game::drawHQ(float dt) {
+    drawHQBackdrop(dt);
+    if (screen != SCR_HQ) {
+        // opened from the console: the real Settings screens over the room (settings live in one place)
+        drawOptionsFlat();
+        // the console's line over the screen, as on foot (the screen itself stays exactly the main menu's)
+        if (noteT > 0) { gfx::setDepthTest(false); gfx::setBlend(true); R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 34, note, GOLD, 0.8f); gfx::setBlend(false); gfx::setDepthTest(true); }
+        if (cfg.showFps) drawFps();
+        finishFrame();
+        return;
+    }
     // the words: what the era is, how to pick it
     gfx::setDepthTest(false); gfx::setBlend(true);
     Panel P; P.R = &R; P.flat = true;
@@ -2391,7 +2410,7 @@ void Game::drawHQ(float dt) {
     } else {
         P.textR(SCREEN_W - 10, 7, hqMenu ? "team console" : "trackside", DIM, 0.75f);
     }
-    P.text(10, SCREEN_H - 16, walkMenus ? (hqMenu ? (hqMenuPage == 0 ? "UP / DOWN  pick     X  choose     O  close" : "LEFT / RIGHT  change     X  toggle     O  back")
+    P.text(10, SCREEN_H - 16, walkMenus ? (hqMenu ? "UP / DOWN  pick     X  choose     O  close"
                                                : (walker.nearSt >= 0 ? "X  use the console   L  run   right stick  look   O  main menu" : "Walk up to the console   L  run   right stick  look   O  main menu"))
                                         : "LEFT / RIGHT  class     X  choose     O  main menu", DIM, 0.64f);   // [walk]
     if (!walkMenus) for (int e = 0; e < ERA_COUNT; e++) P.fill(SCREEN_W / 2 - 30 + e * 16, SCREEN_H - 82, 12, 4, e == hqSel ? ACC : RGBA(255, 255, 255, 90));

@@ -38,6 +38,8 @@ enum Screen { SCR_TITLE, SCR_TRACK, SCR_CAR, SCR_SETTINGS, SCR_HELP, SCR_RACE, S
               SCR_MUSIC,      // Settings > Sound > Music: each song on or off
               SCR_INTERVIEW,  // career: the reporter after the race (interview.cpp)
               SCR_RND };      // [walk] the R&D headquarters on foot: the tunnel, the simulator, the shop, the bench (walk.cpp)
+// the settings screens: the categories, Controls, Car realism and the Music picker (one family, one check)
+inline bool isOptionsScreen(Screen s) { return s == SCR_OPTIONS || s == SCR_CONTROLS || s == SCR_REALISM || s == SCR_MUSIC; }
 
 struct Game {
     Screen screen = SCR_TITLE;
@@ -154,7 +156,7 @@ struct Game {
     char note[64] = "";           // short confirmation shown on the team / load screens
     float noteT = 0;
     // settings menu
-    Screen optionsFrom = SCR_TITLE;   // where the settings were opened from (title or pause)
+    Screen optionsFrom = SCR_TITLE;   // where the settings were opened from (title, pause, headquarters)
     int rebinding = -1; bool rebindArmed = false;
     float fps = 60, lastDt = 1.0f / 60;
     // in-car menus: race settings on the tablet, car setup on the diagnostics computer to the right
@@ -302,9 +304,9 @@ struct Game {
     int introLoading = -1, introLoadPhase = 0, introCarNext = 0; std::vector<int> introCars;
     bool careerFromRnd = false;    // [walk] the R&D page was opened from the office desk (O goes back on foot; the tests read it)
     char hqClip[24] = "";          // [walk] (tests) the last headquarters voice clip asked for
-    // [walk] the headquarters console: its screen's menu (0 the classes and SETTINGS, 1 the settings)
+    // [walk] the headquarters console: its screen's menu (the classes and SETTINGS)
     bool hqMenu = false;
-    int hqMenuSel = 0, hqMenuPage = 0;
+    int hqMenuSel = 0;
 #ifdef PLATFORM_DESKTOP
     static constexpr double INTRO_SLICE_MS = 8;
 #else
@@ -326,7 +328,8 @@ private:
     Camera pitWallCamera() const;
     void drawPitWall(const Camera& cam);
     void drawMenus(float dt);
-    // team headquarters: the era is picked from four model cars on the desk (menu.cpp)
+    // team headquarters: the room (and, from the console, the real settings screens over it) (menu.cpp)
+    void drawHQBackdrop(float dt);
     void drawHQ(float dt);
     // the showroom: the era's cars in the garage, the camera walking round them (menu.cpp)
     int showroomCar = 0; float showYaw = 0.6f, showDist = 5.2f; bool showSpin = true;

@@ -223,6 +223,9 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 10; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_console");
         press(g, &Pad::cross);
         for (int i = 0; i < 6; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_menu");
+        g.hqMenuSel = ERA_COUNT;
+        press(g, &Pad::cross);
+        for (int i = 0; i < 8; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_settings");
         return 0;
     }
     if (mode == "hqvoice") {
@@ -251,7 +254,8 @@ int main(int argc, char** argv) {
         at(WST_CONSOLE); press(g, &Pad::cross);
         press(g, &Pad::down); press(g, &Pad::down); press(g, &Pad::cross);   // (down to SETTINGS)
         want("hq_settings", "settings");
-        press(g, &Pad::circle); press(g, &Pad::circle);
+        if (g.screen != SCR_OPTIONS || g.optionsFrom != SCR_HQ) { fprintf(stderr, "  FAIL settings: screen %d from %d\n", (int)g.screen, (int)g.optionsFrom); bad++; }
+        press(g, &Pad::circle);   // (the real screen's O: back to the headquarters)
         at(WST_LIST); press(g, &Pad::cross); want("hq_garage", "door");
         g.screen = SCR_RND; g.t = 1.0f; g.walker.scene = -1;
         { Pad q{}; g.frame(1.0f / 30, q); }
@@ -264,7 +268,7 @@ int main(int argc, char** argv) {
         return bad ? 1 : 0;
     }
     if (mode == "hqmenu") {
-        // hqmenu: the console's menu on the monitor -- the class picked there, the settings toggled
+        // hqmenu: the console's menu on the monitor -- the class picked there, SETTINGS opening the real screen
         sound::musicFile(nullptr);
         g.walkMenus = true;
         int bad = 0;
@@ -279,7 +283,7 @@ int main(int argc, char** argv) {
             if (s2.id == WST_CONSOLE) { g.walker.place(s2.x, s2.y - 0.35f, 0); g.t = 1.0f; }
         frame(nullptr);
         frame(&Pad::cross);
-        check(g.hqMenu && g.hqMenuPage == 0, "X at the console opens the class menu");
+        check(g.hqMenu, "X at the console opens the class menu");
         int before = g.era;
         g.hqMenuSel = (before + 1) % ERA_COUNT;
         frame(&Pad::cross);
@@ -287,15 +291,37 @@ int main(int argc, char** argv) {
         frame(&Pad::cross);
         g.hqMenuSel = ERA_COUNT;
         frame(&Pad::cross);
-        check(g.hqMenu && g.hqMenuPage == 1, "SETTINGS opens the settings page");
-        bool fps = cfg.showFps;
-        g.hqMenuSel = 0;
-        frame(&Pad::right);
-        check(cfg.showFps != fps, "a setting changes with LEFT/RIGHT");
+        check(g.screen == SCR_OPTIONS && g.optionsFrom == SCR_HQ && !g.hqMenu, "SETTINGS opens the real Settings screen");
+        check(g.noteT > 0 && !strncmp(g.note, "Settings", 8), "the console's line has words on that screen");
+        int vol = cfg.master;
+        frame(&Pad::cross);                       // (Sound is the first category)
+        frame(&Pad::left);
+        check(cfg.master != vol, "a setting changes on the real screen");
+        frame(&Pad::circle);                      // (back to the categories)
+        // the other settings screens open from the same place, and come back
+        g.sel = OC_CONTROLS;
+        frame(&Pad::cross);
+        check(g.screen == SCR_CONTROLS, "Controls opens over the headquarters");
         frame(&Pad::circle);
-        check(g.hqMenu && g.hqMenuPage == 0, "O goes back to the class page");
+        check(g.screen == SCR_OPTIONS, "O comes back to the categories");
+        g.sel = OC_REALISM;
+        frame(&Pad::cross);
+        check(g.screen == SCR_REALISM, "Car realism opens too");
         frame(&Pad::circle);
-        check(!g.hqMenu, "O closes the menu");
+        check(g.screen == SCR_OPTIONS, "and comes back");
+        g.sel = OC_SOUND;
+        frame(&Pad::cross);                       // (the Sound page)
+        { int ids[12]; int n = g.optRows(ids); for (int i = 0; i < n; i++) if (ids[i] == 27) g.sel = i; }
+        frame(&Pad::cross);
+        check(g.screen == SCR_MUSIC, "Music opens from the headquarters");
+        frame(&Pad::circle);                      // (back to the Sound page)
+        check(g.screen == SCR_OPTIONS && g.optCat == OC_SOUND, "Music comes back to Sound");
+        frame(&Pad::circle);                      // (back to the categories)
+        frame(&Pad::circle);                      // (back to the headquarters)
+        check(g.screen == SCR_HQ, "O returns to the headquarters");
+        for (int i = 0; i < 12; i++) frame(nullptr);   // (the HQ ignores X for a moment after a screen change)
+        frame(&Pad::cross);
+        check(g.hqMenu, "the console opens its menu again");
         fprintf(stderr, "hqmenu: %s (%d bad)\n", bad ? "FAIL" : "ok", bad);
         return bad ? 1 : 0;
     }
@@ -2436,8 +2462,9 @@ int main(int argc, char** argv) {
         { WalkStation c = stn(WST_CONSOLE); walkTo(c.x, c.y - 0.55f, 5, true, nullptr, 9); face(c.x, 6.3f); } settle(6); shot(g, out + "/walk_hq_console.ppm");
         fprintf(stderr, "hq: near %s\n", g.walker.nearSt >= 0 ? g.walker.stations[g.walker.nearSt].label : "-");
         press(g, &Pad::cross); settle(8); shot(g, out + "/walk_hq_menu.ppm");
-        fprintf(stderr, "hq: X -> menu %d page %d (the console's menu)\n", (int)g.hqMenu, g.hqMenuPage);
+        fprintf(stderr, "hq: X -> menu %d (the console's menu)\n", (int)g.hqMenu);
         int cls = g.era;
+        g.hqMenuSel = (g.era + 1) % ERA_COUNT;      // (the other class)
         press(g, &Pad::cross); settle(10);
         fprintf(stderr, "hq: X again -> menu %d, class %d (was %d), screen %d\n", (int)g.hqMenu, g.era, cls, (int)g.screen);
         // 3. practice: out of the garage on foot to the engineer's place, a pit plan made there

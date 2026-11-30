@@ -9,7 +9,7 @@
 office|The console has your class. The pit wall's screens are yours.
 console|Class, or settings. Up and down, then X.
 era|That's our class, then. Good choice.
-settings|Settings. Left or right changes a value.
+settings|Settings. O comes back to the console.
 garage|The garage is through that door. Let's get to work.
 
 # ---- the R&D headquarters (the hall with the four test rigs)

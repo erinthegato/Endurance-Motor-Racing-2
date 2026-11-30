@@ -219,7 +219,7 @@ void Game::frame(float dt, const Pad& pad) {
     gfx::setUploadBudget(streaming && !noBudget ? UPLOAD_BUDGET : 0);
     // music: menus, results, podium (its own tune), the highlights reel, and on track -- practice,
     // qualifying and the race -- through the circuit's PA speakers (Trackside music: Off / its level)
-    bool pausedOpt = (screen == SCR_OPTIONS || screen == SCR_CONTROLS || screen == SCR_REALISM || screen == SCR_MUSIC) && optionsFrom == SCR_PAUSE;
+    bool pausedOpt = isOptionsScreen(screen) && optionsFrom == SCR_PAUSE;
     bool racing = raceLoaded && race.session == SES_RACE && (screen == SCR_RACE || screen == SCR_PAUSE || screen == SCR_TEAM || pausedOpt);
     if (screen == SCR_GARAGE) racing = false;
     bool onTrack = raceLoaded && (screen == SCR_RACE || screen == SCR_GARAGE || screen == SCR_REPLAY);
@@ -1581,11 +1581,13 @@ void Game::draw() {
     if (screen == SCR_GARAGE) { if (raceLoaded) drawGarageView(); else { gfx::beginFrame(0); finishFrame(); } return; }
     if (screen == SCR_WALK) { if (raceLoaded) drawWalkPit(); else { gfx::beginFrame(0); finishFrame(); } return; }   // [walk]
     if (screen == SCR_OPTIONS && hudEdit) {             // Customise HUD from Settings: over the race when paused
-        if (optionsFrom == SCR_PAUSE && raceLoaded) drawRaceView(); else gfx::beginFrame(0);
+        if (optionsFrom == SCR_PAUSE && raceLoaded) drawRaceView();
+        else if (optionsFrom == SCR_HQ) drawHQBackdrop(lastDt);   // (or over the headquarters, from its console)
+        else gfx::beginFrame(0);
         drawHudEdit(); finishFrame(); return;
     }
     if (screen == SCR_RND) { drawWalkRnd(); return; }   // [walk] the R&D headquarters
-    bool pausedOptions = (screen == SCR_OPTIONS || screen == SCR_CONTROLS || screen == SCR_REALISM || screen == SCR_MUSIC) && optionsFrom == SCR_PAUSE && raceLoaded;
+    bool pausedOptions = isOptionsScreen(screen) && optionsFrom == SCR_PAUSE && raceLoaded;
     if (pausedOptions) { drawRaceView(); drawOptionsFlat(); finishFrame(); return; }
     if (screen == SCR_RACE || screen == SCR_PAUSE || screen == SCR_RESULTS || screen == SCR_TEAM || screen == SCR_REEL || screen == SCR_REPLAY || screen == SCR_PHOTO) {
         if (!raceLoaded) { gfx::beginFrame(0); finishFrame(); return; }
@@ -1709,7 +1711,7 @@ void Game::updateOptions(const Pad& p, int dx, int dy, bool ok, bool back) {
         if (ok && sel == OC_CONTROLS) { screen = SCR_CONTROLS; sel = 0; rebinding = -1; return; }
         if (ok && sel == OC_REALISM) { screen = SCR_REALISM; mechPage = false; sel = 0; return; }
         if (ok && sel < OC_CONTROLS) { optCat = sel; sel = 0; return; }
-        if (back || (ok && sel == OC_BACK)) { cfg.save(); sel = optionsFrom == SCR_TITLE ? 4 : 3; screen = optionsFrom; t = 0; }
+        if (back || (ok && sel == OC_BACK)) { cfg.save(); sel = optionsFrom == SCR_TITLE ? 4 : (optionsFrom == SCR_HQ ? 0 : 3); screen = optionsFrom; t = 0; }
         return;
     }
     int ids[12]; int nRows = optRows(ids);

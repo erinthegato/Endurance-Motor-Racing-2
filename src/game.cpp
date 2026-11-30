@@ -1582,8 +1582,7 @@ void Game::draw() {
     if (screen == SCR_WALK) { if (raceLoaded) drawWalkPit(); else { gfx::beginFrame(0); finishFrame(); } return; }   // [walk]
     if (screen == SCR_OPTIONS && hudEdit) {             // Customise HUD from Settings: over the race when paused
         if (optionsFrom == SCR_PAUSE && raceLoaded) drawRaceView();
-        else if (optionsFrom == SCR_HQ) drawHQBackdrop(lastDt);   // (or over the headquarters, from its console)
-        else gfx::beginFrame(0);
+        else gfx::beginFrame(0);                        // (the editor paints its own sky and road with no race)
         drawHudEdit(); finishFrame(); return;
     }
     if (screen == SCR_RND) { drawWalkRnd(); return; }   // [walk] the R&D headquarters
@@ -1711,7 +1710,10 @@ void Game::updateOptions(const Pad& p, int dx, int dy, bool ok, bool back) {
         if (ok && sel == OC_CONTROLS) { screen = SCR_CONTROLS; sel = 0; rebinding = -1; return; }
         if (ok && sel == OC_REALISM) { screen = SCR_REALISM; mechPage = false; sel = 0; return; }
         if (ok && sel < OC_CONTROLS) { optCat = sel; sel = 0; return; }
-        if (back || (ok && sel == OC_BACK)) { cfg.save(); sel = optionsFrom == SCR_TITLE ? 4 : (optionsFrom == SCR_HQ ? 0 : 3); screen = optionsFrom; t = 0; }
+        if (back || (ok && sel == OC_BACK)) {
+            cfg.save(); sel = optionsFrom == SCR_TITLE ? 4 : (optionsFrom == SCR_HQ ? 0 : 3); screen = optionsFrom; t = 0;
+            if (optionsFrom == SCR_HQ) { noteT = 0; note[0] = 0; }   // (the console's line has been answered)
+        }
         return;
     }
     int ids[12]; int nRows = optRows(ids);

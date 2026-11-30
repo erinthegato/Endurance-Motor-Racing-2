@@ -293,7 +293,7 @@ int main(int argc, char** argv) {
         frame(&Pad::cross);
         check(g.screen == SCR_OPTIONS && g.optionsFrom == SCR_HQ && !g.hqMenu, "SETTINGS opens the real Settings screen");
         check(g.noteT > 0 && !strncmp(g.note, "Settings", 8), "the console's line has words on that screen");
-        int vol = cfg.master;
+        cfg.master = 5; int vol = cfg.master;     // (a fixed value: left always has room)
         frame(&Pad::cross);                       // (Sound is the first category)
         frame(&Pad::left);
         check(cfg.master != vol, "a setting changes on the real screen");
@@ -319,6 +319,7 @@ int main(int argc, char** argv) {
         frame(&Pad::circle);                      // (back to the categories)
         frame(&Pad::circle);                      // (back to the headquarters)
         check(g.screen == SCR_HQ, "O returns to the headquarters");
+        check(g.noteT <= 0 && !g.note[0], "the console's line clears on the way back");
         for (int i = 0; i < 12; i++) frame(nullptr);   // (the HQ ignores X for a moment after a screen change)
         frame(&Pad::cross);
         check(g.hqMenu, "the console opens its menu again");

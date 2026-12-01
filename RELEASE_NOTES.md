@@ -45,6 +45,12 @@ built in code to the 2027 technical regulations, on the nine circuits of the 202
   head at the bottom and where walking counts as using them. The room is built from them and the triggers
   are derived from them, so a trigger can no longer point at floor that isn't there -- the way the last
   one drifted. What was left of the lift the stairs replaced has been cleared out of the code with it
+- The glass parapet beside the stairs is solid: before, you could walk straight through it and drop into
+  the well anywhere along the stairs. It now stands only along the room side of the well -- the open end at
+  the top of the flight is the way in, so the stairs still work from both ends
+- The team computer no longer picks your class: it opens the settings and nothing else, and the screen and
+  the prompt say so. Your class comes from the garage you walk into at the end of the corridor below
+  (Hypercars to the left, GT3 to the right), and the showroom shows it before you go
 - A new headquarters theme, "Second Floor" (ElevenLabs): electronics under an orchestra -- warm pads, a felt
   piano figure, string ostinato and low brass over a pulsing synth and soft electronic drums -- starting
   quietly, opening out through the middle and resolving on a held D major chord. It plays through the lobby

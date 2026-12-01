@@ -410,6 +410,10 @@ void Game::walkHQLayout() {
     w.boxes.push_back({-7.36f, -2.66f, -6.56f, 1.66f, 0.46f});  // the bench along the window
     w.boxes.push_back({4.04f, 2.99f, 5.96f, 4.11f, 0.56f});     // the plinth with the car
     w.boxes.push_back({-5.36f, 5.86f, -3.14f, 6.48f, 0.95f});   // the coffee counter
+    // the glass parapet along the stairwell's room side is solid: the only way into the well is its open
+    // end, at the top of the flight (walking through the glass dropped you down anywhere along the stairs)
+    w.boxes.push_back({stair::X0 + stair::RAIL - stair::PARAPET * 0.5f, stair::Y0 + stair::OPEN,
+                       stair::X0 + stair::RAIL + stair::PARAPET * 0.5f, stair::Y1 - 0.02f, stair::PARAPET});
     w.posts.push_back({-6.86f, -3.20f, 0.34f});                 // the two planters
     w.posts.push_back({-6.86f, 2.18f, 0.34f});
     w.stations.push_back({0.0f, -0.58f, 1.15f, WST_COMPUTER, "TEAM COMPUTER", 1.86f});
@@ -437,25 +441,18 @@ void Game::hqSay(const char* clip, const char* subtitle) {
 // and stepping into the stairwell at either end puts you at the other end of it, already facing the room.
 void Game::updateWalkHQ(float dt, const Pad& p) {
     if (walker.scene != WALK_HQ) walkHQLayout();
-    // the computer's menu has the pad while it is open: the walker stands still
+    // the computer's screen has the pad while it is open: the walker stands still. It is the settings
+    // and nothing else -- the class is not chosen at it any more: it comes from the garage you walk into
+    // (the end of the corridor below), and the main menu's showroom for a quick look
     if (hqMenu) {
-        int n = ERA_COUNT + 1;
-        int dy = pressed(p, &Pad::up) ? -1 : (pressed(p, &Pad::down) ? 1 : 0);
-        hqMenuSel = (hqMenuSel + dy + n) % n;
-        if (hqMenuSel < ERA_COUNT) hqSel = hqMenuSel;      // (the principal speaks of the class you are on)
         if (pressed(p, &Pad::cross)) {
-            if (hqMenuSel < ERA_COUNT) {
-                chooseEra(hqMenuSel);
-                hqMenu = false;
-                hqSay("era", "That's our class, then. Good choice.");
-            } else {
-                // settings live in one place: open the real Settings screen (O comes back to the computer)
-                hqMenu = false;
-                screen = SCR_OPTIONS; optionsFrom = SCR_HQ; optCat = -1; sel = 0;
-                hqSay("settings", "Settings. O comes back to the computer.");
-                return;
-            }
-        } else if (pressed(p, &Pad::circle)) hqMenu = false;
+            // settings live in one place: open the real Settings screen (O comes back to the computer)
+            hqMenu = false;
+            screen = SCR_OPTIONS; optionsFrom = SCR_HQ; optCat = -1; sel = 0;
+            hqSay("settings", "Settings. O comes back to the computer.");
+            return;
+        }
+        if (pressed(p, &Pad::circle)) hqMenu = false;
         return;
     }
     bool use = walker.update(dt, p, prev);
@@ -467,8 +464,8 @@ void Game::updateWalkHQ(float dt, const Pad& p) {
     if (use && t > 0.3f) {
         int id = walker.stations[walker.nearSt].id;
         if (id == WST_COMPUTER) {
-            hqMenu = true; hqMenuSel = era; hqSel = era;
-            hqSay("console", "Class, or settings. Up and down, then X.");
+            hqMenu = true; hqSel = era;
+            hqSay("console", "Settings. X opens them.");
             return;
         }
         if (id == WST_STAIRS) intoStairs = true;
@@ -487,31 +484,19 @@ void Game::drawWalkHQ(const V3& eye, const V3& fwd) {
     // the team computer's monitor, facing the front of the desk (its glass is 1.16 m by 0.36 m)
     M4 mon = rel * M4::basis(V3(1, 0, 0), V3(0, 0, 1), V3(0, -1, 0), V3(0.0f, 0.548f, 1.20f));
     auto line = [&](float y, const char* s, float size, u32 col) { R.text3D(mon * M4::translate(V3(0, y, 0.006f)), s, size, col, true); };
-    auto bar = [&](float y, float w, float h, u32 col) {
-        gfx::setBlend(true); gfx::setDepthWrite(false);
-        R.quad3D(mon * M4::translate(V3(0, y, 0.004f)), -w, -h, w, h, col);
-        gfx::setBlend(false); gfx::setDepthWrite(true);
-    };
     if (!hqMenu) {
         line(0.155f, "TEAM HEADQUARTERS", 0.050f, W_GOLD);
         line(0.082f, "YOUR CLASS", 0.036f, W_DIM);
         line(-0.012f, ERA_SHORT[era], 0.150f, W_WHITE);
         line(-0.100f, TRACKS[set.track % TRACK_COUNT].name, 0.042f, W_DIM);
-        line(-0.152f, "X  OPEN", 0.046f, W_ACC);
+        line(-0.152f, "X  SETTINGS", 0.046f, W_ACC);
     } else {
+        // the settings, and only the settings (the class is not chosen here)
         line(0.150f, "TEAM COMPUTER", 0.046f, W_GOLD);
-        for (int e = 0; e < ERA_COUNT; e++) {
-            float y = 0.058f - e * 0.086f;
-            bool on = hqMenuSel == e;
-            if (on) bar(y, 0.46f, 0.036f, RGBA(255, 150, 40, 210));
-            line(y, ERA_SHORT[e], 0.070f, on ? RGBA(20, 20, 24) : (e == era ? W_GOLD : W_WHITE));
-        }
-        {
-            float y = 0.058f - ERA_COUNT * 0.086f;
-            bool on = hqMenuSel == ERA_COUNT;
-            if (on) bar(y, 0.46f, 0.036f, RGBA(255, 150, 40, 210));
-            line(y, "SETTINGS  >", 0.070f, on ? RGBA(20, 20, 24) : W_WHITE);
-        }
+        line(0.070f, "SETTINGS", 0.080f, W_WHITE);
+        line(-0.010f, "Sound, controls, realism", 0.042f, W_DIM);
+        line(-0.058f, "and how the game looks", 0.042f, W_DIM);
+        line(-0.145f, "X  OPEN", 0.046f, W_ACC);
     }
     // the sign over the stairs: where they go
     {

@@ -15,13 +15,18 @@ constexpr float RUN = 0.42f;                    // how deep a tread is
 constexpr float START = 0.10f;                  // the first tread starts this far in from the near end
 constexpr float DROP = 1.11f;                   // the landing, this far below the lobby floor
 constexpr float RAIL = 0.05f;                   // the balustrade, this far in from the opening's room side
+constexpr float PARAPET = 0.10f;                // its thickness (the solid walker meets where it is drawn)
+// the open end of the well: the flight starts here and the floor before it is the way in. The rest of the
+// room side (Y0 + OPEN .. Y1) is the glass parapet, and it is solid: without it you walked straight through
+// the glass and dropped into the well anywhere along the stairs
+constexpr float OPEN = 1.15f;
 
 // walking in at the top: you step onto the flight from the near end, so the floor in front of it belongs to
 // the stairs. The room side of the well is open, and the trigger reaches out over that floor (the strip in
 // front of the flight was once a dead end against the wall)
 constexpr float LIP = 0.15f;                    // past the opening's room side (X0)
 constexpr float ENTRY = 0.65f;                  // past its near end (Y0), where you walk in by the wall
-inline bool atTop(float x, float y) { return x > X0 - LIP && x < X1 && y > Y0 - ENTRY && y < Y1; }
+inline bool atTop(float x, float y) { return x > X0 - LIP && x < X1 && y > Y0 - ENTRY && y < Y0 + OPEN; }
 
 // ---- the garage level: the head of the same flight, in the landing's near wall
 constexpr float HX0 = -1.06f, HX1 = 1.06f;      // the opening in that wall

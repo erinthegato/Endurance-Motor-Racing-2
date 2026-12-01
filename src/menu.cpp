@@ -2366,12 +2366,13 @@ void buildHQ() {
         hqQuad(V3(SWX0 + 0.02f, ly, BZ), V3(SWX1 - 0.02f, ly, BZ), V3(SWX1 - 0.02f, SWY1 - 0.02f, BZ), V3(SWX0 + 0.02f, SWY1 - 0.02f, BZ), RGBA(230, 233, 238), RGBA(224, 227, 232));
         hqQuad(V3(SWX0 + 0.16f, SWY1 - 0.012f, BZ + 0.06f), V3(SWX1 - 0.16f, SWY1 - 0.012f, BZ + 0.06f),
                V3(SWX1 - 0.16f, SWY1 - 0.012f, BZ + 2.10f), V3(SWX0 + 0.16f, SWY1 - 0.012f, BZ + 2.10f), RGBA(255, 249, 233), RGBA(255, 247, 226));
-        // the balustrade on the room side: a low parapet with a steel rail on posts
+        // the balustrade on the room side: a low parapet with a steel rail on posts, from the open end of
+        // the well (where the flight starts) to its far end. It is solid as well as drawn (walkHQLayout).
         {
-            const float RX = SWX0 + stair::RAIL;
-            hqBox(V3(RX - 0.05f, 0.06f, 0.0f), V3(RX + 0.05f, SWY1 - 0.02f, 0.52f), RGBA(238, 241, 245));
-            hqBox(V3(RX - 0.028f, 0.06f, 0.93f), V3(RX + 0.028f, SWY1 - 0.02f, 0.99f), RGBA(138, 144, 152));
-            for (float y = 0.12f; y < SWY1 - 0.10f; y += 0.72f)
+            const float RX = SWX0 + stair::RAIL, py0 = SWY0 + stair::OPEN;
+            hqBox(V3(RX - 0.05f, py0, 0.0f), V3(RX + 0.05f, SWY1 - 0.02f, 0.52f), RGBA(238, 241, 245));
+            hqBox(V3(RX - 0.028f, py0, 0.93f), V3(RX + 0.028f, SWY1 - 0.02f, 0.99f), RGBA(138, 144, 152));
+            for (float y = py0 + 0.12f; y < SWY1 - 0.10f; y += 0.72f)
                 hqBox(V3(RX - 0.022f, y, 0.52f), V3(RX + 0.022f, y + 0.05f, 0.94f), RGBA(150, 156, 164));
         }
         // the sign on the wall beyond it
@@ -2512,7 +2513,7 @@ void Game::drawHQ(float dt) {
     } else {
         P.textR(SCREEN_W - 10, 7, hqMenu ? "team computer" : "team headquarters", DIM, 0.75f);
     }
-    P.text(10, SCREEN_H - 16, walkMenus ? (hqMenu ? "UP / DOWN  pick     X  choose     O  close"
+    P.text(10, SCREEN_H - 16, walkMenus ? (hqMenu ? "X  open settings     O  close"
                                                : (walker.nearSt >= 0 ? "X  use it     L  run     right stick  look" : "Walk up to the computer, or the stairs down on the right     L  run     right stick  look"))
                                         : "LEFT / RIGHT  class     X  choose     O  main menu", DIM, 0.64f);   // [walk]
     if (!walkMenus) for (int e = 0; e < ERA_COUNT; e++) P.fill(SCREEN_W / 2 - 30 + e * 16, SCREEN_H - 82, 12, 4, e == hqSel ? ACC : RGBA(255, 255, 255, 90));

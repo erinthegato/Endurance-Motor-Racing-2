@@ -311,9 +311,8 @@ struct Game {
     int introLoading = -1, introLoadPhase = 0, introCarNext = 0; std::vector<int> introCars;
     bool careerFromRnd = false;    // [walk] the R&D page was opened from the office desk (O goes back on foot; the tests read it)
     char hqClip[24] = "";          // [walk] (tests) the last headquarters voice clip asked for
-    // [walk] the headquarters console: its screen's menu (the classes and SETTINGS)
+    // [walk] the headquarters computer: its settings screen is open (X opens the real Settings)
     bool hqMenu = false;
-    int hqMenuSel = 0;
 #ifdef PLATFORM_DESKTOP
     static constexpr double INTRO_SLICE_MS = 8;
 #else

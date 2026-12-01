@@ -237,8 +237,7 @@ struct Game {
     int hqArrive = 0;                    // the lobby: 0 through the front door, 1 up the stairs
     int hubArrive = 0;                   // the garage: 0 where you always started, 1 in at the corridor door
     int hallArrive = 0;                  // the garage level: 0 the foot of the stairs, 1 the Hypercar end, 2 the GT3 end
-    int liftSide = 0;                    // the garage the player walked into (0 Hypercar, 1 GT3)
-    void enterGarage(int e, int side);   // the corridor's end: into that class's garage (walk.cpp)
+    void enterGarage(int e);             // the corridor's end: into that class's garage (walk.cpp)
     // [walk] on foot (walk.cpp): the main menu garage, the headquarters and the pits are walked round
     Walker walker;
     bool walkMenus = true;       // the main menu and headquarters on foot (the PC tests turn it off for the old flow)
@@ -384,7 +383,7 @@ private:
     void walkHQLayout();
     void updateWalkHQ(float dt, const Pad& p);
     void drawWalkHQ(const V3& eye, const V3& fwd);
-    // [walk] the garage level: one straight corridor, the lift in its middle, a garage at each end
+    // [walk] the garage level: one straight corridor, the stairs in its middle, a garage at each end
     void walkHallLayout();
     void updateWalkHall(float dt, const Pad& p);
     void drawWalkHall();

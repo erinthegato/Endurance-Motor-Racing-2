@@ -5,6 +5,7 @@
 #include "clip.h"
 #include "setups.h"
 #include "records.h"
+#include "stairwell.h"
 #include <cstdio>
 #include <cstring>
 #include <cmath>
@@ -299,7 +300,7 @@ void Game::walkHubLayout() {
         V3 f = norm(V3(fac[0].x, fac[0].y, 0));
         w.stations.push_back({pos[0].x + f.x * 0.95f, pos[0].y + f.y * 0.95f, 1.0f, WST_LIST, "MAIN MENU LIST", pos[0].z + 0.85f});
     }
-    if (hubArrive) { w.place(0.0f, -4.25f, PI_ * 0.5f); hubArrive = 0; }   // in at the corridor door, from the lift
+    if (hubArrive) { w.place(0.0f, -4.25f, PI_ * 0.5f); hubArrive = 0; }   // in at the corridor door, off the garage level
     else w.place(0.6f, -3.0f, PI_ * 0.5f);
 }
 
@@ -395,10 +396,11 @@ void Game::drawWalkHub(const V3& eye, const V3& fwd) {
 
 // ------------------------------------------------------------------ headquarters on foot
 // The headquarters is the spawn, and nothing else happens up here: one clean white room with the team
-// computer in the middle of it (your class, and the settings) and the lift down to the garage level on
-// the right wall. The lift drops you in the middle of a straight corridor: Hypercars to the left, GT3 to
-// the right, each at the end of its own walk. The room is built once (menu.cpp buildHQ); only the words
-// on the monitor are drawn each frame.
+// computer in the middle of it (your class, and the settings) and the stairs down to the garage level on
+// the right wall. The flight drops you on the landing in the middle of a straight corridor: Hypercars to
+// the left, GT3 to the right, each at the end of its own walk. The room is built once (menu.cpp buildHQ);
+// only the words on the monitor are drawn each frame. The stairwell's numbers are shared with the room
+// and with the trigger below (stairwell.h).
 void Game::walkHQLayout() {
     Walker& w = walker;
     w.clear(); w.scene = WALK_HQ;
@@ -458,11 +460,10 @@ void Game::updateWalkHQ(float dt, const Pad& p) {
     }
     bool use = walker.update(dt, p, prev);
     if (walker.moving || fabsf(p.rstickX) > 0.15f || fabsf(p.rstickY) > 0.15f) idle = 0;
-    // walking into the stairwell takes you down -- no button, no cut, the flight is in both rooms. The
-    // well is the floor's opening (x 6.45..7.95, y -1.95..2.25) and the flight starts at its near end, so
-    // the lip in front of it belongs to the stairs too: anywhere by the stairs takes you down (the whole
-    // strip was a dead end against the wall before, and the stairs did nothing when you walked at them)
-    bool intoStairs = walker.x > 6.30f && walker.x < 7.95f && walker.y > -2.60f && walker.y < 2.25f;
+    // walking into the stairwell takes you down -- no button, no cut, the flight is in both rooms. Where
+    // that opens onto the room is the room geometry's business (stairwell.h), so the trigger is the same
+    // numbers the well is drawn from: anywhere by the stairs takes you down
+    bool intoStairs = stair::atTop(walker.x, walker.y);
     if (use && t > 0.3f) {
         int id = walker.stations[walker.nearSt].id;
         if (id == WST_COMPUTER) {
@@ -518,7 +519,7 @@ void Game::drawWalkHQ(const V3& eye, const V3& fwd) {
         R.text3D(face * M4::translate(V3(0, 0.060f, 0.006f)), "GARAGES", 0.105f, RGBA(250, 250, 248), true);
         R.text3D(face * M4::translate(V3(0, -0.098f, 0.006f)), "GROUND FLOOR", 0.058f, RGBA(255, 150, 40), true);
     }
-    // the stations (the computer and the lift): a marker and a label, or the prompt below when in reach
+    // the stations (the computer and the stairs): a marker and a label, or the prompt below when in reach
     for (int i = 0; i < (int)walker.stations.size(); i++) {
         const WalkStation& s = walker.stations[i];
         bool on = i == walker.nearSt;
@@ -541,12 +542,13 @@ void Game::drawWalkHQ(const V3& eye, const V3& fwd) {
 }
 
 // ------------------------------------------------------------------ the garage level on foot
-// One straight white corridor under the lobby: the lift in the middle of its side wall, and a garage at
-// each end -- Hypercars to the left, GT3 to the right (the floor's line runs that way in the class's
-// colour). Built once, in strips: floor, walls, ceiling lights, the two roller doors and the lift.
+// One straight white corridor under the lobby: the stairs up in the middle of its side wall, and a garage
+// at each end -- Hypercars to the left, GT3 to the right (the floor's line runs that way in the class's
+// colour). Built once, in strips: floor, walls, ceiling lights, the two roller doors and the stairs.
 namespace {
 std::vector<WorldVertex> hallGeom;
 bool hallBuilt = false;
+const float HALL_HY = 1.85f;         // the corridor's half width: the landing's near wall is at -HALL_HY
 void hallBuild();
 }   // namespace
 
@@ -572,9 +574,8 @@ void Game::walkHallLayout() {
     hallArrive = 0;
 }
 
-void Game::enterGarage(int e, int side) {
+void Game::enterGarage(int e) {
     bool changed = !hqChosen || era != e;
-    liftSide = side;
     if (changed) {
         chooseEra(e);
         sound::voice(e == ERA_HYPER ? "hq_hyper" : "hq_gt3");
@@ -588,14 +589,14 @@ void Game::updateWalkHall(float dt, const Pad& p) {
     if (walker.scene != WALK_HALL) walkHallLayout();
     bool use = walker.update(dt, p, prev);
     if (walker.moving || fabsf(p.rstickX) > 0.15f || fabsf(p.rstickY) > 0.15f) idle = 0;
-    // the foot of the stairs: walk into it and you are upstairs (the landing's wall stops the walker at
-    // y -1.25, so the trigger has to be inside that: -1.35 could never be reached, and the stairs did nothing)
-    bool upStairs = walker.y < -1.15f && fabsf(walker.x) < 1.00f;
+    // the foot of the stairs: walk into it and you are upstairs (where it is comes from the stair head the
+    // room is built to, so the trigger cannot end up out of reach the way it once did)
+    bool upStairs = stair::atFoot(walker.x, walker.y, -HALL_HY);
     if (use) {
         int id = walker.stations[walker.nearSt].id;
         if (id == WST_HALL_STAIRS) upStairs = true;
-        else if (id == WST_HALL_HYPER) { enterGarage(ERA_HYPER, 0); return; }
-        else if (id == WST_HALL_GT3) { enterGarage(ERA_GT3, 1); return; }
+        else if (id == WST_HALL_HYPER) { enterGarage(ERA_HYPER); return; }
+        else if (id == WST_HALL_GT3) { enterGarage(ERA_GT3); return; }
     }
     if (pressed(p, &Pad::circle)) upStairs = true;                 // O: upstairs too
     if (upStairs) {
@@ -620,7 +621,7 @@ void Game::drawWalkHall() {
     clip::drawWorld(hallGeom.data(), (int)hallGeom.size(), M4::translate(V3(0, 0, 0) - eye));
     R.camRight = norm(cross(fwd, V3(0, 0, 1))); R.camUp = cross(R.camRight, fwd);
     M4 rel = M4::translate(V3(0, 0, 0) - eye);
-    // the signs over the two doors, and the lift's own
+    // the signs over the two doors, and the stairs' own
     auto sign = [&](const V3& at, const V3& n, const V3& r, const char* a, const char* b, u32 accent) {
         M4 face = rel * M4::basis(r, V3(0, 0, 1), n, at);
         R.quad3D(face, -1.34f, -0.30f, 1.34f, 0.30f, RGBA(26, 29, 35));
@@ -717,13 +718,13 @@ void rs(Renderer& R, const M4& face, float y, const char* s, float size, u32 col
 void hallBuild() {
     hallBuilt = true; hallGeom.clear();
     std::vector<WorldVertex>* save = geomOut; geomOut = &hallGeom;
-    const float HX = 13.2f, HY = 1.85f, H = 3.05f;      // the corridor's half length, half width, height
-    const float LX = 3.60f, LY = 5.00f;                 // the landing: half width, depth (the lift is behind)
+    const float HX = 13.2f, HY = HALL_HY, H = 3.05f;    // the corridor's half length, half width, height
+    const float LX = 3.60f, LY = 5.00f;                 // the landing: half width, depth (the stairs are behind)
     const u32 FLOOR = RGBA(224, 227, 232), JOINT = RGBA(205, 209, 214);
     const u32 WALL = RGBA(247, 248, 250), LOW = RGBA(232, 235, 239);
     const u32 DARK = RGBA(36, 40, 47);
     const u32 RED = RGBA(205, 25, 35), GREEN = RGBA(30, 125, 60);
-    // the floor: the landing you step out of the lift into, and an arm each way for the two classes
+    // the floor: the landing you come down the stairs into, and an arm each way for the two classes
     rq(V3(-LX, -HY, 0), V3(LX, -HY, 0), V3(LX, LY, 0), V3(-LX, LY, 0), FLOOR, FLOOR);
     rq(V3(-HX, -HY, 0), V3(-LX, -HY, 0), V3(-LX, HY, 0), V3(-HX, HY, 0), FLOOR, FLOOR);
     rq(V3(LX, -HY, 0), V3(HX, -HY, 0), V3(HX, HY, 0), V3(LX, HY, 0), FLOOR, FLOOR);
@@ -736,7 +737,7 @@ void hallBuild() {
     // the two class lines: red to the left door, green to the right
     rq(V3(-12.7f, -0.62f, 0.004f), V3(-LX - 0.10f, -0.62f, 0.004f), V3(-LX - 0.10f, -0.45f, 0.004f), V3(-12.7f, -0.45f, 0.004f), RED, RED);
     rq(V3(LX + 0.10f, 0.45f, 0.004f), V3(12.7f, 0.45f, 0.004f), V3(12.7f, 0.62f, 0.004f), V3(LX + 0.10f, 0.62f, 0.004f), GREEN, GREEN);
-    // ---- the walls: the far side of the landing, its two sides, the arms, the lift's wall
+    // ---- the walls: the far side of the landing, its two sides, the arms, the stair wall
     rq(V3(-LX, LY, 0), V3(LX, LY, 0), V3(LX, LY, H), V3(-LX, LY, H), LOW, WALL);
     rq(V3(-LX, HY, 0), V3(-LX, LY, 0), V3(-LX, LY, H), V3(-LX, HY, H), LOW, WALL);
     rq(V3(LX, HY, 0), V3(LX, LY, 0), V3(LX, LY, H), V3(LX, HY, H), LOW, WALL);
@@ -788,9 +789,9 @@ void hallBuild() {
     // ---- the stairs up to headquarters in the middle of the landing's near wall: the flight climbs away
     // from the landing, under its own ceiling, with the light of the floor above at the top
     {
-        const float SX0 = -1.06f, SX1 = 1.06f;                  // the opening
-        const float SYB = -HY - 3.20f;                          // the shaft's back wall
-        const float TT = 2.38f;                                 // the top of the opening (the wall's own gap)
+        const float SX0 = stair::HX0, SX1 = stair::HX1;         // the opening (stairwell.h: the same flight's head)
+        const float SYB = -HY - stair::HDEPTH;                  // the shaft's back wall
+        const float TT = stair::HEAD;                           // the top of the opening (the wall's own gap)
         const u32 jam = RGBA(178, 184, 192);
         // the shaft: its sides, its back wall, its ceiling and its floor
         rq(V3(SX0, -HY, 0), V3(SX0, SYB, 0), V3(SX0, SYB, TT + 0.75f), V3(SX0, -HY, TT + 0.75f), shadeR(WALL, 0.90f), shadeR(WALL, 0.94f));
@@ -799,8 +800,8 @@ void hallBuild() {
         rq(V3(SX0, -HY, TT + 0.75f), V3(SX1, -HY, TT + 0.75f), V3(SX1, SYB, TT + 0.75f), V3(SX0, SYB, TT + 0.75f), RGBA(206, 210, 216), RGBA(210, 214, 220));
         rq(V3(SX0, -HY, 0), V3(SX1, -HY, 0), V3(SX1, SYB, 0), V3(SX0, SYB, 0), RGBA(224, 227, 231), RGBA(220, 223, 227));
         // the flight: twelve treads climbing away from the landing
-        const int STEPS = 12;
-        const float RUN = 3.20f / STEPS, RISE = 1.90f / STEPS;
+        const int STEPS = stair::HSTEPS;
+        const float RUN = stair::HDEPTH / STEPS, RISE = stair::HRISE / STEPS;
         for (int k = 0; k < STEPS; k++) {
             float ya = -HY - k * RUN, yb = ya - RUN, z = RISE * (k + 1);
             rq(V3(SX0 + 0.02f, ya, z), V3(SX1 - 0.02f, ya, z), V3(SX1 - 0.02f, yb, z), V3(SX0 + 0.02f, yb, z), RGBA(236, 239, 243), RGBA(230, 233, 237));
@@ -812,7 +813,7 @@ void hallBuild() {
         // the handrails on both sides
         for (int side = 0; side < 2; side++) {
             float x = side ? SX1 - 0.09f : SX0 + 0.09f;
-            rq(V3(x, -HY, 1.02f), V3(x, SYB, 1.02f + 1.90f), V3(x, SYB, 1.07f + 1.90f), V3(x, -HY, 1.07f), RGBA(158, 164, 172), RGBA(170, 176, 184));
+            rq(V3(x, -HY, 1.02f), V3(x, SYB, 1.02f + stair::HRISE), V3(x, SYB, 1.07f + stair::HRISE), V3(x, -HY, 1.07f), RGBA(158, 164, 172), RGBA(170, 176, 184));
             for (int k = 0; k <= STEPS; k += 4) {
                 float y = -HY - k * RUN, z = RISE * k;
                 rb(V3(x - 0.022f, y - 0.022f, z), V3(x + 0.022f, y + 0.022f, z + 1.02f), RGBA(150, 156, 164));

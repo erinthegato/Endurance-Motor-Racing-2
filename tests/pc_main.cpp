@@ -214,7 +214,7 @@ int main(int argc, char** argv) {
         tap(&Pad::circle); run(1.0f);
         tap(&Pad::circle); run(1.5f);
         fprintf(stderr, "after O, O: screen %d (hq %d)\n", (int)g.screen, (int)SCR_HQ);
-        // on foot in the spawn lobby: the room, the computer, its menu, then the lift and the garage level
+        // on foot in the spawn lobby: the room, the computer, its menu, then the stairs and the garage level
         g.walkMenus = true; g.screen = SCR_HQ; g.hqChosen = true; g.walker.scene = -1; g.t = 0; g.hqMenu = false;
         for (int i = 0; i < 20; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_room");
         g.walker.place(5.05f, -3.25f, 1.010f);      // (the stairs down: the well in the right of the floor)

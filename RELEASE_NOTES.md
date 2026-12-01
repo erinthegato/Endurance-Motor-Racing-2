@@ -41,6 +41,10 @@ built in code to the 2027 technical regulations, on the nine circuits of the 202
 - The stairs work from both ends: walking at them from the lobby takes you down (the strip in front of the
   flight used to be a dead end against the wall, and the stairs did nothing) and walking into them on the
   garage landing brings you back up (that trigger sat just out of reach, so only O worked)
+- The stairwell's numbers now live in one place (src/stairwell.h): the opening in the floor, the flight, the
+  head at the bottom and where walking counts as using them. The room is built from them and the triggers
+  are derived from them, so a trigger can no longer point at floor that isn't there -- the way the last
+  one drifted. What was left of the lift the stairs replaced has been cleared out of the code with it
 - A new headquarters theme, "Second Floor" (ElevenLabs): electronics under an orchestra -- warm pads, a felt
   piano figure, string ostinato and low brass over a pulsing synth and soft electronic drums -- starting
   quietly, opening out through the middle and resolving on a held D major chord. It plays through the lobby

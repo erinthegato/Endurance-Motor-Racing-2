@@ -7,6 +7,7 @@
 #include "setups.h"
 #include "game.h"
 #include "clip.h"
+#include "stairwell.h"
 #include <cstdio>
 #include <cstring>
 #include <algorithm>
@@ -2225,8 +2226,8 @@ void buildHQ() {
     const u32 tileA = RGBA(232, 234, 236), joint = RGBA(203, 207, 212);
     const u32 wall = RGBA(250, 251, 252), seam = RGBA(232, 235, 239), reveal = RGBA(199, 203, 208);
     const u32 lacquer = RGBA(243, 245, 247), glassTop = RGBA(223, 231, 236), steel = RGBA(152, 158, 166);
-    const float SWX0 = 6.45f, SWX1 = 7.95f;                   // the stairwell in the floor, by the right wall
-    const float SWY0 = -1.95f, SWY1 = 2.25f;
+    const float SWX0 = stair::X0, SWX1 = stair::X1;           // the stairwell in the floor, by the right wall
+    const float SWY0 = stair::Y0, SWY1 = stair::Y1;           // (all its numbers live in stairwell.h)
     // the floor: 1 m porcelain tiles with hairline joints -- no rug
     hqQuad(V3(-W, -D, 0), V3(SWX0, -D, 0), V3(SWX0, D, 0), V3(-W, D, 0), tileA, tileA);                  // the floor, with the stairwell cut out of it
     hqQuad(V3(SWX1, -D, 0), V3(W, -D, 0), V3(W, D, 0), V3(SWX1, D, 0), tileA, tileA);
@@ -2344,9 +2345,9 @@ void buildHQ() {
     // glass balustrade. The flight is shallow enough to read from across the room; the turn at the
     // bottom is behind the wall, where the garage level is.
     {
-        const float BZ = -1.11f;                             // the landing a short flight down
-        const int STEPS = 6;
-        const float RUN = 0.42f, RISE = (0.0f - BZ) / STEPS;
+        const float BZ = -stair::DROP;                       // the landing a short flight down
+        const int STEPS = stair::STEPS;
+        const float RUN = stair::RUN, RISE = (0.0f - BZ) / STEPS;
         const u32 wellW = RGBA(196, 201, 208), wellD = RGBA(178, 184, 192);
         // the well: four sides below the floor line
         hqQuad(V3(SWX0, SWY0, BZ), V3(SWX0, SWY1, BZ), V3(SWX0, SWY1, 0.02f), V3(SWX0, SWY0, 0.02f), wellW, wellW);
@@ -2355,19 +2356,19 @@ void buildHQ() {
         hqQuad(V3(SWX0, SWY1, BZ), V3(SWX1, SWY1, BZ), V3(SWX1, SWY1, 0.02f), V3(SWX0, SWY1, 0.02f), wellW, wellW);
         // the flight: six treads down from the top end of the well
         for (int k = 0; k < STEPS; k++) {
-            float y0 = SWY0 + 0.10f + k * RUN, y1 = y0 + RUN, z = -RISE * (k + 1);
+            float y0 = SWY0 + stair::START + k * RUN, y1 = y0 + RUN, z = -RISE * (k + 1);
             hqBox(V3(SWX0 + 0.02f, y0, BZ), V3(SWX1 - 0.02f, y1, z), k % 2 ? RGBA(226, 230, 236) : RGBA(242, 245, 248));
             hqQuad(V3(SWX0 + 0.02f, y1 - 0.06f, z + 0.004f), V3(SWX1 - 0.02f, y1 - 0.06f, z + 0.004f),      // the dark nosing
                    V3(SWX1 - 0.02f, y1 - 0.004f, z + 0.004f), V3(SWX0 + 0.02f, y1 - 0.004f, z + 0.004f), RGBA(112, 118, 126), RGBA(120, 126, 134));
         }
         // the landing at the bottom, with the light of the garage level on its far wall
-        float ly = SWY0 + 0.10f + STEPS * RUN;
+        float ly = SWY0 + stair::START + STEPS * RUN;
         hqQuad(V3(SWX0 + 0.02f, ly, BZ), V3(SWX1 - 0.02f, ly, BZ), V3(SWX1 - 0.02f, SWY1 - 0.02f, BZ), V3(SWX0 + 0.02f, SWY1 - 0.02f, BZ), RGBA(230, 233, 238), RGBA(224, 227, 232));
         hqQuad(V3(SWX0 + 0.16f, SWY1 - 0.012f, BZ + 0.06f), V3(SWX1 - 0.16f, SWY1 - 0.012f, BZ + 0.06f),
                V3(SWX1 - 0.16f, SWY1 - 0.012f, BZ + 2.10f), V3(SWX0 + 0.16f, SWY1 - 0.012f, BZ + 2.10f), RGBA(255, 249, 233), RGBA(255, 247, 226));
         // the balustrade on the room side: a low parapet with a steel rail on posts
         {
-            const float RX = SWX0 + 0.05f;
+            const float RX = SWX0 + stair::RAIL;
             hqBox(V3(RX - 0.05f, 0.06f, 0.0f), V3(RX + 0.05f, SWY1 - 0.02f, 0.52f), RGBA(238, 241, 245));
             hqBox(V3(RX - 0.028f, 0.06f, 0.93f), V3(RX + 0.028f, SWY1 - 0.02f, 0.99f), RGBA(138, 144, 152));
             for (float y = 0.12f; y < SWY1 - 0.10f; y += 0.72f)

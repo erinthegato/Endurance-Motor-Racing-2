@@ -62,9 +62,10 @@ endurance racing of the original EMR put back. Not for distribution.
   every metre, a pale stone floor, a full-height glass wall on the circuit and nothing hung on the walls
   but a slim clock. The team computer stands in the middle of the room: pick your class there, or take its
   SETTINGS row into the real Settings screen (the same one as the main menu, so settings live in one
-  place). The lift on the right wall goes down to the garage level: out of it into a small landing, then a
-  corridor left and right -- Hypercars one way, LMGT3 the other, each with its own garage at the end. The
-  round trip is one lift ride with the doors shut, so the two floors are built as they are needed.
+  place). Stairs are cut into the floor on the right, behind a low parapet and a steel rail: step in at the
+  top and you are down on the garage level -- a small landing under the room, then a corridor left and right,
+  Hypercars one way, LMGT3 the other, each with its own garage at the end. Upstairs is the second floor; a
+  flight climbs out of the landing back into it, so the two floors are built as they are needed.
 * **R&D** (career, the F1 My Team way): the Upgrades page is a department now. Engine, aero, weight, pit
   crew and reliability each gain one level at a time, and a level is a project that takes races to
   arrive (2 to 4). Research it first (a fifth of the price, two races) and the build is 55 % cheaper

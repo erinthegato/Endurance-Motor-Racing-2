@@ -31,11 +31,13 @@ built in code to the 2027 technical regulations, on the nine circuits of the 202
   opens on RELEASE THE CAR
 - Career: timed and full-length races (6 h to 24 h), chosen for a new career or changed in the team hub
 - The headquarters is the spawn now, and it is a spawn only: one clean white room with the team computer
-  in the middle (pick your class there, or take its SETTINGS row to the real Settings screen) and the lift
-  on the right wall. The lift goes down to the garage level: a landing, then a corridor each way --
-  Hypercars to the left, LMGT3 to the right, each ending at its own garage. The ride is one short lift with
-  the doors shut, so each floor is built as it is needed (the three rooms together are 145 KB of vertices:
-  they all stay in memory rather than being unloaded and rebuilt)
+  in the middle (pick your class there, or take its SETTINGS row to the real Settings screen) and stairs
+  down through the floor on the right. Walk in at the top of the flight and you are on the garage level: a
+  landing, then a corridor each way -- Hypercars to the left, LMGT3 to the right, each ending at its own
+  garage. Headquarters is the second floor now (trackside: garages, upstairs, headquarters), and the flight
+  up out of the landing brings you back into the room. Stepping across is a scene change, not a ride, so
+  each floor is built as it is needed (the three rooms together are 145 KB of vertices: they all stay in
+  memory rather than being unloaded and rebuilt)
 - The R&D headquarters on foot, from the R&D page: the office, the wind tunnel with the car on its rolling
   road (fan and smoke running during a test), the simulator (laps and a crew drill), the machine shop and the
   test bench; each rig runs one test day between races and brings its department's project a race forward
@@ -43,7 +45,7 @@ built in code to the 2027 technical regulations, on the nine circuits of the 202
   build to save money and a race, three facilities (design office, machine shop, test bench) and a
   regulation change for one department every season
 - A voice at headquarters: the team principal (ElevenLabs) welcomes you as you walk in and says a word
-  about each class as you go down the computer's list; the lift and each garage door have lines of their
+  about each class as you go down the computer's list; the stairs and each garage door have lines of their
   own (a line with no clip yet shows its words on screen while the game carries on)
 - The race engineer says much more: rain on the way, the radar, the tyres (cold, up to temperature, overheating),
   full-course yellows and slow zones, blue flags, night falling and sunrise, a tired driver, the driving-time

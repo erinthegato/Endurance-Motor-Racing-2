@@ -932,7 +932,7 @@ void Game::update(float dt, const Pad& p) {
                 screen = SCR_SHOWROOM;
                 showroomCar = CARS[set.car].era == era ? set.car : eraFirstCar(era);
                 showYaw = 0.6f; showDist = 5.2f; showSpin = true;
-            } else if (sel == 9) { screen = SCR_HQ; hqSel = era; hqArrive = 1; walker.scene = -1; t = 0; }   // up in the lift, into the lobby
+            } else if (sel == 9) { screen = SCR_HQ; hqSel = era; hqArrive = 1; walker.scene = -1; t = 0; }   // the headquarters, the floor above the garages
             else if (sel == 10) { screen = SCR_RECORDS; recFrom = SCR_TITLE; recTrack = set.track; recSes = 0; recCls = era; }
         }
         break;
@@ -1109,7 +1109,7 @@ void Game::update(float dt, const Pad& p) {
         updateWalkRnd(dt, p);      // [walk] on foot in the R&D headquarters: the test rigs (walk.cpp)
         break;
     case SCR_HALL:
-        updateWalkHall(dt, p);     // [walk] the garage level: the lift, the corridor, the two garages (walk.cpp)
+        updateWalkHall(dt, p);     // [walk] the garage level: the stairs, the corridor, the two garages (walk.cpp)
         break;
 
     case SCR_GARAGE: {

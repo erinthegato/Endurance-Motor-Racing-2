@@ -38,6 +38,9 @@ built in code to the 2027 technical regulations, on the nine circuits of the 202
   up out of the landing brings you back into the room. Stepping across is a scene change, not a ride, so
   each floor is built as it is needed (the three rooms together are 145 KB of vertices: they all stay in
   memory rather than being unloaded and rebuilt)
+- The stairs work from both ends: walking at them from the lobby takes you down (the strip in front of the
+  flight used to be a dead end against the wall, and the stairs did nothing) and walking into them on the
+  garage landing brings you back up (that trigger sat just out of reach, so only O worked)
 - A new headquarters theme, "Second Floor" (ElevenLabs): electronics under an orchestra -- warm pads, a felt
   piano figure, string ostinato and low brass over a pulsing synth and soft electronic drums -- starting
   quietly, opening out through the middle and resolving on a held D major chord. It plays through the lobby

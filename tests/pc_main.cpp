@@ -238,12 +238,26 @@ int main(int argc, char** argv) {
         g.noteT = 0; g.note[0] = 0;
         g.walker.place(-6.20f, -0.60f, 3.14159f);   // (the bench on the window)
         for (int i = 0; i < 10; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_window");
-        // down the stairs, then the corridor with a garage at each end
-        g.walker.place(6.55f, 1.10f, 3.14159f);
+        // down the stairs: walk at them, and you are on the garage landing
+        g.walker.place(5.20f, 0.00f, 0.0f);          // in the room, facing the stairs
         for (int i = 0; i < 8; i++) { Pad q{}; g.frame(1.0f / 30, q); }
-        press(g, &Pad::cross);
-        for (int i = 0; i < 30 && g.screen != SCR_HALL; i++) { Pad q{}; g.frame(1.0f / 30, q); }
-        for (int i = 0; i < 20; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_hall_stairs");
+        bool down = false;
+        { Pad q{}; q.up = true; for (int n = 0; n < 120 && !(down = g.screen == SCR_HALL); n++) g.frame(1.0f / 30, q); }
+        printf("stairs down: %s (screen %d, at %.2f %.2f)\n", down ? "ok" : "FAILED", (int)g.screen, g.walker.x, g.walker.y);
+        if (!down) return 1;
+        for (int i = 0; i < 10; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_hall_stairs");
+        // and back up again: the foot of the stairs in the landing
+        bool up = false;
+        { Pad q{}; q.down = true; for (int n = 0; n < 120 && !(up = g.screen == SCR_HQ); n++) g.frame(1.0f / 30, q); }
+        printf("stairs up:   %s (screen %d, at %.2f %.2f)\n", up ? "ok" : "FAILED", (int)g.screen, g.walker.x, g.walker.y);
+        if (!up) return 1;
+        // down once more, for the corridor's shots (a few frames first: the room lays itself out on the
+        // first one from the stairs, and that puts the walker at the top of them)
+        for (int i = 0; i < 6; i++) { Pad q{}; g.frame(1.0f / 30, q); }
+        g.walker.place(5.20f, 0.00f, 0.0f);
+        { Pad q{}; q.up = true; for (int n = 0; n < 120 && g.screen != SCR_HALL; n++) g.frame(1.0f / 30, q); }
+        if (g.screen != SCR_HALL) return 1;
+        for (int i = 0; i < 10; i++) { Pad q{}; g.frame(1.0f / 30, q); }
         g.walker.place(0.0f, 3.20f, 4.712f);         // (from the landing, looking back at the stairs)
         for (int i = 0; i < 8; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_landing");
         g.walker.place(-10.60f, 0.0f, 3.14159f);    // (down the left arm, at the Hypercar door)

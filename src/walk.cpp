@@ -411,9 +411,9 @@ void Game::walkHQLayout() {
     w.posts.push_back({-6.86f, -3.20f, 0.34f});                 // the two planters
     w.posts.push_back({-6.86f, 2.18f, 0.34f});
     w.stations.push_back({0.0f, -0.58f, 1.15f, WST_COMPUTER, "TEAM COMPUTER", 1.86f});
-    w.stations.push_back({7.05f, -2.55f, 1.30f, WST_STAIRS, "STAIRS  -  GARAGES", 2.60f});
+    w.stations.push_back({6.10f, -1.90f, 1.20f, WST_STAIRS, "STAIRS  -  GARAGES", 2.60f});
     if (hqArrive == 1) {
-        w.place(7.05f, -2.55f, PI_);                    // up the stairs, at the top of the well, facing the room
+        w.place(5.95f, -2.30f, PI_);                    // up the stairs, just clear of the well, facing the room
     } else {
         w.place(0.0f, -4.40f, PI_ * 0.5f);              // in through the front door: a visit
         hqSpoke = false;                                // (one visit, one welcome: coming back up stays quiet)
@@ -458,8 +458,11 @@ void Game::updateWalkHQ(float dt, const Pad& p) {
     }
     bool use = walker.update(dt, p, prev);
     if (walker.moving || fabsf(p.rstickX) > 0.15f || fabsf(p.rstickY) > 0.15f) idle = 0;
-    // walking into the stairwell takes you down -- no button, no cut, the flight is in both rooms
-    bool intoStairs = walker.x > 6.55f && walker.x < 7.90f && walker.y > -1.90f && walker.y < 2.20f;
+    // walking into the stairwell takes you down -- no button, no cut, the flight is in both rooms. The
+    // well is the floor's opening (x 6.45..7.95, y -1.95..2.25) and the flight starts at its near end, so
+    // the lip in front of it belongs to the stairs too: anywhere by the stairs takes you down (the whole
+    // strip was a dead end against the wall before, and the stairs did nothing when you walked at them)
+    bool intoStairs = walker.x > 6.30f && walker.x < 7.95f && walker.y > -2.60f && walker.y < 2.25f;
     if (use && t > 0.3f) {
         int id = walker.stations[walker.nearSt].id;
         if (id == WST_COMPUTER) {
@@ -565,7 +568,7 @@ void Game::walkHallLayout() {
     w.stations.push_back({12.35f, 0.0f, 1.25f, WST_HALL_GT3, "GT3 GARAGE", 2.78f});
     if (hallArrive == 1) w.place(-11.30f, 0.0f, 0.0f);           // out of the Hypercar garage
     else if (hallArrive == 2) w.place(11.30f, 0.0f, PI_);        // out of the GT3 one
-    else w.place(0.0f, -1.10f, PI_ * 0.5f);                      // at the foot of the stairs, facing the arms
+    else w.place(0.0f, -0.90f, PI_ * 0.5f);                      // at the foot of the stairs, facing the arms
     hallArrive = 0;
 }
 
@@ -585,8 +588,9 @@ void Game::updateWalkHall(float dt, const Pad& p) {
     if (walker.scene != WALK_HALL) walkHallLayout();
     bool use = walker.update(dt, p, prev);
     if (walker.moving || fabsf(p.rstickX) > 0.15f || fabsf(p.rstickY) > 0.15f) idle = 0;
-    // the foot of the stairs: walk into it and you are upstairs
-    bool upStairs = walker.y < -1.22f && fabsf(walker.x) < 1.00f;
+    // the foot of the stairs: walk into it and you are upstairs (the landing's wall stops the walker at
+    // y -1.25, so the trigger has to be inside that: -1.35 could never be reached, and the stairs did nothing)
+    bool upStairs = walker.y < -1.15f && fabsf(walker.x) < 1.00f;
     if (use) {
         int id = walker.stations[walker.nearSt].id;
         if (id == WST_HALL_STAIRS) upStairs = true;

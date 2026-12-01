@@ -1,148 +1,322 @@
-# EMR HD — handoff for freebuff (DeepSeek 4.1 Flash)
+# Handoff — Endurance Motor Racing 2.0 (PS Vita) — for Claude
 
-You are picking up **EMR HD**, a PS Vita homebrew racing game: a remake of *Endurance Motor Racing 2.0*
-with the look of F1 2011 on the Vita. This file tells you what exists, how to build and test it, the
-rules to follow, and what to do next. Read it all before you change code.
+You are picking up a game that is **finished and shipping**, not a greenfield project. Every push to
+`main` becomes a release the user installs on their Vita. So: small changes, tests first, no rewrites.
 
-## 1. The project in one minute
+State when this was written (1 Dec 2026):
 
-- Repo: `erinthegato/endurance-motor-racing-2`, branch **`emr-hd`** (do not commit to `main`).
-- C++17, own engine. Vita build uses sceGxm (`src/platform_vita.cpp`); PC/test builds use OpenGL.
-- Screen is 480 x 272 logical units (`SCREEN_W`, `SCREEN_H`). All 2D UI is drawn in these units.
-- Target: **60 fps on a real PS Vita**. Keep things cheap: few draw calls, no per-frame allocations.
-- Title ID `EMRH00027`, app name "EMR HD". Saves go in `ux0:data/EMRHD` (or `uma0:`).
-- The user is a beginner coder. When you report back, keep explanations short and simple.
-
-## 2. Build and test
-
-| What | Command |
+| | |
 |---|---|
-| PC test build (headless, used for all tests) | `make -f Makefile.headless -j8` → `./emr_gl` |
-| Run one test | `./emr_gl <mode> <args>` (modes are in `tests/pc_main.cpp`, search `mode == "`) |
-| Vita VPK | GitHub Actions on push to `emr-hd` (`vita` job). Artifact `EnduranceMotorRacing2-Vita` |
+| Repo | `erinthegato/Endurance-Motor-Racing-2` |
+| Branch | **`main`** (the old `emr-hd` branch is history; do not resurrect it) |
+| HEAD | `03a8aff` — "Make the stair parapet solid, and give the computer the settings only" |
+| Latest release | **v3.17** (VPK + Windows zip + music pack) |
+| Next version | v3.18 (CI makes it automatically; you never type a version) |
 
-Useful test modes (each prints `<mode>: ok` or `FAIL`):
-- `menuhud /tmp/out` — Settings > Music screen and the HUD editor from the menu (grid snap).
-- `hudedit /tmp/out` — the in-race HUD editor.
-- `interview /tmp/out` — a career race, podium, then the reporter interview.
-- `boxclash x` — no two cars share a pit garage.
-- `replay lemans /tmp/out` — replays, Director camera must cut.
-- `garagerain /tmp/out`, `pitradio`, `boottime x`, `race <track> <car> <laps> <opps> <outdir> <secs...>` (screenshots).
+---
 
-Screenshots come out as `.ppm`; convert with Pillow to look at them. **Always** run the tests that touch
-the code you changed, and add a new test mode for a new feature (copy the style of `menuhud`).
+## 1. Who you are working for
 
-### Adding a source file
-List it in **all four**: `Makefile.headless`, `Makefile.pc`, `CMakeLists.txt`, `vita/CMakeLists.txt`.
+The user is **not a programmer**. They play the game on a real PS Vita and report what they see in
+their own words ("you can walk straight through the glass and drop into the stairwell").
 
-### Known Vita build gotcha
-If CI fails with `vita-elf-create ... segment 1 overlaps`, raise `VITA_PAD` in `src/platform_vita.cpp`
-(currently 7168) by 1024 and push again.
+- Reply in short, plain sentences. No jargon, no code dumps, no lecture.
+- Show a **picture** of what changed whenever it is visible (see §3 for screenshots), and use a small
+  table or list where a chart would help.
+- When you finish: say what changed, that it is released as `v3.N`, and what to install.
+- They asked for honest reporting: if something could not be tested here, say so.
 
-## 3. Map of the code
+## 2. What "done" looks like
+
+```text
+   symptom / request
+        |
+        v
+   reproduce it (a test mode, or read the exact code path)  <-- never guess
+        |
+        v
+   smallest change that fixes the cause
+        |
+        v
+   build + run the modes that touch it  ---> FAIL? back up one step
+        |
+        v
+   look at a screenshot if it is visible
+        |
+        v
+   one commit  ->  push to main
+        |
+        v
+   CI: Vita VPK + Windows zip + full test suite  (~15-20 min)
+        |
+        v
+   GitHub release v3.<last minor + 1> appears by itself
+        |
+        v
+   tell the user, in plain words, with a picture
+```
+
+Do not commit to a side branch and stop there — the user expects the release. (A branch named
+`test-…` publishes a **pre-release** VPK instead, which is the safe way to try something risky on the
+console before it reaches `main`.)
+
+---
+
+## 3. Build and test here
+
+There is no Vita and no emulator in this workspace, so all testing is the PC build with the game's own
+test harness (`tests/pc_main.cpp`).
+
+**The headless build used for every test in the last sessions** (no SDL, no window; the real PC
+renderer drawing offscreen through software GL):
+
+```bash
+g++ -O2 -std=c++17 -w -Isrc -Itests -I.build-inc -o emr_test \
+    $(ls src/*.cpp | grep -v platform_vita | grep -v platform_desktop) \
+    tests/pc_main.cpp /usr/lib/x86_64-linux-gnu/libz.so.1
+./emr_test hq .shots          # <mode> <outdir> — two arguments, always
+```
+
+Other builds, for reference:
+
+| Command | What you get |
+|---|---|
+| `make -f Makefile.headless -j8` | `emr_gl`, same idea, needs Mesa EGL/GLX installed |
+| `make -f Makefile.pc asan` | `emr_test_asan`, what CI runs (address + UB sanitizer) |
+| `cmake -S vita -B build-vita` | the real Vita build — **only CI has the toolchain**, don't try it here |
+
+Test modes print one line each, ending in `ok` or `FAIL`; the exit code is the truth. `.github/workflows/build.yml`
+holds the authoritative list of what CI runs. The modes you will actually need:
+
+| Area | Mode |
+|---|---|
+| Headquarters room, stairs, parapet, class from the garages | `hq` |
+| The team computer (settings only) | `hqmenu` |
+| The principal's voice lines at HQ | `hqvoice` |
+| Walking in the pits / garages | `walk`, `garage`, `garagerain` |
+| Menus, Settings, HUD editor | `menuhud`, `hudsessions`, `hudedit` |
+| Career, R&D, facilities, saves, history | `careerhist`, `careerrival`, `careereng`, `careerlen`, `careerdebt` |
+| A race, replays, photos | `race <track> <car> <laps> <opps> <outdir>`, `replay lemans …`, `podium` |
+| Performance and memory | `potato`, `memcycle`, `boottime`, `perf` |
+| Data files intact | `swapcheck DATA HD PC` |
+
+**Screenshots** come out as `.ppm` at 1280×720 in the `outdir` (`pc::saveShot` silently writes
+nothing if the directory does not exist — `mkdir -p` first). Convert them with this script (there is no
+Pillow or ImageMagick in this image):
+
+```python
+# ppm2png.py — python3 ppm2png.py shots/hq_0.ppm
+import sys, zlib, struct
+def read_ppm(path):
+    data = open(path, 'rb').read(); assert data[:2] == b'P6'
+    i = 2; v = []
+    while len(v) < 3:
+        while data[i] in b' \t\r\n': i += 1
+        if data[i:i+1] == b'#':
+            while data[i] not in b'\r\n': i += 1
+            continue
+        s = i
+        while data[i] not in b' \t\r\n': i += 1
+        v.append(int(data[s:i]))
+    i += 1; w, h, _ = v
+    return w, h, data[i:i + w*h*3]
+def write_png(w, h, rgb, out):
+    raw = b''.join(b'\x00' + rgb[y*w*3:(y+1)*w*3] for y in range(h))
+    ch = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t+d) & 0xffffffff)
+    open(out, 'wb').write(b'\x89PNG\r\n\x1a\n'
+        + ch(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0))
+        + ch(b'IDAT', zlib.compress(raw, 9)) + ch(b'IEND', b''))
+for p in sys.argv[1:]:
+    w, h, rgb = read_ppm(p); out = p.rsplit('.', 1)[0] + '.png'
+    write_png(w, h, rgb, out); print(out, w, 'x', h)
+```
+
+Tests also drop stray `.ppm` files in the repo root — **never commit those** (`.gitignore` does not
+catch all of them). `.preview/` holds the pictures that were shown to the user; add yours there.
+
+**Adding a source file** means listing it in all four build files: `Makefile.headless`, `Makefile.pc`,
+`CMakeLists.txt`, `vita/CMakeLists.txt`. Miss one and CI fails.
+
+**Vita build gotcha**: if CI stops with `vita-elf-create … segment 1 overlaps`, raise `VITA_PAD` in
+`src/platform_vita.cpp` (currently 7168) by 1024 and push.
+
+---
+
+## 4. Rules that will break the game if you ignore them
+
+1. **Saves must keep loading.** The user has a career going.
+   - `settings.cfg`: append a new *optional* line at the end of `Config::save`, read it in
+     `Config::load` with `fscanf` and a default (copy `hudgrid` / `musicoff`).
+   - `career.sav`: a raw `struct Career` dump, `CAREER_VERSION = 4`. New fields go **last**, bump the
+     version, and add a load branch (`else if (ok && c.version == 3 && n >= offsetof(...)) { reset the
+     new fields; old = true; }`). Never reorder or remove a field.
+   - `setups.sav` (`EMSU2`) and race saves (version 10) follow the same "append, then branch" idea.
+2. **The stairwell has one source of truth**: `src/stairwell.h`. The lobby well, the flight, the
+   landing's head and the walk triggers (`stair::atTop`, `stair::atFoot`) are all derived from those
+   numbers. Do not copy a coordinate into `walk.cpp` or `menu.cpp` — that is exactly how the stairs
+   once stopped working.
+3. **60 fps on a real Vita.** No `new`, no `std::string` building, no big temporaries inside per-frame
+   draw loops; reuse buffers. `potato` measures draw calls, vertices and heap.
+4. **No new libraries, no network calls, no title-ID change** (`EMRH00027`), no changes to
+   `.env` (never read or print it; the ElevenLabs key in it is the user's).
+5. **One feature per commit**, plain-English message in the existing style ("Make the stair parapet
+   solid, and give the computer the settings only"). Comments explain *why*, in the same voice as the
+   code around them.
+6. Run the tests that touch your change **before** pushing. If an unrelated mode fails, check whether
+   it already failed on a clean tree before blaming yourself.
+
+---
+
+## 5. Map of the code
 
 | File | What lives there |
 |---|---|
-| `src/game.h / game.cpp` | `Game`: screens (`enum Screen`), update/draw dispatch, race flow, results, podium |
-| `src/menu.cpp` | Menu screens (`screenOptions`, `screenMusic`, `screenControls`, ...). Colours `WHITE DIM ACC GOLD INK` at the top |
-| `src/career.h / career.cpp` | Career mode: money ($k), reputation, sponsors, team-mates, `up[UP_COUNT]` upgrades, save/load |
-| `src/interview.cpp` | Post-race reporter (3 questions, ad-lib answers, reputation +/-) |
-| `src/hud.h / hud.cpp` | Custom HUD: element boxes, the editor (touch drag/pinch, grid snap) |
-| `src/render.cpp` | `drawHUD`, `drawSpeedBox`, `hudPanel()` (broadcast-style panel helper), sky, cars |
-| `src/render_fx.cpp` | Pit lane, garages (one per team: `GARAGES` in `track.h`), weather |
-| `src/racecontrol.cpp` | Pit boxes (`boxS`), team manager, race control |
-| `src/sound.h / sound.cpp` | Music (playlist + on/off per song), effects, radio, `voice()` clips |
-| `src/settings.h / .cpp` | `Config cfg` saved to `settings.cfg` (optional lines at the end for new settings) |
-| `src/walk.cpp` | On-foot garage / pit lane |
-| `src/platform_vita.cpp` | Vita graphics, audio thread, data pack reader |
-| `tools/make_vpk.py` | Packs DATA/HD into `data.epk` (fast install) |
-| `tools/radio/make_reporter_voice.py` | Cuts an ElevenLabs take into `DATA/sfx/iv_*.raw` clips |
+| `src/game.h` / `game.cpp` | `Game`: `enum Screen`, update/draw dispatch, race flow, pause menu, photo mode, results |
+| `src/menu.cpp` | Menu screens, HQ lobby build (`buildHQ`), Settings, career pages, showroom |
+| `src/walk.cpp` / `walk.h` | On foot: the lobby, the garage level (`WALK_HALL`), the pits, the R&D HQ; `Walker`, stations, collision, first-person view |
+| `src/stairwell.h` | The stairwell's numbers and the two walk triggers (see §4.2) |
+| `src/career.h` / `career.cpp` | Career: money, sponsors, drivers, R&D projects (`RdProj`), facilities, rival, history, save/load |
+| `src/race.cpp` / `race.h` | Physics, race control, pit stops, driver changes, tyre model |
+| `src/racecontrol.cpp` | Pit boxes, team manager, race control messages |
+| `src/render.cpp`, `render_fx.cpp` | HUD, sky, cars, pit lane, garages, weather |
+| `src/hud.cpp` / `hud.h` | Custom HUD elements and the in-race editor |
+| `src/sound.cpp` / `sound.h` | Music playlist, effects, radio, `voice()` clips from `DATA/sfx` |
+| `src/settings.cpp` | `Config cfg` ↔ `settings.cfg` |
+| `src/platform_vita.cpp` | GXM renderer, audio thread, data pack reader, save paths |
+| `src/platform_desktop.cpp` | PC/Windows renderer (SDL2 + OpenGL, Moonlight streaming) |
+| `src/png.h` | PNG **reader** only (textures) — there is no writer yet |
+| `tools/make_vpk.py` | Packs `DATA`/`HD` into `data.epk` |
+| `tools/radio/*.py` | Cut ElevenLabs takes into `DATA/sfx/*.raw` clips |
+| `tests/pc_main.cpp` | Every test mode |
+| `.github/workflows/build.yml` | Vita VPK, Windows zip, the whole test suite, the release |
 
-## 4. Rules (please follow)
+**Install layout (easy to get wrong):** the release is called *Endurance Motor Racing 2.0*, but the
+game's own folder is still **`uma0:data/EMRHD`** (`ux0:` if there is no `uma0:`), kept that way so old
+saves load. The music pack installed for EMR 2.0 is read from `uma0:data/EnduranceMotorRacing2/DATA/music`.
+Both are handled in `src/platform_vita.cpp` (`saveDir`, `packRoot`).
 
-1. **Small, focused changes.** Tweak the existing engine; do not rewrite systems.
-2. **Comments**: plain English, explain *why*, same style as the code around it.
-3. **Save files must stay compatible.**
-   - `settings.cfg`: add a new *optional* line at the end of `Config::save`, read it with `fscanf` in
-     `Config::load` with a default if missing (see `hudgrid` / `musicoff`).
-   - `career.sav` is a raw struct dump with a version. Add new fields **at the end of `struct Career`**,
-     bump `CAREER_VERSION`, and in `Career::load` add a branch like the existing ones:
-     `else if (ok && c.version == 3 && n >= (long)offsetof(Career, <first new field>)) { <reset new fields>; old = true; }`
-     — otherwise every existing career save stops loading.
-4. **Performance**: no `new`/`std::string` building inside per-frame drawing loops; reuse buffers.
-5. **Commits**: one feature per commit, clear message. Push to `emr-hd`; CI builds the VPK.
-6. Don't add network calls, new libraries, or change the title ID.
-7. Run the tests before you push. If a test you didn't touch fails, check whether it already failed
-   before your change (`git stash`, rebuild, rerun).
+---
 
-## 5. Done recently (Nov 29 2026)
+## 6. Just done — don't redo it
 
-- Stage 1–4 of the HD look: lighting/sky, cars, track detail, broadcast HUD panels, TV replay overlay
-  (red REPLAY tag, lower-third name card), **Director** replay camera (auto cuts TV/chase/far).
-- Audio: Vita audio thread back to EMR 2.0 settings with a 2048-frame buffer (fixed "no sound").
-- Install time: data packed into one `data.epk` (about 14 files to install instead of 408).
-- Garages: a Hypercar and a GT3 of the same make used to share one garage (cars inside each other).
-  Now 21 garages: 10 Hypercar, 10 GT3, 1 career team. Team-mates are placed by order, not number.
-- Settings > Sound > **Music**: switch each song on/off for the whole game (saved).
-- Settings > Camera & HUD > **Customise HUD** works from the main menu; **grid snap** (8 units).
-- Career: **post-race reporter interview** with ElevenLabs voice (voice "Sarah").
+| Release | Change |
+|---|---|
+| v3.15 | The stairs work from **both** ends (walking at them from the lobby goes down; from the landing it goes up, not just O) |
+| v3.16 | `src/stairwell.h` created; room and triggers share those numbers; the dead lift code removed |
+| v3.17 | The glass parapet is **solid** (only the open end of the flight lets you down); the team computer opens **Settings only** — the class now comes from walking into a garage |
 
-## 6. Next steps (in priority order)
+The class is *not* picked at the computer any more, and `hqMenuSel` is gone with the class rows. If you
+read code or notes that say otherwise, they are older than this file.
 
-### 6.1 Research & Development + facilities ("My Team" style) — the user definitely wants this
+What it looks like now (pictures from the PC renderer, `.preview/`):
 
-Model it on F1 25's *My Team*: you spend **Resource Points (RP)** on a **parts tree**, and build up
-**facilities** that make R&D faster, cheaper or better. Build on what's there (`Career::up[]`,
-`upgradeCost`, `buyUpgrade`), don't throw it away.
+![the top of the flight, parapet on the right](.preview/v317_stairs_top.png)
+![the team computer, settings only](.preview/v317_computer.png)
 
-**Data (add at the end of `struct Career`, bump `CAREER_VERSION` to 4):**
-- `int rp` — Resource Points. Earned after each race: base + by class position + qualifying + reputation
-  bonus. Also earned from practice programmes if you add them later.
-- Parts tree: 4 departments — Engine/Power unit, Aero, Chassis, Durability. Each has ~6 nodes:
-  `struct RdNode { int dept, cost, races, needs; float effect; }` (needs = index of the node required first).
-  Keep the tree as a **static const table** in `career.cpp`; save only per-node state:
-  `uint8_t rdState[RD_NODES]` (0 locked, 1 available, 2 researching, 3 done) and `int rdLeft[RD_NODES]`
-  (races left to finish).
-- Only **2 projects at once** (more with the R&D facility). Research takes 1–3 races.
-- Facilities: `uint8_t fac[FAC_COUNT]` levels 0..4, e.g.:
-  - **Design Centre** — research takes fewer races.
-  - **Wind Tunnel** — aero parts give more.
-  - **Dyno / Power unit bay** — engine parts cheaper.
-  - **Simulator** — better car setup start (ties into the setup engineer) and a few RP per race.
-  - **Factory / Manufacturing** — lower repair costs after damage.
-  - **Team HQ / Hospitality** — more sponsor money and reputation.
-  Upgrading a facility costs **money** ($k) and takes 1–2 races to build. Optional: facilities slowly lose
-  condition and need maintenance money (like F1 25).
-- Map finished parts onto the car through `Career::apply()`, the same way `up[]` works today, so the
-  physics code doesn't change. Keep the old `up[]` levels as the "base" and add the R&D effects on top.
+---
 
-**Screens (menu.cpp + game.cpp, follow `screenCareer` style):**
-- "R&D" page: the 4 departments as columns, nodes as boxes (done = green, researching = orange with
-  races left, available = white, locked = dim). X starts a project if you have the RP and a free slot.
-- "Facilities" page: list with level pips, cost, build time, what the next level does.
-- Show RP earned on the post-race career report (next to prize money).
+## 7. Next steps — pick one, ship it, then stop
 
-**Tests:** add `rnd` test mode: new career → earn RP over 3 simulated `afterRace` calls → start a
-project → it finishes after N races → `apply()` changes the car stat → save/load keeps everything;
-load an old version-3 save and check defaults.
+Judgement, not orders: the user may want something else entirely. Sizes are a rough evening's work.
 
-**Balance:** a full season should finish roughly one department (about 6 parts). Facilities should
-take 2–3 seasons to max out. Keep each part's effect small (1–2 %) so AI teams stay competitive.
-Consider giving AI teams a slow automatic "development" too, so the field doesn't fall behind.
+| # | Job | Why it matters | Size | Risk |
+|---|---|---|---|---|
+| 1 | Photo mode saves a picture | Photos vanish when you leave the mode | M | low |
+| 2 | Save backups before every write | A bad write costs a whole career | S–M | low |
+| 3 | The lobby shows where the stairs are | People still walk into the glass | S | low |
+| 4 | Captions for the voice lines | Half the game talks; not everyone can hear it | M | low |
+| 5 | Measure, then fix, the walk scenes' frame rate | Garages were ~38 fps on hardware | M | medium |
+| 6 | R&D page: one strip that says what is running | The page is dense; projects get forgotten | S–M | low |
 
-### 6.2 Other good next steps (smaller)
-1. **Interview polish**: more questions (pole position, team-mate battle, rival beaten), a second take
-   of reactions so they don't repeat; mention the rival by name in text.
-2. **Garage performance**: the practice garage ran at 38 fps on hardware. Profile `drawWalkPit`
-   (it draws the whole outdoor scene plus garage scenery). Try skipping far scenery when inside the
-   garage, and cull garages that are off screen.
-3. **HUD presets**: save 2–3 named HUD layouts and switch between them in the editor.
-4. **Music**: "play now" from the pause menu; show the song name toast on track (exists in menus).
-5. **Director camera**: prefer cars in a close battle (gap < 1 s) when it cuts.
-6. Update `README.md` / `RELEASE_NOTES.md` for EMR HD.
+### 7.1 Photo mode saves a picture (best first job)
 
-## 7. How builds reach the user's Vita
+`SCR_PHOTO` (in `src/game.cpp`: `updatePhoto`, `drawPhotoHud`) is a free camera: you can fly round the
+car, change the lens, then you leave and the photo is gone. Add a capture on a free button — SELECT is
+unused there (X / TRIANGLE toggle the help, SQUARE is the lens, L / R move the camera) — which writes
+`EMRHD/photos/photo_001.png` next to the saves, with a toast: "Saved photo 001". `src/png.h` only *reads*
+PNG, so add a small writer beside it (zlib is already linked; ~40 lines, same chunk layout as the
+reader expects). Keep the capture out of the audio thread.
 
-The user installs from `ux0:/data/EMRHD.vpk` with VitaShell. Builds are copied over FTP
-(`ftp://192.168.3.92:1337`, VitaShell must have FTP on — press SELECT in VitaShell). If you can't
-reach the Vita, just tell the user which CI artifact to download and where to put it.
+Test: new mode `photo` — enter from the pause menu, capture, check the file exists, decodes with
+`png::decode`, has the screen's size, and the next capture is numbered. Screenshot the toast for the user.
+
+### 7.2 Save backups
+
+Every save is a straight overwrite of a raw struct. Before writing `career.sav`, `settings.cfg`,
+`setups.sav` or a race save, copy the old file to `<name>.bak` (one line with `std::rename`); when a
+load fails, try the `.bak` once and tell the player plainly ("Career restored from the backup").
+Cheap insurance, and it makes future `CAREER_VERSION` bumps much safer.
+
+Test: `careerbak` — save, save again over it, corrupt the main file, load, expect the backup's contents.
+
+### 7.3 The lobby shows where the stairs are
+
+The parapet is solid now, so a player who walks at the glass just stops. Two cheap touches, both from
+`stair::*` (no new numbers): a painted line / arrow on the floor at `Y0 + stair::OPEN` pointing down the
+flight, and a one-line prompt when the walker is pressed against the parapet box — "The way down is at
+the top of the flight" — instead of silence. Nothing new to install: it is drawing and one string.
+
+Test: extend `hq` — walk into the glass, expect the hint; walk round the end, expect the stairs.
+
+### 7.4 Captions for the voice
+
+The principal, the race engineer and the radio all speak. Voice lines already carry their words in some
+places (`setupeng::text`, `hqSay`'s subtitle), but a new Settings > Sound row ("Captions: On / Off",
+optional line in `settings.cfg`) that draws the words under the HUD for **every** voice line would make
+the game playable with the sound off — useful on a handheld, and for anyone hard of hearing.
+
+Test: `captions` — play one HQ line and one engineer call with captions on, assert the HUD text buffer
+holds the words; off, assert it is empty.
+
+### 7.5 The walk scenes' frame rate
+
+The practice garage ran at ~38 fps on hardware. **Measure first**: add a `walkperf` mode that loads each
+walk scene (lobby, hall, R&D HQ, pits) and prints frames, draw calls and millisecond averages, the way
+`potato` does for a race. Then fix what the numbers say — most likely: skip far outdoor scenery while
+inside a garage, cull off-screen garages, merge the static walls. Report the before/after numbers to the
+user; do not claim a speed-up without them.
+
+### 7.6 The R&D page, one strip
+
+The R&D and facilities pages already list five departments and three facilities (`careerPage` 3 and 4). Put one summary strip at the top:
+what each test rig did this week, the season's regulation change, and the races left on each running
+project — plus a warning on the season-end screen if a project would be lost when the year rolls over.
+Everything it needs is already in `Career` (`rd[]`, `testUsed[]`, `ruleDept`).
+
+Test: extend `careerhist` (where the R&D checks live) with the strip's strings.
+
+### 7.7 Already suggested to the user, not built
+
+Offer these only if they ask; they were floated and left to them:
+
+- A startup card showing which class the game thinks you picked.
+- A floor plan of the headquarters drawn on the team computer's screen (instead of Settings only).
+- A "Reset to defaults" row in Settings.
+- A settings shortcut line in the HUD prompts.
+- A soft tap sound + line when you bump the parapet (needs a generated voice clip).
+
+Quick wins if you want a tiny commit: `README.md` line 3 still says "this branch, `emr-hd`"; the HUD has
+no named presets; stairs have no footstep sound.
+
+---
+
+## 8. Known limits of this workspace
+
+- **No Vita, no emulator.** Hardware-only reports (a freeze, a real frame rate, an audio glitch) cannot
+  be reproduced here. Ask the user for the exact screen and buttons; fix what the code shows and say
+  plainly that the console itself is untested.
+- Screenshots show the **PC renderer**, not the Vita's. Layout and text are faithful; shaders and
+  performance are not.
+- CI is the only place the Vita binary is built. It takes ~15–20 minutes per run; check GitHub
+  Releases rather than polling a workflow run.
+- Headless tests are stdout-based: grep for `FAIL`, and keep the command's exit status (use
+  `set -o pipefail` if you pipe into `head`/`tail`).
+
+## 9. Habits that made the last three releases go well
+
+- Fix the trigger *and* the thing it points at, then walk it in a test — the stairs bug was two
+  rectangles that disagreed, and looking at the code alone would never have shown it.
+- For a pure refactor, render before and after and compare pixels (v3.16: 0 of 130,560 pixels differed
+  on three shots). It is the cheapest proof that nothing moved.
+- When the user describes a symptom, quote their words back in the commit message — that is what the
+  release notes are built from.

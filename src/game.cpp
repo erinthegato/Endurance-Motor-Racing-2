@@ -903,7 +903,11 @@ void Game::update(float dt, const Pad& p) {
             int pos = 0; for (int i = 0; i < TITLE_N; i++) if (TITLE_ORDER[i] == sel) pos = i;
             sel = TITLE_ORDER[(pos + dy + TITLE_N) % TITLE_N];
         }
-        if (back) { screen = SCR_HQ; hqSel = era; t = 0; break; }
+        if (back) {                       // O on foot: down the corridor, back to the garage level
+            if (walkMenus) { screen = SCR_HALL; walker.scene = -1; hallArrive = era == ERA_GT3 ? 2 : 1; }
+            else screen = SCR_HQ;         // (the old menus: straight to the headquarters)
+            hqSel = era; t = 0; break;
+        }
         if (cfg.attractOn && idle > cfg.attract && !aiDrivesPlayer) { idle = 0; introBegin(1); break; }
         if (ok || (pressed(p, &Pad::start) && !(walkMenus && !walkList))) {
             t = 0;
@@ -928,7 +932,7 @@ void Game::update(float dt, const Pad& p) {
                 screen = SCR_SHOWROOM;
                 showroomCar = CARS[set.car].era == era ? set.car : eraFirstCar(era);
                 showYaw = 0.6f; showDist = 5.2f; showSpin = true;
-            } else if (sel == 9) { screen = SCR_HQ; hqSel = era; }
+            } else if (sel == 9) { screen = SCR_HQ; hqSel = era; hqArrive = 1; walker.scene = -1; t = 0; }   // up in the lift, into the lobby
             else if (sel == 10) { screen = SCR_RECORDS; recFrom = SCR_TITLE; recTrack = set.track; recSes = 0; recCls = era; }
         }
         break;
@@ -1103,6 +1107,9 @@ void Game::update(float dt, const Pad& p) {
         break;
     case SCR_RND:
         updateWalkRnd(dt, p);      // [walk] on foot in the R&D headquarters: the test rigs (walk.cpp)
+        break;
+    case SCR_HALL:
+        updateWalkHall(dt, p);     // [walk] the garage level: the lift, the corridor, the two garages (walk.cpp)
         break;
 
     case SCR_GARAGE: {
@@ -1587,6 +1594,7 @@ void Game::draw() {
         drawHudEdit(); finishFrame(); return;
     }
     if (screen == SCR_RND) { drawWalkRnd(); return; }   // [walk] the R&D headquarters
+    if (screen == SCR_HALL) { drawWalkHall(); return; }  // [walk] the garage level under the lobby
     bool pausedOptions = isOptionsScreen(screen) && optionsFrom == SCR_PAUSE && raceLoaded;
     if (pausedOptions) { drawRaceView(); drawOptionsFlat(); finishFrame(); return; }
     if (screen == SCR_RACE || screen == SCR_PAUSE || screen == SCR_RESULTS || screen == SCR_TEAM || screen == SCR_REEL || screen == SCR_REPLAY || screen == SCR_PHOTO) {

@@ -58,13 +58,13 @@ endurance racing of the original EMR put back. Not for distribution.
 * **Modes**: quick race, time trial, championship (the 9-round season in your class: WEC points per class,
   double at Le Mans, a point for class pole, classified at 70 %), career (your own two-car team in a
   class), race weekends (practice, qualifying, race), replays, photo mode, trophies.
-* **The trackside headquarters on foot**: a clean, sterile team room over the pit lane -- white wallpaper
-  with a fine seam every metre, a pale stone floor (no rug, nothing hung on the walls), a tall glass wall
-  on the circuit (the pit lane, the grass, the track, the tree line and sky) and a white slab desk with a
-  model of each class's car lit from below. Five flush screens on the far wall hold the timing, team
-  history, the lap records and the circuit, and the middle one is the console you can use: pick your class
-  there, or take its SETTINGS row into the real Settings screen (the same one as the main menu, so settings
-  live in one place; O comes back to the room). The way out at the door leads to the garage.
+* **The headquarters on foot** (the spawn): a clean, sterile white room -- wallpaper with a fine seam
+  every metre, a pale stone floor, a full-height glass wall on the circuit and nothing hung on the walls
+  but a slim clock. The team computer stands in the middle of the room: pick your class there, or take its
+  SETTINGS row into the real Settings screen (the same one as the main menu, so settings live in one
+  place). The lift on the right wall goes down to the garage level: out of it into a small landing, then a
+  corridor left and right -- Hypercars one way, LMGT3 the other, each with its own garage at the end. The
+  round trip is one lift ride with the doors shut, so the two floors are built as they are needed.
 * **R&D** (career, the F1 My Team way): the Upgrades page is a department now. Engine, aero, weight, pit
   crew and reliability each gain one level at a time, and a level is a project that takes races to
   arrive (2 to 4). Research it first (a fifth of the price, two races) and the build is 55 % cheaper

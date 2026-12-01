@@ -1,5 +1,5 @@
 // On foot: the player as a person walking (or running) round a small area -- the pit lane, garages and
-// pit wall at the track, the garage of the main menu, the headquarters office. Movement on the d-pad and
+// pit wall at the track, the garage of the main menu, the headquarters lobby. Movement on the d-pad and
 // the left stick, L toggles running, the right stick turns the camera (third person, kept out of walls),
 // X uses the station in reach, O backs out.
 //
@@ -11,11 +11,14 @@
 #include <vector>
 
 // the walkable areas
-enum { WALK_HUB = 0, WALK_HQ, WALK_PIT, WALK_RND };
+enum { WALK_HUB = 0, WALK_HQ, WALK_PIT, WALK_RND, WALK_HALL };
 // station ids the game gives meaning to (the main menu's stations use the title item ids 0..9)
 enum { WST_LIST = 100, WST_ENGINEER = 200, WST_CAR = 201, WST_SETUP = 210, WST_SESSION, WST_PLANS, WST_SETUPENG,
-       WST_RECORDS = 300, WST_HISTORY,      // headquarters: the records and team history screens
-       WST_CONSOLE = 310,                   // headquarters: the one monitor you can use (class + settings)
+       WST_COMPUTER = 310,                  // the spawn lobby: the team computer in the middle (class + settings)
+       WST_ELEVATOR = 311,                  // the spawn lobby: the lift on the right, down to the garages
+       WST_HALL_LIFT = 330,                 // the garage level: the lift back up to the lobby
+       WST_HALL_HYPER = 331,                // ... and the corridor's left end: the Hypercar garage
+       WST_HALL_GT3 = 332,                  // ... and its right end: the GT3 garage
        WST_RND_OFFICE = 400, WST_RND_TUNNEL, WST_RND_SIM, WST_RND_SHOP, WST_RND_DYNO, WST_RND_EXIT };   // the R&D HQ
 
 // an obstacle: a box on the ground (h: its height -- low ones up to STEP_H are stepped onto, tall ones

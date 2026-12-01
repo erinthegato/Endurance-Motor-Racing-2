@@ -1,6 +1,6 @@
 // On foot: the walker (movement, collisions, the first-person view, a person drawn in team kit) and
-// the three places walked round -- the main menu garage, the headquarters office and the pits at the
-// track. See walk.h.
+// the places walked round -- the headquarters lobby, the garage level below it, the main menu garage and
+// the pits at the track. See walk.h.
 #include "game.h"
 #include "clip.h"
 #include "setups.h"
@@ -299,7 +299,8 @@ void Game::walkHubLayout() {
         V3 f = norm(V3(fac[0].x, fac[0].y, 0));
         w.stations.push_back({pos[0].x + f.x * 0.95f, pos[0].y + f.y * 0.95f, 1.0f, WST_LIST, "MAIN MENU LIST", pos[0].z + 0.85f});
     }
-    w.place(0.6f, -3.0f, PI_ * 0.5f);
+    if (hubArrive) { w.place(0.0f, -4.25f, PI_ * 0.5f); hubArrive = 0; }   // in at the corridor door, from the lift
+    else w.place(0.6f, -3.0f, PI_ * 0.5f);
 }
 
 int Game::updateWalkHub(float dt, const Pad& p) {
@@ -316,6 +317,7 @@ int Game::updateWalkHub(float dt, const Pad& p) {
         if (id == WST_LIST) { walkList = true; return -1; }
         return id;
     }
+    if (pressed(p, &Pad::circle)) return -2;    // O: back out to the corridor (the garage level)
     return -1;
 }
 
@@ -328,6 +330,15 @@ void Game::walkMenuCamera(V3& eye, V3& fwd, float& fov) const {
 
 void Game::drawWalkHub(const V3& eye, const V3& fwd) {
     gfx::setDepthTest(true); gfx::setDepthWrite(true); gfx::setBlend(false); gfx::bindTexture(nullptr);
+    // the class over the way out: this is that class's garage, one floor under the lobby
+    {
+        M4 f = M4::translate(V3(0, 0, 0) - eye) * M4::basis(V3(1, 0, 0), V3(0, 0, 1), V3(0, 1, 0), V3(0.0f, -4.96f, 3.10f));
+        u32 col = era == ERA_HYPER ? RGBA(205, 25, 35) : RGBA(30, 125, 60);
+        R.quad3D(f, -1.52f, -0.27f, 1.52f, 0.27f, RGBA(24, 27, 33));
+        R.quad3D(f * M4::translate(V3(0, -0.27f, 0.004f)), -1.52f, 0.0f, 1.52f, 0.055f, col);
+        char b2[32]; snprintf(b2, sizeof b2, "%s GARAGE", ERA_SHORT[era]);
+        R.text3D(f * M4::translate(V3(0, -0.03f, 0.008f)), b2, 0.24f, RGBA(248, 248, 246), true);
+    }
     // the trophy cabinet: dark wood, glass shelves, gold cups
     M4 rel = M4::translate(V3(0, 0, 0) - eye);
     R.box3D(rel, V3(6.25f, -2.0f, 0), V3(6.95f, 0.0f, 2.0f), RGBA(46, 32, 24));
@@ -376,32 +387,39 @@ void Game::drawWalkHub(const V3& eye, const V3& fwd) {
         Walker::marker(R, M4::translate(V3(s.x, s.y, s.labelZ) - eye), walker.t, on);
         if (on) { gfx::setBlend(true); gfx::setDepthWrite(false); label3D(R, V3(s.x, s.y, s.labelZ + 0.22f), eye, fwd, s.label, true, true); gfx::setBlend(false); gfx::setDepthWrite(true); }
     }
-    char info[48]; snprintf(info, sizeof info, "MAIN MENU  %s", ERA_SHORT[era]);
+    char info[48]; snprintf(info, sizeof info, "%s GARAGE", ERA_SHORT[era]);
     walkHud(R, walker.nearSt >= 0 ? walker.stations[walker.nearSt].label : nullptr,
             walker.run ? "Move: d-pad / left stick   L: walk   Right stick: look   X: open"
                        : "Move: d-pad / left stick   L: run   Right stick: look   X: open", info);
 }
 
 // ------------------------------------------------------------------ headquarters on foot
-// The team's trackside headquarters: one clean room over the pit lane. White wallpaper, a pale stone
-// floor, full-height glass on the circuit, five flush screens on the far wall and the console under them
-// (the one screen you can use: your class, and the settings). The room and the screen frames are built
-// once (menu.cpp buildHQ); only the words on the screens are drawn each frame.
+// The headquarters is the spawn, and nothing else happens up here: one clean white room with the team
+// computer in the middle of it (your class, and the settings) and the lift down to the garage level on
+// the right wall. The lift drops you in the middle of a straight corridor: Hypercars to the left, GT3 to
+// the right, each at the end of its own walk. The room is built once (menu.cpp buildHQ); only the words
+// on the monitor are drawn each frame.
 void Game::walkHQLayout() {
     Walker& w = walker;
     w.clear(); w.scene = WALK_HQ;
     w.minX = -7.6f; w.maxX = 7.6f; w.minY = -6.1f; w.maxY = 6.1f; w.ceiling = 3.9f;
-    w.boxes.push_back({-1.98f, 0.5f, 1.98f, 1.4f, 0.76f});     // the principal's desk (walk round it)
-    w.boxes.push_back({-0.3f, 2.5f, 0.3f, 3.1f, 1.05f});       // the chair behind it
-    w.boxes.push_back({-1.90f, 5.95f, 1.90f, 6.42f, 0.95f});   // the console counter
-    w.stations.push_back({0.0f, 5.30f, 1.35f, WST_CONSOLE, "TEAM CONSOLE", 1.10f});
-    // the pit wall's other screens: the records board and the team's history (the principal reads them)
-    w.stations.push_back({-5.50f, 5.10f, 1.30f, WST_RECORDS, "RECORDS", 1.75f});
-    w.stations.push_back({3.80f, 5.10f, 1.40f, WST_HISTORY, "TEAM HISTORY", 1.75f});
-    if (hqChosen) w.stations.push_back({0.0f, -5.75f, 1.15f, WST_LIST, "MAIN MENU", 1.20f});
-    hqHistLoaded = hqHist.load(eraSave("career", era));
-    w.place(0.0f, -4.4f, PI_ * 0.5f);
-    hqSay("office", "The console has your class. The pit wall's screens are yours.");
+    w.boxes.push_back({-1.68f, -0.10f, 1.68f, 1.26f, 0.80f});   // the computer's desk (walk round it)
+    w.boxes.push_back({-0.36f, 1.48f, 0.36f, 2.04f, 1.10f});    // the chair behind it
+    w.boxes.push_back({-7.36f, -2.66f, -6.56f, 1.66f, 0.46f});  // the bench along the window
+    w.boxes.push_back({4.04f, 2.99f, 5.96f, 4.11f, 0.56f});     // the plinth with the car
+    w.boxes.push_back({-5.36f, 5.86f, -3.14f, 6.48f, 0.95f});   // the coffee counter
+    w.posts.push_back({-6.86f, -3.20f, 0.34f});                 // the two planters
+    w.posts.push_back({-6.86f, 2.18f, 0.34f});
+    w.stations.push_back({0.0f, -0.58f, 1.15f, WST_COMPUTER, "TEAM COMPUTER", 1.86f});
+    w.stations.push_back({6.30f, 1.20f, 1.30f, WST_ELEVATOR, "LIFT", 2.92f});
+    if (hqArrive == 1) {
+        w.place(6.05f, 1.20f, PI_);                     // up in the lift, facing the room
+    } else {
+        w.place(0.0f, -4.40f, PI_ * 0.5f);              // in through the front door: a visit
+        hqSpoke = false;                                // (one visit, one welcome: coming back up stays quiet)
+        hqSay("office", "The lift is on your right. Your garages are one floor down.");
+    }
+    hqArrive = 0;
 }
 
 // a voice in the headquarters: a person in the room, not the radio (no filter), on the garage's voice
@@ -413,9 +431,73 @@ void Game::hqSay(const char* clip, const char* subtitle) {
     sound::voice(hqClip);
 }
 
+// ---- the lift: two floors, one short ride. The doors shut over the room, the room is swapped behind
+// them (so neither floor is built twice and nothing is seen loading), then they open on the other one.
+static const float LIFT_CLOSE = 0.55f, LIFT_RUN = 1.15f, LIFT_OPEN = 0.55f;
+
+void Game::liftBegin(int toScreen) {
+    if (liftTo >= 0) return;
+    liftTo = toScreen; liftState = 1; liftT = 0;
+}
+
+void Game::liftTick(float dt, const Pad& p) {
+    if (liftTo < 0) return;
+    liftT += dt;
+    if (pressed(p, &Pad::cross) && liftState < 3) liftT = fmaxf(liftT, LIFT_CLOSE + LIFT_RUN);   // X: skip the ride
+    if (liftState == 1 && liftT >= LIFT_CLOSE) liftState = 2;
+    // the floor changes while the doors are shut
+    if (liftState == 2 && liftT >= LIFT_CLOSE + LIFT_RUN * 0.5f && screen != liftTo) {
+        screen = (Screen)liftTo; walker.scene = -1; t = 0; idle = 0;
+        if (screen == SCR_HQ) hqArrive = 1;
+        note[0] = 0; noteT = 0;
+    }
+    if (liftState == 2 && liftT >= LIFT_CLOSE + LIFT_RUN) {
+        liftState = 3;
+        if (screen == SCR_HALL) hqSay("hall", "Hypercars to the left. GT3 to the right.");
+        else hqSay("office", "The lift is on your right. Your garages are one floor down.");
+    }
+    if (liftT >= LIFT_CLOSE + LIFT_RUN + LIFT_OPEN) { liftTo = -1; liftState = 0; liftT = 0; }
+}
+
+// the doors, drawn over whichever floor is behind them while the lift is in use
+void Game::drawLiftDoors() {
+    if (liftTo < 0) return;
+    float shut = 1.0f;
+    if (liftState == 1) shut = fminf(1.0f, liftT / LIFT_CLOSE);
+    else if (liftState == 3) shut = 1.0f - fminf(1.0f, (liftT - (LIFT_CLOSE + LIFT_RUN)) / LIFT_OPEN);
+    if (shut <= 0.002f) return;
+    float w = SCREEN_W * 0.5f * fminf(1.0f, shut);
+    gfx::setDepthTest(false); gfx::setBlend(false);
+    gfx::drawFill2D(0, 0, w, SCREEN_H, RGBA(196, 201, 208));
+    gfx::drawFill2D(SCREEN_W - w, 0, w, SCREEN_H, RGBA(202, 207, 214));
+    for (int i = 1; i < 5; i++) {                       // the brushed steel: a few soft vertical lines
+        float x = w * i / 5.0f;
+        gfx::drawFill2D(x, 0, 1, SCREEN_H, RGBA(184, 190, 198));
+        gfx::drawFill2D(SCREEN_W - x, 0, 1, SCREEN_H, RGBA(190, 196, 204));
+    }
+    gfx::drawFill2D(w - 2, 0, 4, SCREEN_H, RGBA(118, 124, 132));                    // the seam
+    gfx::drawFill2D(SCREEN_W - w - 2, 0, 4, SCREEN_H, RGBA(122, 128, 136));
+    gfx::drawFill2D(0, 0, w, 5, RGBA(96, 102, 110));                                // the kick plates
+    gfx::drawFill2D(SCREEN_W - w, 0, w, 5, RGBA(100, 106, 114));
+    gfx::drawFill2D(0, SCREEN_H - 4, w, 4, RGBA(150, 156, 164));
+    gfx::drawFill2D(SCREEN_W - w, SCREEN_H - 4, w, 4, RGBA(154, 160, 168));
+    if (shut > 0.85f) {
+        // the floor readout, and a band of light sliding past while the car travels
+        const char* lab = liftTo == SCR_HALL ? "B1   GARAGES" : "L1   HEADQUARTERS";
+        R.font.drawCentre(SCREEN_W / 2, SCREEN_H * 0.44f, lab, RGBA(255, 150, 40), 1.7f);
+        if (liftState == 2) {
+            float y = fmodf(liftT * 260.0f, SCREEN_H);
+            gfx::drawFill2D(w, y, SCREEN_W - 2 * w, 2, RGBA(255, 255, 255));
+        }
+        R.font.drawCentre(SCREEN_W / 2, 18, "LIFT", RGBA(235, 238, 242), 1.0f);
+    }
+    gfx::setDepthTest(true);
+}
+
 void Game::updateWalkHQ(float dt, const Pad& p) {
     if (walker.scene != WALK_HQ) walkHQLayout();
-    // the console's menu has the pad while it is open: the walker stands still
+    if (liftTo >= 0) { liftTick(dt, p); return; }        // (the ride has the pad)
+    // the computer's menu has the pad while it is open: the walker stands still
     if (hqMenu) {
         int n = ERA_COUNT + 1;
         int dy = pressed(p, &Pad::up) ? -1 : (pressed(p, &Pad::down) ? 1 : 0);
@@ -427,10 +509,10 @@ void Game::updateWalkHQ(float dt, const Pad& p) {
                 hqMenu = false;
                 hqSay("era", "That's our class, then. Good choice.");
             } else {
-                // settings live in one place: open the real Settings screen (O comes back to the console)
+                // settings live in one place: open the real Settings screen (O comes back to the computer)
                 hqMenu = false;
                 screen = SCR_OPTIONS; optionsFrom = SCR_HQ; optCat = -1; sel = 0;
-                hqSay("settings", "Settings. O comes back to the console.");
+                hqSay("settings", "Settings. O comes back to the computer.");
                 return;
             }
         } else if (pressed(p, &Pad::circle)) hqMenu = false;
@@ -440,31 +522,12 @@ void Game::updateWalkHQ(float dt, const Pad& p) {
     if (walker.moving || fabsf(p.rstickX) > 0.15f || fabsf(p.rstickY) > 0.15f) idle = 0;
     if (use && t > 0.3f) {
         int id = walker.stations[walker.nearSt].id;
-        if (id == WST_RECORDS) { sound::voice("hq_records"); screen = SCR_RECORDS; recFrom = SCR_HQ; recTrack = set.track; recSes = 0; recCls = era; walkList = false; return; }
-        if (id == WST_HISTORY) {
-            // the team screen's history page (the career of this class), if there is one
-            if (career.load(eraSave("career", era))) {
-                sound::voice("hq_history");
-                careerMode = true; champMode = false; career.apply(); careerLivery();
-                screen = SCR_CAREER; careerPage = 6; sel = 0; t = 0; walker.scene = -1;
-            } else { snprintf(note, sizeof note, "No career in this class yet"); noteT = 2.5f; sound::voice("hq_nocareer"); }
-            return;
-        }
-        if (id == WST_CONSOLE) {
+        if (id == WST_COMPUTER) {
             hqMenu = true; hqMenuSel = era; hqSel = era;
             hqSay("console", "Class, or settings. Up and down, then X.");
             return;
         }
-        if (id == WST_LIST) {
-            hqSay("garage", "The garage is through that door. Let's get to work.");
-            screen = SCR_TITLE; sel = 0; t = 0; walkList = false; walker.scene = -1;   // (the garage: in at the door)
-            return;
-        }
-    }
-    if (pressed(p, &Pad::circle) && hqChosen) {
-        hqSay("garage", "The garage is through that door. Let's get to work.");
-        screen = SCR_TITLE; sel = 0; t = 0; walkList = false; walker.scene = -1;
-        return;
+        if (id == WST_ELEVATOR) { liftBegin(SCR_HALL); hqSay("lift", "Down to the garages."); return; }
     }
     if (cfg.attractOn && idle > cfg.attract && !aiDrivesPlayer) { idle = 0; introBegin(1); }
 }
@@ -472,94 +535,49 @@ void Game::updateWalkHQ(float dt, const Pad& p) {
 void Game::drawWalkHQ(const V3& eye, const V3& fwd) {
     gfx::setDepthTest(true); gfx::setDepthWrite(true); gfx::setBlend(false); gfx::bindTexture(nullptr);
     M4 rel = M4::translate(V3(0, 0, 0) - eye);
-    // the pit wall's five screens (their frames are part of the room): 0 the console, 1 timing,
-    // 2 team history, 3 records, 4 the circuit
-    static const float SX0[5] = {-1.60f, -4.60f, 3.00f, -6.00f, 5.00f};
-    static const float SX1[5] = {1.60f, -3.00f, 4.60f, -5.00f, 6.00f};
-    static const float SZ0[5] = {1.12f, 1.40f, 1.40f, 1.50f, 1.50f};
-    static const float SZ1[5] = {2.86f, 2.50f, 2.50f, 2.30f, 2.30f};
-    auto face = [&](int k) {
-        return rel * M4::basis(V3(1, 0, 0), V3(0, 0, 1), V3(0, -1, 0), V3((SX0[k] + SX1[k]) * 0.5f, 6.41f, (SZ0[k] + SZ1[k]) * 0.5f));
-    };
-    auto line = [&](int k, float y, const char* s, float size, u32 col) {
-        R.text3D(face(k) * M4::translate(V3(0, y, 0.008f)), s, size, col, true);
-    };
-    auto bar = [&](int k, float y, float w, float h, u32 col) {
+    // the team computer's monitor, facing the front of the desk (its glass is 1.16 m by 0.36 m)
+    M4 mon = rel * M4::basis(V3(1, 0, 0), V3(0, 0, 1), V3(0, -1, 0), V3(0.0f, 0.548f, 1.20f));
+    auto line = [&](float y, const char* s, float size, u32 col) { R.text3D(mon * M4::translate(V3(0, y, 0.006f)), s, size, col, true); };
+    auto bar = [&](float y, float w, float h, u32 col) {
         gfx::setBlend(true); gfx::setDepthWrite(false);
-        R.quad3D(face(k) * M4::translate(V3(0, y, 0.004f)), -w, -h, w, h, col);
+        R.quad3D(mon * M4::translate(V3(0, y, 0.004f)), -w, -h, w, h, col);
         gfx::setBlend(false); gfx::setDepthWrite(true);
     };
-    char b[64];
-    // ---- the console: the class you race, and the menu (the only screen you can use)
     if (!hqMenu) {
-        line(0, 0.38f, "TEAM CONSOLE", 0.105f, W_GOLD);
-        line(0, 0.16f, "CLASS", 0.065f, W_DIM);
-        line(0, 0.00f, ERA_SHORT[era], 0.150f, W_WHITE);
-        line(0, -0.26f, TRACKS[set.track % TRACK_COUNT].name, 0.080f, W_DIM);
-        line(0, -0.52f, "X  OPEN", 0.090f, W_ACC);
+        line(0.155f, "TEAM HEADQUARTERS", 0.050f, W_GOLD);
+        line(0.082f, "YOUR CLASS", 0.036f, W_DIM);
+        line(-0.012f, ERA_SHORT[era], 0.150f, W_WHITE);
+        line(-0.100f, TRACKS[set.track % TRACK_COUNT].name, 0.042f, W_DIM);
+        line(-0.152f, "X  OPEN", 0.046f, W_ACC);
     } else {
-        line(0, 0.38f, "TEAM CONSOLE", 0.095f, W_GOLD);
-        line(0, 0.17f, "CLASS", 0.060f, W_DIM);
+        line(0.150f, "TEAM COMPUTER", 0.046f, W_GOLD);
         for (int e = 0; e < ERA_COUNT; e++) {
-            float y = 0.00f - e * 0.22f;
+            float y = 0.058f - e * 0.086f;
             bool on = hqMenuSel == e;
-            if (on) bar(0, y, 0.66f, 0.075f, RGBA(255, 150, 40, 200));
-            line(0, y, ERA_SHORT[e], 0.095f, on ? RGBA(20, 20, 24) : (e == era ? W_GOLD : W_WHITE));
+            if (on) bar(y, 0.46f, 0.036f, RGBA(255, 150, 40, 210));
+            line(y, ERA_SHORT[e], 0.070f, on ? RGBA(20, 20, 24) : (e == era ? W_GOLD : W_WHITE));
         }
         {
-            float y = 0.00f - ERA_COUNT * 0.22f - 0.10f;
+            float y = 0.058f - ERA_COUNT * 0.086f;
             bool on = hqMenuSel == ERA_COUNT;
-            if (on) bar(0, y, 0.66f, 0.075f, RGBA(255, 150, 40, 200));
-            line(0, y, "SETTINGS  >", 0.095f, on ? RGBA(20, 20, 24) : W_WHITE);
+            if (on) bar(y, 0.46f, 0.036f, RGBA(255, 150, 40, 210));
+            line(y, "SETTINGS  >", 0.070f, on ? RGBA(20, 20, 24) : W_WHITE);
         }
     }
-    // ---- the other screens: timing, team history, records, the circuit
+    // the lift on the right wall: its floor readout over the doors, its name by the call button
     {
-        line(1, 0.42f, "TIMING", 0.075f, W_GOLD);
-        for (int i = 0; i < 5; i++) {
-            int ci = eraFirstCar(era % ERA_COUNT) + i;
-            if (ci >= CAR_COUNT) break;
-            snprintf(b, sizeof b, "%d  #%d  %s", i + 1, CARS[ci].numbers[0], CARS[ci].team);
-            line(1, 0.24f - i * 0.145f, b, 0.056f, i == 0 ? W_WHITE : W_DIM);
-        }
+        M4 face = rel * M4::basis(V3(0, -1, 0), V3(0, 0, 1), V3(-1, 0, 0), V3(7.535f, 1.20f, 2.63f));
+        R.text3D(face * M4::translate(V3(0, 0, 0.006f)), "B1", 0.085f, RGBA(255, 150, 40), true);
+        M4 call = rel * M4::basis(V3(0, -1, 0), V3(0, 0, 1), V3(-1, 0, 0), V3(7.525f, -0.19f, 1.62f));
+        R.text3D(call * M4::translate(V3(0, 0, 0.006f)), "LIFT", 0.062f, W_DIM, true);
     }
-    {
-        line(2, 0.42f, "TEAM HISTORY", 0.075f, W_GOLD);
-        if (hqHistLoaded) {
-            CareerLife L = hqHist.lifetime();
-            line(2, 0.22f, TEAM_NAMES[hqHist.name % TEAM_NAME_COUNT], 0.058f, W_WHITE);
-            snprintf(b, sizeof b, "SEASON %d   %d RACES", hqHist.season, L.races); line(2, 0.05f, b, 0.052f, W_DIM);
-            snprintf(b, sizeof b, "WINS %d  POLES %d  PODIUMS %d", L.wins, L.poles, L.podiums); line(2, -0.11f, b, 0.052f, W_DIM);
-            if (hqHist.cur.rivalNum) snprintf(b, sizeof b, "RIVAL #%d  %d-%d", hqHist.cur.rivalNum, hqHist.cur.rivalAhead, hqHist.cur.rivalBehind);
-            else snprintf(b, sizeof b, "TITLES %d", L.titles);
-            line(2, -0.28f, b, 0.052f, W_DIM);
-        } else {
-            line(2, 0.10f, "NO CAREER IN THIS CLASS", 0.052f, W_DIM);
-            line(2, -0.06f, "START ONE AND IT SHOWS HERE", 0.046f, W_DIM);
-        }
-    }
-    {
-        line(3, 0.32f, "RECORDS", 0.062f, W_GOLD);
-        line(3, 0.16f, TRACKS[set.track % TRACK_COUNT].name, 0.050f, W_WHITE);
-        for (int s2 = 0; s2 < REC_SESSIONS; s2++) {
-            const LapRecord* r = records::bestClass(TRACKS[set.track % TRACK_COUNT].id, era, s2);
-            char t2[16]; if (r) formatTime(t2, r->time);
-            snprintf(b, sizeof b, "%s  %s", REC_SESSION_NAME[s2], r ? t2 : "-");
-            line(3, -0.02f - s2 * 0.16f, b, 0.046f, W_DIM);
-        }
-    }
-    {
-        line(4, 0.30f, "CIRCUIT", 0.062f, W_GOLD);
-        line(4, 0.12f, TRACKS[set.track % TRACK_COUNT].name, 0.052f, W_WHITE);
-        line(4, -0.06f, ERA_SHORT[era], 0.048f, W_DIM);
-        line(4, -0.24f, "TRACKSIDE HQ", 0.044f, W_DIM);
-    }
-    // the stations you can use (the console and the way out)
+    // the stations (the computer and the lift): a marker and a label, or the prompt below when in reach
     for (int i = 0; i < (int)walker.stations.size(); i++) {
         const WalkStation& s = walker.stations[i];
         bool on = i == walker.nearSt;
         V3 at(s.x, s.y, s.labelZ);
         if (on) continue;                       // (at the station the prompt below is enough: no huge marker)
+        if ((at.x - eye.x) * fwd.x + (at.y - eye.y) * fwd.y + (at.z - eye.z) * fwd.z < 0.25f) continue;   // (behind you)
         Walker::marker(R, M4::translate(at - eye) * M4::scale(0.6f, 0.6f, 0.6f), walker.t + i, on);
         gfx::setBlend(true); gfx::setDepthWrite(false);
         label3D(R, at + V3(0, 0, 0.22f), eye, fwd, s.label, on, true);
@@ -568,11 +586,133 @@ void Game::drawWalkHQ(const V3& eye, const V3& fwd) {
     // what the headquarters is saying (the voice's words: the clip, or just these while it isn't made)
     if (noteT > 0) {
         gfx::setDepthTest(false); gfx::setBlend(true);
-        float w = R.font.width(note, 0.8f) + 20;      // (a dark pill: the room is white now)
+        float w = R.font.width(note, 0.8f) + 20;      // (a dark pill: the room is white)
         gfx::drawFill2D(SCREEN_W / 2 - w / 2, SCREEN_H - 38, w, 16, RGBA(8, 10, 14, 190));
         R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 34, note, W_GOLD, 0.8f);
         gfx::setBlend(false); gfx::setDepthTest(true);
     }
+    drawLiftDoors();
+}
+
+// ------------------------------------------------------------------ the garage level on foot
+// One straight white corridor under the lobby: the lift in the middle of its side wall, and a garage at
+// each end -- Hypercars to the left, GT3 to the right (the floor's line runs that way in the class's
+// colour). Built once, in strips: floor, walls, ceiling lights, the two roller doors and the lift.
+namespace {
+std::vector<WorldVertex> hallGeom;
+bool hallBuilt = false;
+void hallBuild();
+}   // namespace
+
+void Game::walkHallLayout() {
+    Walker& w = walker;
+    w.clear(); w.scene = WALK_HALL;
+    w.minX = -12.9f; w.maxX = 12.9f; w.minY = -1.55f; w.maxY = 4.70f; w.ceiling = 3.05f;
+    // the landing is open, the arms run left and right: the corners it doesn't use are walls
+    w.boxes.push_back({-13.2f, 1.78f, -3.55f, 4.85f, 3.0f});
+    w.boxes.push_back({3.55f, 1.78f, 13.2f, 4.85f, 3.0f});
+    w.boxes.push_back({-2.96f, 4.34f, -0.64f, 4.90f, 0.46f});    // the bench on the far wall
+    w.boxes.push_back({5.86f, 1.60f, 6.74f, 1.85f, 1.68f});      // the hose cabinet
+    w.posts.push_back({-3.00f, 3.00f, 0.32f});                   // the planters
+    w.posts.push_back({3.00f, 3.00f, 0.32f});
+    w.posts.push_back({-11.6f, -1.21f, 0.40f});                  // the tyre stacks
+    w.posts.push_back({11.6f, -1.21f, 0.40f});
+    w.stations.push_back({0.0f, -1.05f, 1.15f, WST_HALL_LIFT, "LIFT  HEADQUARTERS", 2.88f});
+    w.stations.push_back({-12.35f, 0.0f, 1.25f, WST_HALL_HYPER, "HYPERCAR GARAGE", 2.78f});
+    w.stations.push_back({12.35f, 0.0f, 1.25f, WST_HALL_GT3, "GT3 GARAGE", 2.78f});
+    if (hallArrive == 1) w.place(-11.30f, 0.0f, 0.0f);           // out of the Hypercar garage
+    else if (hallArrive == 2) w.place(11.30f, 0.0f, PI_);        // out of the GT3 one
+    else w.place(0.0f, -0.90f, PI_);                             // out of the lift, the arms either side
+    hallArrive = 0;
+}
+
+void Game::enterGarage(int e, int side) {
+    bool changed = !hqChosen || era != e;
+    liftSide = side;
+    if (changed) {
+        chooseEra(e);
+        sound::voice(e == ERA_HYPER ? "hq_hyper" : "hq_gt3");
+    }
+    hqChosen = true;
+    screen = SCR_TITLE; walkList = false; sel = 0; t = 0; walker.scene = -1; hubArrive = 1;
+    note[0] = 0; noteT = 0;
+}
+
+void Game::updateWalkHall(float dt, const Pad& p) {
+    if (walker.scene != WALK_HALL) walkHallLayout();
+    if (liftTo >= 0) { liftTick(dt, p); return; }
+    bool use = walker.update(dt, p, prev);
+    if (walker.moving || fabsf(p.rstickX) > 0.15f || fabsf(p.rstickY) > 0.15f) idle = 0;
+    if (use) {
+        int id = walker.stations[walker.nearSt].id;
+        if (id == WST_HALL_LIFT) { liftBegin(SCR_HQ); hqSay("lift", "Up to the lobby."); return; }
+        if (id == WST_HALL_HYPER) { enterGarage(ERA_HYPER, 0); return; }
+        if (id == WST_HALL_GT3) { enterGarage(ERA_GT3, 1); return; }
+    }
+    if (pressed(p, &Pad::circle)) { liftBegin(SCR_HQ); return; }   // O: the lift, back up to the lobby
+    if (cfg.attractOn && idle > cfg.attract && !aiDrivesPlayer) { idle = 0; introBegin(1); }
+}
+
+void Game::drawWalkHall() {
+    if (!hallBuilt) hallBuild();
+    V3 eye, target;
+    walker.camera(eye, target);
+    V3 fwd = norm(target - eye);
+    gfx::beginFrame(RGBA(233, 236, 240));
+    M4 proj = M4::perspective(70.0f, (float)SCREEN_W / SCREEN_H, 0.05f, 90.0f), view = M4::lookDir(V3(0, 0, 0), fwd, V3(0, 0, 1));
+    gfx::setProjection(proj); gfx::setView(view); clip::setMatrices(proj, view);
+    gfx::setFog(false, 0, 1, 0);
+    gfx::setDepthTest(true); gfx::setDepthWrite(true); gfx::setBlend(false);
+    gfx::bindTexture(nullptr);
+    clip::drawWorld(hallGeom.data(), (int)hallGeom.size(), M4::translate(V3(0, 0, 0) - eye));
+    R.camRight = norm(cross(fwd, V3(0, 0, 1))); R.camUp = cross(R.camRight, fwd);
+    M4 rel = M4::translate(V3(0, 0, 0) - eye);
+    // the signs over the two doors, and the lift's own
+    auto sign = [&](const V3& at, const V3& n, const V3& r, const char* a, const char* b, u32 accent) {
+        M4 face = rel * M4::basis(r, V3(0, 0, 1), n, at);
+        R.quad3D(face, -1.34f, -0.30f, 1.34f, 0.30f, RGBA(26, 29, 35));
+        R.quad3D(face * M4::translate(V3(0, -0.30f, 0.004f)), -1.34f, 0.0f, 1.34f, 0.055f, accent);
+        R.text3D(face * M4::translate(V3(0, 0.07f, 0.008f)), a, 0.185f, RGBA(248, 248, 246), true);
+        R.text3D(face * M4::translate(V3(0, -0.135f, 0.008f)), b, 0.085f, RGBA(196, 200, 206), true);
+    };
+    {
+        M4 face = rel * M4::basis(V3(1, 0, 0), V3(0, 0, 1), V3(0, -1, 0), V3(0, 4.955f, 2.30f));
+        R.quad3D(face, -2.60f, -0.52f, 2.60f, 0.52f, RGBA(26, 29, 35));
+        R.text3D(face * M4::translate(V3(0, 0.20f, 0.008f)), "GARAGE LEVEL", 0.20f, RGBA(248, 248, 246), true);
+        R.text3D(face * M4::translate(V3(-1.15f, -0.20f, 0.008f)), "LEFT:  HYPERCAR", 0.100f, RGBA(232, 96, 96), true);
+        R.text3D(face * M4::translate(V3(1.15f, -0.20f, 0.008f)), "GT3:  RIGHT", 0.100f, RGBA(120, 200, 140), true);
+    }
+    sign(V3(-13.13f, 0, 2.95f), V3(1, 0, 0), V3(0, 1, 0), "HYPERCAR", "GARAGE  -  TURN LEFT", RGBA(205, 25, 35));
+    sign(V3(13.13f, 0, 2.95f), V3(-1, 0, 0), V3(0, -1, 0), "GT3", "GARAGE  -  TURN RIGHT", RGBA(30, 125, 60));
+    {
+        M4 face = rel * M4::basis(V3(1, 0, 0), V3(0, 0, 1), V3(0, 1, 0), V3(0, -1.82f, 2.72f));
+        R.text3D(face * M4::translate(V3(0, 0, 0.006f)), "L1", 0.075f, RGBA(255, 150, 40), true);
+        M4 up = rel * M4::basis(V3(1, 0, 0), V3(0, 0, 1), V3(0, 1, 0), V3(0, -1.82f, 3.20f));
+        R.text3D(up * M4::translate(V3(0, 0, 0.006f)), "HEADQUARTERS", 0.055f, RGBA(190, 194, 200), true);
+    }
+    // the stations: a marker and a label, or the prompt below when in reach
+    for (int i = 0; i < (int)walker.stations.size(); i++) {
+        const WalkStation& s = walker.stations[i];
+        bool on = i == walker.nearSt;
+        V3 at(s.x, s.y, s.labelZ);
+        if (on) continue;
+        if ((at.x - eye.x) * fwd.x + (at.y - eye.y) * fwd.y + (at.z - eye.z) * fwd.z < 0.25f) continue;   // (behind you)
+        Walker::marker(R, M4::translate(at - eye) * M4::scale(0.6f, 0.6f, 0.6f), walker.t + i, on);
+        gfx::setBlend(true); gfx::setDepthWrite(false);
+        label3D(R, at + V3(0, 0, 0.22f), eye, fwd, s.label, on, true);
+        gfx::setBlend(false); gfx::setDepthWrite(true);
+    }
+    walkHud(R, walker.nearSt >= 0 ? walker.stations[walker.nearSt].label : nullptr,
+            "d-pad: move   L: run   R stick: look   X: use   O: lift",
+            "GARAGE LEVEL");
+    if (noteT > 0) {
+        gfx::setDepthTest(false); gfx::setBlend(true);
+        float w = R.font.width(note, 0.8f) + 20;
+        gfx::drawFill2D(SCREEN_W / 2 - w / 2, SCREEN_H - 38, w, 16, RGBA(8, 10, 14, 190));
+        R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 34, note, W_GOLD, 0.8f);
+        gfx::setBlend(false); gfx::setDepthTest(true);
+    }
+    drawLiftDoors();
 }
 
 // ------------------------------------------------------------------ the R&D headquarters on foot
@@ -597,12 +737,13 @@ static int rndRig(int station) {             // the RDT_* rig standing at a stat
 namespace {
 std::vector<WorldVertex> rndGeom;
 bool rndBuilt = false;
+std::vector<WorldVertex>* geomOut = &rndGeom;   // which mesh rq / rb write (the R&D hall, or the garage level)
 u32 shadeR(u32 c, float k) { return RGBA((int)((c & 255) * k), (int)(((c >> 8) & 255) * k), (int)(((c >> 16) & 255) * k)); }
 
 void rq(const V3& a, const V3& b, const V3& c, const V3& d, u32 ca, u32 cb) {
     WorldVertex A{0, 0, ca, a.x, a.y, a.z}, B{0, 0, ca, b.x, b.y, b.z}, C{0, 0, cb, c.x, c.y, c.z}, D{0, 0, cb, d.x, d.y, d.z};
     WorldVertex v[6] = {A, B, C, A, C, D};
-    for (int i = 0; i < 6; i++) rndGeom.push_back(v[i]);
+    for (int i = 0; i < 6; i++) geomOut->push_back(v[i]);
 }
 // a box on the ground: its five faces (no bottom), each lit by which way it faces
 void rb(const V3& lo, const V3& hi, u32 col) {
@@ -614,7 +755,7 @@ void rb(const V3& lo, const V3& hi, u32 col) {
         u32 k = shadeR(col, L[f]);
         const int* q = F[f];
         int idx[6] = {q[0], q[1], q[2], q[0], q[2], q[3]};
-        for (int i : idx) rndGeom.push_back(WorldVertex{0, 0, k, c[i].x, c[i].y, c[i].z});
+        for (int i : idx) geomOut->push_back(WorldVertex{0, 0, k, c[i].x, c[i].y, c[i].z});
     }
 }
 // a line on a screen: the face's local frame (x along the screen, y up, z out towards us)
@@ -622,6 +763,116 @@ void rs(Renderer& R, const M4& face, float y, const char* s, float size, u32 col
     R.text3D(face * M4::translate(V3(0, y, 0.008f)), s, size, col, true);
 }
 
+void hallBuild() {
+    hallBuilt = true; hallGeom.clear();
+    std::vector<WorldVertex>* save = geomOut; geomOut = &hallGeom;
+    const float HX = 13.2f, HY = 1.85f, H = 3.05f;      // the corridor's half length, half width, height
+    const float LX = 3.60f, LY = 5.00f;                 // the landing: half width, depth (the lift is behind)
+    const u32 FLOOR = RGBA(224, 227, 232), JOINT = RGBA(205, 209, 214);
+    const u32 WALL = RGBA(247, 248, 250), LOW = RGBA(232, 235, 239);
+    const u32 DARK = RGBA(36, 40, 47);
+    const u32 RED = RGBA(205, 25, 35), GREEN = RGBA(30, 125, 60);
+    // the floor: the landing you step out of the lift into, and an arm each way for the two classes
+    rq(V3(-LX, -HY, 0), V3(LX, -HY, 0), V3(LX, LY, 0), V3(-LX, LY, 0), FLOOR, FLOOR);
+    rq(V3(-HX, -HY, 0), V3(-LX, -HY, 0), V3(-LX, HY, 0), V3(-HX, HY, 0), FLOOR, FLOOR);
+    rq(V3(LX, -HY, 0), V3(HX, -HY, 0), V3(HX, HY, 0), V3(LX, HY, 0), FLOOR, FLOOR);
+    for (float x = -HX + 1.2f; x < HX - 0.2f; x += 1.2f) {          // the tile joints, hairline
+        float y0 = (x > -LX && x < LX) ? -HY : -HY, y1 = (x > -LX && x < LX) ? LY : HY;
+        rq(V3(x - 0.006f, y0, 0.002f), V3(x + 0.006f, y0, 0.002f), V3(x + 0.006f, y1, 0.002f), V3(x - 0.006f, y1, 0.002f), JOINT, JOINT);
+    }
+    for (float y = 1.2f; y < LY - 0.2f; y += 1.2f)
+        rq(V3(-LX, y - 0.006f, 0.002f), V3(LX, y - 0.006f, 0.002f), V3(LX, y + 0.006f, 0.002f), V3(-LX, y + 0.006f, 0.002f), JOINT, JOINT);
+    // the two class lines: red to the left door, green to the right
+    rq(V3(-12.7f, -0.62f, 0.004f), V3(-LX - 0.10f, -0.62f, 0.004f), V3(-LX - 0.10f, -0.45f, 0.004f), V3(-12.7f, -0.45f, 0.004f), RED, RED);
+    rq(V3(LX + 0.10f, 0.45f, 0.004f), V3(12.7f, 0.45f, 0.004f), V3(12.7f, 0.62f, 0.004f), V3(LX + 0.10f, 0.62f, 0.004f), GREEN, GREEN);
+    // ---- the walls: the far side of the landing, its two sides, the arms, the lift's wall
+    rq(V3(-LX, LY, 0), V3(LX, LY, 0), V3(LX, LY, H), V3(-LX, LY, H), LOW, WALL);
+    rq(V3(-LX, HY, 0), V3(-LX, LY, 0), V3(-LX, LY, H), V3(-LX, HY, H), LOW, WALL);
+    rq(V3(LX, HY, 0), V3(LX, LY, 0), V3(LX, LY, H), V3(LX, HY, H), LOW, WALL);
+    rq(V3(-HX, HY, 0), V3(-LX, HY, 0), V3(-LX, HY, H), V3(-HX, HY, H), LOW, WALL);
+    rq(V3(LX, HY, 0), V3(HX, HY, 0), V3(HX, HY, H), V3(LX, HY, H), LOW, WALL);
+    rq(V3(-HX, -HY, 0), V3(-LX, -HY, 0), V3(-LX, -HY, H), V3(-HX, -HY, H), LOW, shadeR(WALL, 0.97f));
+    rq(V3(LX, -HY, 0), V3(HX, -HY, 0), V3(HX, -HY, H), V3(LX, -HY, H), LOW, shadeR(WALL, 0.97f));
+    rq(V3(-LX, -HY, 0), V3(-1.06f, -HY, 0), V3(-1.06f, -HY, H), V3(-LX, -HY, H), LOW, shadeR(WALL, 0.97f));
+    rq(V3(1.06f, -HY, 0), V3(LX, -HY, 0), V3(LX, -HY, H), V3(1.06f, -HY, H), LOW, shadeR(WALL, 0.97f));
+    rq(V3(-1.06f, -HY, 2.38f), V3(1.06f, -HY, 2.38f), V3(1.06f, -HY, H), V3(-1.06f, -HY, H), shadeR(WALL, 0.92f), shadeR(WALL, 0.95f));
+    // the shadow gap where every wall meets the floor
+    for (int i = 0; i < 6; i++) {
+        float y0 = HY, y1 = HY, x0 = -HX, x1 = -LX;
+        switch (i) {
+        case 0: x0 = -LX; x1 = LX; y0 = LY; y1 = LY; break;
+        case 1: x0 = -LX; x1 = -LX; y0 = HY; y1 = LY; break;
+        case 2: x0 = LX; x1 = LX; y0 = HY; y1 = LY; break;
+        case 3: x0 = LX; x1 = HX; y0 = HY; y1 = HY; break;
+        case 4: x0 = -HX; x1 = -LX; y0 = -HY; y1 = -HY; break;
+        default: x0 = LX; x1 = HX; y0 = -HY; y1 = -HY; break;
+        }
+        rq(V3(x0, y0, 0), V3(x1, y1, 0), V3(x1, y1, 0.045f), V3(x0, y0, 0.045f), RGBA(198, 202, 207), RGBA(198, 202, 207));
+    }
+    rq(V3(-LX, -HY, 0), V3(-1.06f, -HY, 0), V3(-1.06f, -HY, 0.045f), V3(-LX, -HY, 0.045f), RGBA(198, 202, 207), RGBA(198, 202, 207));
+    rq(V3(1.06f, -HY, 0), V3(LX, -HY, 0), V3(LX, -HY, 0.045f), V3(1.06f, -HY, 0.045f), RGBA(198, 202, 207), RGBA(198, 202, 207));
+    // the ceiling and its light lines
+    rq(V3(-LX, -HY, H), V3(LX, -HY, H), V3(LX, LY, H), V3(-LX, LY, H), RGBA(240, 242, 245), RGBA(240, 242, 245));
+    rq(V3(-HX, -HY, H), V3(-LX, -HY, H), V3(-LX, HY, H), V3(-HX, HY, H), RGBA(240, 242, 245), RGBA(240, 242, 245));
+    rq(V3(LX, -HY, H), V3(HX, -HY, H), V3(HX, HY, H), V3(LX, HY, H), RGBA(240, 242, 245), RGBA(240, 242, 245));
+    auto light = [&](float x0, float x1, float y0, float y1) {
+        rq(V3(x0, y0, H - 0.012f), V3(x1, y0, H - 0.012f), V3(x1, y1, H - 0.012f), V3(x0, y1, H - 0.012f), RGBA(255, 255, 250), RGBA(255, 255, 250));
+    };
+    light(-0.09f, 0.09f, -1.45f, 4.55f);
+    for (float x = -12.0f; x <= 12.0f; x += 3.0f) if (x < -LX || x > LX) light(x - 0.09f, x + 0.09f, -1.55f, 1.55f);
+    // ---- a roller door at each end: slats, a frame and the class's colour across the top
+    auto door = [&](float x, u32 col) {
+        float inward = x < 0 ? 0.06f : -0.06f;
+        for (int s2 = 0; s2 < 11; s2++) {
+            float z = 0.05f + s2 * 0.225f;
+            rb(V3(x + inward - 0.02f, -1.24f, z), V3(x + inward, 1.24f, z + 0.20f), s2 % 2 ? RGBA(206, 210, 216) : RGBA(214, 218, 224));
+        }
+        rb(V3(x + inward - 0.03f, -1.32f, 0), V3(x + inward + 0.01f, -1.24f, 2.62f), RGBA(178, 184, 192));
+        rb(V3(x + inward - 0.03f, 1.24f, 0), V3(x + inward + 0.01f, 1.32f, 2.62f), RGBA(178, 184, 192));
+        rb(V3(x + inward - 0.03f, -1.32f, 2.52f), V3(x + inward + 0.01f, 1.32f, 2.66f), RGBA(178, 184, 192));
+        rq(V3(x + inward - 0.031f, -1.24f, 2.44f), V3(x + inward - 0.031f, 1.24f, 2.44f), V3(x + inward - 0.031f, 1.24f, 2.52f), V3(x + inward - 0.031f, -1.24f, 2.52f), col, col);
+        rb(V3(x + inward - 0.04f, -1.40f, 0), V3(x + inward + 0.02f, 1.40f, 0.05f), RGBA(120, 126, 134));
+    };
+    door(-HX, RED); door(HX, GREEN);
+    // ---- the lift in the middle of the landing's near wall: frame, two steel leaves, call panel
+    {
+        const float LZ1 = 2.32f;
+        rb(V3(-1.12f, -HY - 0.10f, 0), V3(-1.00f, -HY + 0.02f, LZ1 + 0.16f), RGBA(186, 192, 200));
+        rb(V3(1.00f, -HY - 0.10f, 0), V3(1.12f, -HY + 0.02f, LZ1 + 0.16f), RGBA(186, 192, 200));
+        rb(V3(-1.12f, -HY - 0.10f, LZ1), V3(1.12f, -HY + 0.02f, LZ1 + 0.16f), RGBA(178, 184, 192));
+        rb(V3(-0.98f, -HY + 0.03f, 0.02f), V3(-0.012f, -HY + 0.07f, LZ1 - 0.01f), RGBA(198, 203, 210));
+        rb(V3(0.012f, -HY + 0.03f, 0.02f), V3(0.98f, -HY + 0.07f, LZ1 - 0.01f), RGBA(203, 208, 215));
+        rq(V3(-0.008f, -HY + 0.068f, 0.02f), V3(0.008f, -HY + 0.068f, 0.02f), V3(0.008f, -HY + 0.068f, LZ1 - 0.01f), V3(-0.008f, -HY + 0.068f, LZ1 - 0.01f), RGBA(120, 126, 134), RGBA(120, 126, 134));
+        rb(V3(-0.98f, -HY + 0.03f, 0.0f), V3(0.98f, -HY + 0.10f, 0.045f), RGBA(96, 102, 110));
+        rb(V3(1.22f, -HY + 0.02f, 1.00f), V3(1.46f, -HY + 0.06f, 1.44f), RGBA(230, 233, 237));
+        rq(V3(1.28f, -HY + 0.062f, 1.12f), V3(1.40f, -HY + 0.062f, 1.12f), V3(1.40f, -HY + 0.062f, 1.24f), V3(1.28f, -HY + 0.062f, 1.24f), RGBA(255, 150, 40), RGBA(255, 150, 40));
+        rb(V3(-0.34f, -HY + 0.015f, LZ1 + 0.20f), V3(0.34f, -HY + 0.055f, LZ1 + 0.42f), DARK);
+        rq(V3(-0.26f, -HY + 0.058f, LZ1 + 0.26f), V3(-0.02f, -HY + 0.058f, LZ1 + 0.26f), V3(-0.02f, -HY + 0.058f, LZ1 + 0.30f), V3(-0.26f, -HY + 0.058f, LZ1 + 0.30f), RGBA(255, 150, 40), RGBA(255, 150, 40));
+    }
+    // ---- what the landing has: a bench on the far wall, two planters, the way the classes are split
+    rb(V3(-2.90f, 4.40f, 0.40f), V3(-0.70f, 4.84f, 0.46f), RGBA(246, 248, 250));
+    rb(V3(-2.70f, 4.42f, 0), V3(-2.60f, 4.82f, 0.40f), RGBA(206, 210, 215));
+    rb(V3(-1.00f, 4.42f, 0), V3(-0.90f, 4.82f, 0.40f), RGBA(206, 210, 215));
+    for (int p2 = 0; p2 < 2; p2++) {
+        float px = p2 ? 3.00f : -3.00f;
+        rb(V3(px - 0.26f, 3.00f - 0.26f, 0), V3(px + 0.26f, 3.00f + 0.26f, 0.50f), RGBA(244, 246, 248));
+        for (int b2 = 0; b2 < 4; b2++) {
+            float ox = (b2 - 1.5f) * 0.07f, oy = ((b2 * 5) % 4 - 1.5f) * 0.05f, hh = 0.96f + (b2 % 3) * 0.14f;
+            rb(V3(px + ox - 0.010f, 3.00f + oy - 0.010f, 0.50f), V3(px + ox + 0.010f, 3.00f + oy + 0.010f, hh), RGBA(96, 124, 92));
+        }
+    }
+    // the arms: a bench each, the hose cabinet, a pair of tyre stacks at the far ends
+    rb(V3(-7.40f, 1.38f, 0.40f), V3(-5.60f, 1.80f, 0.46f), RGBA(246, 248, 250));
+    rb(V3(-7.20f, 1.40f, 0), V3(-7.10f, 1.78f, 0.40f), RGBA(206, 210, 215));
+    rb(V3(-5.90f, 1.40f, 0), V3(-5.80f, 1.78f, 0.40f), RGBA(206, 210, 215));
+    rb(V3(5.90f, HY - 0.20f, 0.95f), V3(6.70f, HY - 0.02f, 1.65f), RGBA(196, 40, 36));
+    rb(V3(5.96f, HY - 0.21f, 1.02f), V3(6.64f, HY - 0.19f, 1.58f), RGBA(238, 240, 243));
+    for (int side = -1; side <= 1; side += 2) {
+        float x = side * 11.6f;
+        for (int k = 0; k < 3; k++) rb(V3(x - 0.34f, -1.55f, k * 0.28f), V3(x + 0.34f, -0.87f, k * 0.28f + 0.27f), k % 2 ? RGBA(30, 30, 33) : RGBA(40, 40, 44));
+    }
+    geomOut = save;
+}
 void rndBuild() {
     rndBuilt = true; rndGeom.clear();
     const float W = 12, D = 9, H = 6, door = 1.15f;

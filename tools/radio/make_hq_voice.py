@@ -3,8 +3,8 @@
 into the game's clips.
 
 He only speaks at headquarters (src/walk.cpp, src/menu.cpp): the welcome as you walk in, a word for
-each class as you look at its model car, the class once it is picked, and the two monitors (the records
-board and the team's history).
+each class as you go down the team computer's list, the class once it is picked, and the lift, the garage
+level and each garage door.
 
 usage: make_hq_voice.py DATA/sfx welcome=take.mp3 hyper=take.mp3 ...    (one take per line)
 writes DATA/sfx/hq_<name>.raw (ULW1: 8-bit mu-law, mono 22050 Hz, like the setup engineer's clips)
@@ -24,9 +24,6 @@ LINES = {
     "hyper": "Hypercar. Our fastest programme — hybrid power, and a whole season in front of you.",
     "gt3": "GT3. Production-based, and the closest racing on the grid.",
     "chosen": "Right. Let's give the crew something to work with.",
-    "records": "The records board. Our best laps, class by class.",
-    "history": "The team's history. Every season we've run in this class.",
-    "nocareer": "We haven't run a season in this class yet.",
 }
 
 

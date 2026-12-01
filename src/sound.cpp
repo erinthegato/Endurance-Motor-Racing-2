@@ -140,7 +140,8 @@ void loadPlaylist() {
         std::string line = all.substr(a, e - a);
         size_t t = line.find('\t');
         // file <tab> name [<tab> class: hyper or gt3]: a song with a class plays only in that class (the
-        // Formula Legends tags still work: hybrid / ge -> Hypercar, 90s / v8 -> LMGT3)
+        // Formula Legends tags still work: hybrid / ge -> Hypercar, 90s / v8 -> LMGT3). hq: the headquarters'
+        // piece, listed and previewable here, but left out of the shuffle (it plays there, game.cpp)
         if (t != std::string::npos) {
             std::string rest = line.substr(t + 1), era;
             size_t t2 = rest.find('\t');
@@ -150,6 +151,7 @@ void loadPlaylist() {
             static const char* ERA_TAG[6] = {"hyper", "gt3", "hybrid", "ge", "90s", "v8"};
             static const int ERA_OF[6] = {ERA_HYPER, ERA_GT3, ERA_HYPER, ERA_HYPER, ERA_GT3, ERA_GT3};
             int e = -1; for (int k = 0; k < 6; k++) if (era == ERA_TAG[k]) e = ERA_OF[k];
+            if (era == "hq") e = sound::MUSIC_HQ;
             mFiles.push_back(line.substr(0, t)); mNames.push_back(rest); mEra.push_back(e);
         }
         a = e + 1;
@@ -179,8 +181,8 @@ void openNext() {
         // the songs for every era, plus those of the era picked in the menus
         // (the songs switched off in Settings > Sound > Music left out; every song off: no music)
         mOrder.clear();
-        auto on = [&](int i) { return i >= (int)mOff.size() || !mOff[i]; };
-        for (int i = 0; i < n; i++) if (on(i) && (mEra[i] < 0 || mEra[i] == mCurEra)) mOrder.push_back(i);
+        auto on = [&](int i) { return (i >= (int)mOff.size() || !mOff[i]) && mEra[i] != sound::MUSIC_HQ; };
+        for (int i = 0; i < n; i++) if (on(i) && (mEra[i] == -1 || mEra[i] == mCurEra)) mOrder.push_back(i);
         if (mOrder.empty()) for (int i = 0; i < n; i++) if (on(i)) mOrder.push_back(i);
         if (mOrder.empty()) { mPos = -1; return; }
         int m = (int)mOrder.size();
@@ -633,6 +635,11 @@ int musicCount() { if (!mLoaded) loadPlaylist(); return (int)mFiles.size(); }
 const char* musicName(int i) { return i >= 0 && i < (int)mNames.size() ? mNames[i].c_str() : ""; }
 int musicClass(int i) { return i >= 0 && i < (int)mEra.size() ? mEra[i] : -1; }
 bool musicOn(int i) { return i < 0 || i >= (int)mOff.size() || !mOff[i]; }
+bool musicOnFile(const char* file) {
+    if (!mLoaded) loadPlaylist();
+    for (size_t i = 0; file && i < mFiles.size(); i++) if (mFiles[i] == file) return musicOn((int)i);
+    return true;                                                 // (not in the playlist: nothing switches it off)
+}
 void musicSetOn(int i, bool on) {
     if (i < 0 || i >= (int)mOff.size()) return;
     mOff[i] = on ? 0 : 1;

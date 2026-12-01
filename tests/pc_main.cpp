@@ -1646,6 +1646,17 @@ int main(int argc, char** argv) {
         int songs = sound::musicCount();
         printf("  %d songs\n", songs);
         check(songs > 10, "the playlist is listed");
+        int hqi = -1;
+        for (int i = 0; i < songs; i++) if (sound::musicClass(i) == sound::MUSIC_HQ) hqi = i;
+        check(hqi >= 0, "the headquarters theme is in the list");
+        if (hqi >= 0) {
+            sound::musicPreview(hqi);                                  // SQUARE on it
+            check(!strcmp(sound::nowPlaying(), sound::musicName(hqi)), "SQUARE plays it, without walking in to headquarters");
+            for (int k = 0; k < hqi; k++) press(g, &Pad::down);       // the list scrolled down to it
+            shot(g, out + "/menu_music_hq.ppm");
+            for (int k = 0; k < hqi; k++) press(g, &Pad::up);
+            shot(g, out + "/menu_music.ppm");
+        }
         press(g, &Pad::down); press(g, &Pad::cross);          // the second song off
         check(!sound::musicOn(1) && sound::musicOn(0), "X switched the second song off");
         shot(g, out + "/menu_music.ppm");
@@ -1655,6 +1666,14 @@ int main(int argc, char** argv) {
         sound::musicSetOffList(""); check(sound::musicOn(1), "cleared");
         cfg.load(); check(!sound::musicOn(1) && off == sound::musicOffList(), "the songs off saved and loaded back");
         sound::musicSetOn(1, true); cfg.save();
+        if (hqi >= 0) {                                       // the headquarters theme switched off stays off
+            sound::musicSetOn(hqi, false); cfg.save(); cfg.load();
+            check(!sound::musicOn(hqi), "the headquarters theme switched off is saved and loaded back");
+            g.screen = SCR_HQ; { Pad z{}; g.frame(1.0f / 30, z); }
+            check(!sound::musicForced()[0], "with it off, headquarters plays the songs instead");
+            g.screen = SCR_OPTIONS;
+            sound::musicSetOn(hqi, true); cfg.save();
+        }
         // the HUD editor from the menu
         g.optCat = OC_CAMERA; n = g.optRows(ids);
         for (int k = 0; k < n; k++) if (ids[k] == 26) hrow = k;
@@ -2098,6 +2117,7 @@ int main(int argc, char** argv) {
                 check(g.screen == SCR_RND, "R&D HQ: it opens from the R&D page");
                 { Pad z{}; g.frame(1.0f / 30, z); }
                 check(g.walker.scene == WALK_RND && g.walker.stations.size() >= 6, "R&D HQ: laid out, the office, the four rigs and the door");
+                check(!strcmp(sound::musicForced(), "hq_theme.emu"), "R&D HQ: the headquarters theme plays there too");
                 if (shots) shot(g, out + "/rnd_hall.ppm");
                 // the wind tunnel: a test day comes off the aero project
                 int aero = c.rd[RD_AERO].left;

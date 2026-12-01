@@ -241,14 +241,15 @@ void Game::frame(float dt, const Pad& pad) {
     (void)menu;
     // (the songs play through in order: there's no skipping)
     // the headquarters has one theme of its own (hq_theme.emu, on a loop), and it plays on as you walk
-    // round the lobby and down through the floor to the garage level under it; everywhere else the era's songs
+    // round the lobby, down through the floor to the garage level under it and on into the R&D headquarters;
+    // everywhere else the era's songs. Switched off in Settings > Sound > Music, the songs take over there too
     {
         const char* want = "";
-        if (screen == SCR_HQ || screen == SCR_HALL) {
+        if (screen == SCR_HQ || screen == SCR_HALL || screen == SCR_RND) {
             // (looked for once, not every frame: a file system call is slow on the Vita)
             static int have = -1;
             if (have < 0) { FILE* t = fopen("DATA/music/hq_theme.emu", "rb"); have = t ? 1 : 0; if (t) fclose(t); }
-            if (have) want = "hq_theme.emu";
+            if (have && sound::musicOnFile("hq_theme.emu")) want = "hq_theme.emu";
         }
         if (hqTheme != want) {
             hqTheme = want;

@@ -41,10 +41,12 @@ bool voice(const char* name);  // a voice in the garage, e.g. "setup_greet" (DAT
 bool voiceBusy();
 void loop(int slot, const char* name, float vol);
 // Settings > Sound > Music: every song of the playlist, each switched on or off for the whole game
+const int MUSIC_HQ = -2;        // (musicClass) the headquarters' own piece: heard there, never in the shuffle
 int musicCount();
 const char* musicName(int i);   // "Artist - Title"
-int musicClass(int i);          // ERA_HYPER / ERA_GT3: plays only in that class; -1 both
+int musicClass(int i);          // ERA_HYPER / ERA_GT3: plays only in that class; -1 both; MUSIC_HQ: headquarters
 bool musicOn(int i);
+bool musicOnFile(const char* file);   // the song DATA/music/<file>, switched on (true if it isn't in the playlist)
 void musicSetOn(int i, bool on);
 const char* musicOffList();     // the songs off, file names separated by spaces (settings.cfg)
 void musicSetOffList(const char* list);

@@ -1404,7 +1404,7 @@ void Game::screenMusic(Panel& P) {
     int n = sound::musicCount(), on = 0;
     for (int i = 0; i < n; i++) if (sound::musicOn(i)) on++;
     char b[96];
-    snprintf(b, sizeof b, "%d of %d songs on, in the menus and trackside", on, n);
+    snprintf(b, sizeof b, "%d of %d songs on, in the menus, trackside and at headquarters", on, n);
     P.text(20, 36, b, ACC, 0.66f);
     P.fill(14, 48, 452, 11 * 16 + 4, RGBA(0, 0, 0, 120));
     if (n == 0) P.textC(240, 120, "The music pack isn't installed", DIM, 0.8f);
@@ -1416,7 +1416,8 @@ void Game::screenMusic(Panel& P) {
         P.fill(24, y + 2, 9, 9, m ? RGBA(90, 220, 120) : RGBA(70, 74, 84));
         P.text(40, y, sound::musicName(i), s ? INK : (m ? WHITE : DIM), 0.72f);
         int c = sound::musicClass(i);
-        if (c >= 0) P.textR(458, y + 1, c == 0 ? "Hypercar" : "LMGT3", s ? INK : DIM, 0.58f);
+        if (c == sound::MUSIC_HQ) P.textR(458, y + 1, "Headquarters", s ? INK : DIM, 0.58f);
+        else if (c >= 0) P.textR(458, y + 1, c == 0 ? "Hypercar" : "LMGT3", s ? INK : DIM, 0.58f);
     }
     if (n > 11) {                                         // where the list is
         float h = 11 * 16.0f * 11 / n, y = 50 + (11 * 16.0f - h) * musicTop / (n - 11);

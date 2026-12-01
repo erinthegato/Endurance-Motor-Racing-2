@@ -948,8 +948,8 @@ void Game::update(float dt, const Pad& p) {
         break;
     }
     case SCR_HQ:
-        if (walkMenus) { updateWalkHQ(dt, p); break; }      // [walk] the office on foot (walk.cpp)
-        // team headquarters: the four eras' cars on the desk
+        if (walkMenus) { updateWalkHQ(dt, p); break; }      // [walk] the lobby on foot (walk.cpp)
+        // team headquarters from the menu: the class pick on the computer's monitor
         if (dx) hqSel = (hqSel + dx + ERA_COUNT) % ERA_COUNT;
         if (cfg.attractOn && idle > cfg.attract && !aiDrivesPlayer) { idle = 0; introBegin(1); break; }
         if ((ok || pressed(p, &Pad::start)) && t > 0.3f) { chooseEra(hqSel); sound::voice("hq_chosen"); screen = SCR_TITLE; sel = 0; t = 0; }   // X picks the class

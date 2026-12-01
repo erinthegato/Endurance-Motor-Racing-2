@@ -20,7 +20,7 @@ import make_radio as R
 
 # what each clip says (the words the takes were generated from, in order)
 LINES = {
-    "welcome": "Welcome back. Everything's ready — the two cars are on the desk.",
+    "welcome": "Welcome back. Everything's ready — the computer's in the middle, and the lift's on your right.",
     "hyper": "Hypercar. Our fastest programme — hybrid power, and a whole season in front of you.",
     "gt3": "GT3. Production-based, and the closest racing on the grid.",
     "chosen": "Right. Let's give the crew something to work with.",

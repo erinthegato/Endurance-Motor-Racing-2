@@ -38,6 +38,12 @@ built in code to the 2027 technical regulations, on the nine circuits of the 202
   up out of the landing brings you back into the room. Stepping across is a scene change, not a ride, so
   each floor is built as it is needed (the three rooms together are 145 KB of vertices: they all stay in
   memory rather than being unloaded and rebuilt)
+- A new headquarters theme, "Second Floor" (ElevenLabs): electronics under an orchestra -- warm pads, a felt
+  piano figure, string ostinato and low brass over a pulsing synth and soft electronic drums -- starting
+  quietly, opening out through the middle and resolving on a held D major chord. It plays through the lobby
+  visit and keeps going as you walk round the room and down the stairs, and on across the garage level
+  below, so headquarters is one continuous piece (2:15, looped, at the same loudness as the rest of the
+  music). It replaces the two 30-second class themes
 - The R&D headquarters on foot, from the R&D page: the office, the wind tunnel with the car on its rolling
   road (fan and smoke running during a test), the simulator (laps and a crew drill), the machine shop and the
   test bench; each rig runs one test day between races and brings its department's project a race forward

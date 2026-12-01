@@ -9,7 +9,7 @@ The intro and headquarters music stay in the VPK, so the game is never silent at
 """
 import os, sys, zipfile
 
-IN_VPK = {'intro.emu', 'hq_1980.emu', 'hq_2010.emu', 'hq_2016.emu', 'hq_2025.emu'}
+IN_VPK = {'intro.emu', 'hq_theme.emu'}
 
 out, src = sys.argv[1], sys.argv[2]
 n = size = 0

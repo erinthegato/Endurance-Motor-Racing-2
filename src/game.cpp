@@ -240,23 +240,15 @@ void Game::frame(float dt, const Pad& pad) {
     bool menu = (!raceLoaded || screen == SCR_RESULTS || screen == SCR_PODIUM) && screen != SCR_INTRO;
     (void)menu;
     // (the songs play through in order: there's no skipping)
-    // headquarters has a theme for each class (hq_hyper.emu, hq_gt3.emu, on a loop) for the class looked
-    // at, and only there; everywhere else the era's songs
+    // the headquarters has one theme of its own (hq_theme.emu, on a loop), and it plays on as you walk
+    // round the lobby and down through the floor to the garage level under it; everywhere else the era's songs
     {
         const char* want = "";
-        static char f[32];
-        if (screen == SCR_HQ) {
-            // (looked for once per class, not every frame: a file system call is slow on the Vita)
-            static int lastEra = -1; static char found[32];
-            int era = (hqSel % ERA_COUNT + ERA_COUNT) % ERA_COUNT;
-            if (era != lastEra) {
-                lastEra = era;
-                snprintf(found, sizeof found, "hq_%s.emu", ERA_ID[era]);
-                FILE* t = fopen((std::string("DATA/music/") + found).c_str(), "rb");
-                if (t) fclose(t); else snprintf(found, sizeof found, "hq_hyper.emu");     // (a theme not made yet)
-            }
-            snprintf(f, sizeof f, "%s", found);
-            want = f;
+        if (screen == SCR_HQ || screen == SCR_HALL) {
+            // (looked for once, not every frame: a file system call is slow on the Vita)
+            static int have = -1;
+            if (have < 0) { FILE* t = fopen("DATA/music/hq_theme.emu", "rb"); have = t ? 1 : 0; if (t) fclose(t); }
+            if (have) want = "hq_theme.emu";
         }
         if (hqTheme != want) {
             hqTheme = want;

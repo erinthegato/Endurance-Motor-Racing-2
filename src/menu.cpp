@@ -1231,7 +1231,7 @@ void Game::screenHelp(Panel& P) {
         {"", ""},
         {"Intro music", "Take On The World - All Good Folks (Uppbeat)"},
         {"Attract music", "Nocturn Tonebox (made with ElevenLabs)"},
-        {"Headquarters music", "Class themes: ElevenLabs; Hypercar: Apex Pursuit"},
+        {"Headquarters music", "Second Floor (made with ElevenLabs)"},
         {"LMGT3 music", "Originals, Epidemic Sound, Uppbeat"},
         {"Hypercar music", "Uppbeat (uppbeat.io), Epidemic Sound"},
         {"Le Mans and Fuji", "OpenStreetMap contributors (ODbL)"},

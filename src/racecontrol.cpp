@@ -286,7 +286,10 @@ Proximity Race::proximity() const {
 
 // the message at the front has come up: its radio call goes with it
 void Race::showingMsg() {
-    if (!msgs.empty() && msgs[0].radio >= 0) { radioPending = msgs[0].radio; msgs[0].radio = -1; }
+    if (!msgs.empty() && msgs[0].radio >= 0) {
+        radioPending = msgs[0].radio; msgs[0].radio = -1;
+        snprintf(radioText, sizeof radioText, "%s", msgs[0].text); radioTextFor = radioPending;   // (the captions' words)
+    }
 }
 
 // ------------------------------------------------------------------ the engineer's commentary

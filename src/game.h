@@ -164,6 +164,10 @@ struct Game {
     int saveSlot = 0;
     char note[64] = "";           // short confirmation shown on the team / load screens
     float noteT = 0;
+    char captionText[96] = ""; float captionT = 0;   // Settings > Sound > Captions: the voice line being said (caption())
+    void caption(const char* words);
+    void principal(const char* clip);   // the team principal's own lines (hq_welcome...), with their captions
+    void drawCaption();
     char restoreMsg[64] = "";     // a save that would not load came back from its backup (savebak.h): said on any screen
     float restoreT = 0;
     // settings menu
@@ -366,7 +370,7 @@ private:
     // trophies: what happened in this race (see checkRaceTrophies)
     int gridPos = 0; bool sawNight = false; bool qteWasOn = false;
     void checkRaceTrophies();
-    void finishFrame() { trophies.draw(R); drawRestore(); gfx::endFrame(); }
+    void finishFrame() { trophies.draw(R); drawCaption(); drawRestore(); gfx::endFrame(); }
     void drawRestore();   // overlays shown on every screen, then present
     void screenOptions(Panel& P);
     void screenControls(Panel& P);

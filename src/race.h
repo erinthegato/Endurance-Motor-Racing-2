@@ -352,6 +352,7 @@ struct Race {
     float scCooldown = 0;
     std::vector<RaceMsg> msgs;
     int radioPending = -1;        // engineer radio clip for the player (RADIO_* in racecontrol.cpp)
+    char radioText[64] = ""; int radioTextFor = -1;   // the message that called it, for captions (radioTextFor: its RADIO_*)
     // the engineer's running commentary (not saved): what has been said, so it isn't said again
     struct RadioState { int tyres = 0; float hotT = 0, hotCool = 0, retireT = -100; float sun = -1; int clock = 0; bool radar = false; } rs;
     void engineer(float dt);                    // tyres, night and day, the clock, the radar (racecontrol.cpp)

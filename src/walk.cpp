@@ -572,7 +572,7 @@ void Game::enterGarage(int e) {
     bool changed = !hqChosen || era != e;
     if (changed) {
         chooseEra(e);
-        sound::voice(e == ERA_HYPER ? "hq_hyper" : "hq_gt3");
+        principal(e == ERA_HYPER ? "hq_hyper" : "hq_gt3");
     }
     hqChosen = true;
     screen = SCR_TITLE; walkList = false; sel = 0; t = 0; walker.scene = -1; hubArrive = 1;

@@ -101,6 +101,7 @@ void Config::save() const {
     fprintf(f, "hudlayout %d", HUD_COUNT);
     for (const HudElem& e : hud) fprintf(f, " %d %d %d %d", e.on, e.dx, e.dy, e.pct);
     fprintf(f, "\nhudgrid %d\nmusicoff %s\n", (int)hudGrid, sound::musicOffList());
+    fprintf(f, "captions %d\n", (int)captions);
     fclose(f);
 }
 
@@ -191,6 +192,8 @@ bool Config::loadFile(const char* path) {
         char line[2048] = "";
         if (ok && fscanf(f, "\nmusicoff%2047[^\n]", line) >= 0) { const char* p = line; while (*p == ' ') p++; sound::musicSetOffList(p); }
     }
+    int cap = 0;
+    if (ok && fscanf(f, "\ncaptions %d", &cap) == 1) c.captions = cap != 0;   // (optional line: off in older files)
 
     fclose(f);
     if (!ok) return false;

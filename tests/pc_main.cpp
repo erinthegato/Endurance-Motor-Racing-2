@@ -2235,6 +2235,48 @@ int main(int argc, char** argv) {
         printf("%s: %s\n", tag, bad ? "FAIL" : "ok");
         return bad ? 1 : 0;
     }
+    if (mode == "captions") {
+        // captions <outdir|x>: Settings > Sound > Captions. On: the team principal's line shows its words; an
+        // engineer call with no message is described in brackets; one whose message is hidden (race-control messages
+        // off) shows that message. Off: nothing. And the choice is kept in settings.cfg.
+        std::string out = argv[2]; bool shots = out != "x";
+        int bad = 0;
+        auto check = [&](bool okc, const char* what) { printf("captions: %s %s\n", okc ? "ok  " : "FAIL", what); if (!okc) bad++; };
+        Config keepCfg = cfg;
+        cfg.captions = false; g.captionT = 0; g.captionText[0] = 0;
+        g.principal("hq_welcome");
+        check(g.captionText[0] == 0, "off: no caption");
+        cfg.captions = true;
+        g.principal("hq_welcome");
+        check(strstr(g.captionText, "Welcome back") && g.captionT > 2, "the principal's welcome, word for word");
+        g.screen = SCR_TITLE;
+        { Pad z{}; g.frame(1.0f / 30, z); }
+        if (shots) shot(g, out + "/captions_hq.ppm");
+        // a race: one call with no message, one whose message is hidden
+        g.set.track = 1; g.set.car = 0; g.set.laps = 2; g.set.opponents = 3; g.aiDrivesPlayer = false;
+        g.startRace();
+        { Pad z{}; for (int f = 0; f < 5; f++) g.frame(1.0f / 30, z); }
+        g.captionText[0] = 0;
+        g.race.radioPending = RADIO_BESTLAP;
+        { Pad z{}; g.frame(1.0f / 30, z); }
+        check(!strcmp(g.captionText, "[Engineer: best lap]"), "a call with no message: described");
+        printf("captions: (no message) \"%s\"\n", g.captionText);
+        int keepOn = cfg.hud[HUD_MESSAGES].on;
+        cfg.hud[HUD_MESSAGES].on = 0;
+        g.captionText[0] = 0; sound::silence();
+        g.race.msgs.clear(); g.race.message("Box this lap - copy", RGBA(255, 220, 60), RADIO_BOX_ACK);
+        { Pad z{}; for (int f = 0; f < 3; f++) g.frame(1.0f / 30, z); }
+        printf("captions: (messages hidden) \"%s\"\n", g.captionText);
+        check(!strcmp(g.captionText, "Box this lap - copy"), "messages hidden: the message's words");
+        if (shots) shot(g, out + "/captions_race.ppm");
+        cfg.hud[HUD_MESSAGES].on = keepOn;
+        // kept in settings.cfg
+        cfg.captions = true; cfg.save(); cfg.captions = false; cfg.load();
+        check(cfg.captions, "kept in settings.cfg");
+        cfg = keepCfg; cfg.save();
+        printf("captions: %s (%d bad)\n", bad ? "FAIL" : "ok", bad);
+        return bad ? 1 : 0;
+    }
     if (mode == "careerbak") {
         // careerbak <outdir|x>: save backups (src/savebak.h). Save twice, cut the main file short (a save
         // stopped half way), load: the backup's career comes back and the game says so. A whole save the

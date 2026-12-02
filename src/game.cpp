@@ -279,6 +279,40 @@ void Game::frame(float dt, const Pad& pad) {
     if (phFlash) { phFlashT -= dt; if (phFlashT <= 0) phFlash = false; }
 }
 
+// Captions (Settings > Sound): the words of a voice line, at the bottom of whatever screen is up, for about
+// as long as they take to say. Only for lines whose words are not on the screen already (the race-control
+// message showing, the headquarters' subtitles, the setup engineer's own lines)
+void Game::caption(const char* words) {
+    if (!cfg.captions || !words || !words[0]) return;
+    snprintf(captionText, sizeof captionText, "%s", words);
+    captionT = 2.0f + 0.06f * (float)strlen(captionText);
+}
+
+// the team principal's lines that have no subtitle of their own: played, and captioned with the words the
+// takes were made from (tools/radio/make_hq_voice.py LINES; the font has no long dash, so a short one)
+void Game::principal(const char* clip) {
+    static const struct { const char* clip; const char* words; } L[] = {
+        {"hq_welcome", "Welcome back. Everything's ready - the computer's in the middle, and the lift's on your right."},
+        {"hq_hyper", "Hypercar. Our fastest programme - hybrid power, and a whole season in front of you."},
+        {"hq_gt3", "GT3. Production-based, and the closest racing on the grid."},
+        {"hq_chosen", "Right. Let's give the crew something to work with."}};
+    sound::voice(clip);
+    for (const auto& l : L) if (!strcmp(l.clip, clip)) caption(l.words);
+}
+
+void Game::drawCaption() {
+    if (captionT <= 0 || !captionText[0] || !cfg.captions) return;
+    gfx::setDepthTest(false); gfx::setBlend(true); gfx::bindTexture(nullptr);
+    // (between the track map and the speed panel: a long line is set smaller rather than run under them)
+    float sc = 0.66f;
+    while (sc > 0.48f && R.font.width(captionText, sc) > SCREEN_W - 214) sc -= 0.02f;
+    float w = (float)R.font.width(captionText, sc) + 14, y = SCREEN_H - 44;
+    int a = (int)(clampf(captionT * 3, 0, 1) * 215);
+    gfx::drawFill2D(SCREEN_W / 2 - w / 2, y, w, 15, RGBA(0, 0, 0, a));
+    R.font.drawCentre(SCREEN_W / 2, y + 2, captionText, RGBA(255, 255, 255, a + 40 > 255 ? 255 : a + 40), sc);
+    gfx::setBlend(false); gfx::setDepthTest(true);
+}
+
 // the line saying a save came back from its backup (restoreMsg, set in update)
 void Game::drawRestore() {
     if (restoreT <= 0 || !restoreMsg[0]) return;
@@ -511,6 +545,27 @@ void Game::raceAudio() {
 }
 
 // pit sounds, thunder and the engineer's radio
+
+// what each engineer call is about, for the captions of calls that come with no message on the screen
+// (descriptions in brackets, like a film's subtitles: the recorded takes' exact words are not kept)
+static const char* radioWhat(int r) {
+    static const char* W[RADIO_COUNT] = {"best lap", "box this lap", "box, copy", "contact", "damage", "drive-through penalty",
+        "the chequered flag", "formation lap", "fuel", "give the place back", "go, go, go", "green flag", "last lap",
+        "Le Mans", "track limits", "overtake", "penalty", "safety car", "safety car in this lap", "tyres",
+        "engine problem", "gearbox problem", "turbo problem", "suspension damage", "puncture", "loose wheel", "a leak",
+        "throttle problem", "brake problem", "steering problem", "overheating",
+        "a bad result", "a tough race", "retired", "in the points", "not the result we wanted", "last in class",
+        "our sister car is out", "the class leader is out", "a Hypercar is in the wall", "a GT3 has stopped",
+        "the car ahead is out", "the car ahead has an engine failure", "a big accident", "another car is out",
+        "rain is coming", "wets for the rain", "the track is drying", "rain on the radar", "the radar is dry",
+        "tyres up to temperature", "tyres still cold", "tyres overheating",
+        "full-course yellow", "slow zone", "a Hypercar behind", "blue flags, the leaders", "night is falling",
+        "sunrise", "the driver is tired", "the driving-time limit", "one hour to go", "ten minutes to go",
+        "your rival is ahead", "your rival is behind", "your rival passed us", "we passed your rival",
+        "your rival is out", "personal best", "class lap record"};
+    return r >= 0 && r < RADIO_COUNT ? W[r] : "radio";
+}
+
 void Game::raceEvents() {
     for (int e : race.sfxEvents) if (e >= 0 && e < SFX_COUNT) {
         float v = e >= SFX_THUNDER_CLOSE ? 1.0f : 0.8f;
@@ -569,9 +624,17 @@ void Game::raceEvents() {
             if (rand() & 1) snprintf(tries[n++], 48, "%s_%s_b", era, f);
             snprintf(tries[n++], 48, "%s_%s", era, f);
             if (radioSwears(r) && r != RADIO_RES_DNF) snprintf(tries[n++], 48, "%s_%s", era, RADIO_FILE[RADIO_FINISH]);
-            for (int k = 0; k < n; k++) if (sound::radio(tries[k])) break;
+            bool said = false;
+            for (int k = 0; k < n && !said; k++) said = sound::radio(tries[k]);
+            // captions: the message that called it, unless that is on the screen already (the HUD's race-control messages);
+            // a call with no message is described, not quoted (the takes' exact words aren't kept)
+            if (said) {
+                bool fromMsg = race.radioTextFor == r && race.radioText[0];
+                if (fromMsg && !cfg.hudOn(HUD_MESSAGES)) caption(race.radioText);
+                else if (!fromMsg) { char d[64]; snprintf(d, sizeof d, "[Engineer: %s]", radioWhat(r)); caption(d); }
+            }
         }
-        race.radioPending = -1;
+        race.radioPending = -1; race.radioTextFor = -1;
     }
 }
 
@@ -913,6 +976,7 @@ void Game::update(float dt, const Pad& p) {
         if (savebak::restored(what, sizeof what)) { snprintf(restoreMsg, sizeof restoreMsg, "Your %s was damaged: restored from the backup", what); restoreT = 5; }
         restoreT -= dt;
     }
+    if (captionT > 0) captionT -= dt;
     hqVoice();                                        // (the team principal, at headquarters)
     bool any = p.cross || p.circle || p.square || p.triangle || p.start || p.select || p.up || p.down || p.left || p.right || p.l || p.r;
     idle = any ? 0 : idle + dt;
@@ -990,7 +1054,7 @@ void Game::update(float dt, const Pad& p) {
         // team headquarters from the menu: the class pick on the computer's monitor
         if (dx) hqSel = (hqSel + dx + ERA_COUNT) % ERA_COUNT;
         if (cfg.attractOn && idle > cfg.attract && !aiDrivesPlayer) { idle = 0; introBegin(1); break; }
-        if ((ok || pressed(p, &Pad::start)) && t > 0.3f) { chooseEra(hqSel); sound::voice("hq_chosen"); screen = SCR_TITLE; sel = 0; t = 0; }   // X picks the class
+        if ((ok || pressed(p, &Pad::start)) && t > 0.3f) { chooseEra(hqSel); principal("hq_chosen"); screen = SCR_TITLE; sel = 0; t = 0; }   // X picks the class
         else if (back && t > 0.3f) { hqSel = era; screen = SCR_TITLE; sel = 0; t = 0; }                           // O: the main menu, class unchanged
         break;
     case SCR_SHOWROOM: {
@@ -1813,6 +1877,7 @@ void Game::updateOptions(const Pad& p, int dx, int dy, bool ok, bool back) {
             case 14: cfg.pitCam ^= 1; break;
             case 25: step(cfg.trackMusic, 0, 10); break;     // Off, then the PA's level 1..10
             case 20: cfg.swearing = !cfg.swearing; break;
+            case 28: cfg.captions = !cfg.captions; break;
             case 13:                                       // Off, then on after 5 .. 30 s
                 if (!cfg.attractOn) { if (dx > 0) { cfg.attractOn = true; cfg.attract = 5; } }
                 else { cfg.attract += dx * 5; if (cfg.attract < 5) { cfg.attract = 5; cfg.attractOn = false; } if (cfg.attract > 30) cfg.attract = 30; }
@@ -1854,7 +1919,7 @@ void Game::updateMusic(const Pad& p, int dy, bool ok, bool back) {
 
 int Game::optRows(int* ids) const {
     int n = 0;
-    if (optCat == OC_SOUND) { for (int i = 0; i <= 4; i++) ids[n++] = i; ids[n++] = 27; ids[n++] = 25; ids[n++] = 20; }
+    if (optCat == OC_SOUND) { for (int i = 0; i <= 4; i++) ids[n++] = i; ids[n++] = 27; ids[n++] = 25; ids[n++] = 20; ids[n++] = 28; }
     if (optCat == OC_DISPLAY) for (int i = 5; i <= 12; i++) ids[n++] = i;
     if (optCat == OC_CAMERA) { ids[n++] = 13; ids[n++] = 14; ids[n++] = 22; ids[n++] = 23; ids[n++] = 26; ids[n++] = 21; ids[n++] = 24; ids[n++] = 17; ids[n++] = 18; if (gfx::highDetail()) ids[n++] = 19; }
     ids[n++] = 16;   // Back

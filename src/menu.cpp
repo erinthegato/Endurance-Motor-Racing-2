@@ -1331,7 +1331,7 @@ void Game::screenOptions(Panel& P) {
     header(P, "SETTINGS");
     static const char* PRESET[5] = {"Quality", "Balanced", "Performance", "Custom", "Potato"};
     static const char* DISTN[3] = {"Far", "Medium", "Near"};
-    char v[28][56];
+    char v[29][56];
     auto vol = [](char* o, const char* name, int x) {
         char bar[12]; for (int i = 0; i < 10; i++) bar[i] = i < x ? '|' : '.'; bar[10] = 0;
         snprintf(o, 56, "%-9s < %s >  %d", name, bar, x);
@@ -1361,12 +1361,13 @@ void Game::screenOptions(Panel& P) {
     snprintf(v[21], 56, "Reset HUD layout");   // (the HUD is customised from the pause menu in a race)
     snprintf(v[19], 56, "Rear-view mirror:  < %s >", cfg.mirror ? "On" : "Off");
     snprintf(v[20], 56, "Engineer on a bad day:  < %s >", cfg.swearing ? "Swears" : "Clean");
+    snprintf(v[28], 56, "Captions:  < %s >", cfg.captions ? "On" : "Off");
     snprintf(v[22], 56, "Look to apex:  < %s >", cfg.lookApex ? "On" : "Off");
     snprintf(v[23], 56, "Cockpit rumble:  < %s >", cfg.rumble ? "On" : "Off");
     snprintf(v[24], 56, "Proximity indicator:  < %s >", cfg.proximity ? "On" : "Off");
     if (optCat < 0) {
         // the categories
-        static const char* SUB[OPT_CATS] = {"Volumes, trackside music, the engineer on a bad day",
+        static const char* SUB[OPT_CATS] = {"Volumes, music, the engineer on a bad day, captions",
             "Optimisation, frame rate, draw distance, scenery, effects", "Menus, cameras, look to apex, rumble, HUD, spotter, mirror",
             "Buttons, steering help, tilt steering", "Temperatures, slipstream, damage, mechanical problems", ""};
         for (int i = 0; i < OPT_CATS; i++) {
@@ -1387,6 +1388,7 @@ void Game::screenOptions(Panel& P) {
         if (k == sel) P.fill(40, y - 2, 400, 17, RGBA(255, 150, 40, 230));
         P.text(52, y, v[i], k == sel ? INK : ((i == 18 && cfg.hideWheel) ? DIM : WHITE), 0.82f);
     }
+    if (n > 0 && sel >= 0 && sel < n && ids[sel] == 28) P.textC(240, 240, "The words of every voice line on the screen: the engineer, the team principal", DIM, 0.6f);
     if (n > 0 && sel >= 0 && sel < n && ids[sel] == 26) P.textC(240, 240, "Move, resize, show or hide the HUD elements (snap to a grid)", DIM, 0.6f);
     if (n > 0 && sel >= 0 && sel < n && ids[sel] == 21)
         P.textC(240, 240, noteT > 0 ? note : "Back to the standard layout", noteT > 0 ? GOLD : DIM, 0.6f);
@@ -2438,13 +2440,13 @@ void Game::hqVoice() {
     if (!hqSpoke) {
         hqSpoke = true;
         hqVoiceClass = hqSel;             // (the class he speaks of next is the one already on screen)
-        sound::voice("hq_welcome");
+        principal("hq_welcome");
         return;
     }
     if (hqSel != hqVoiceClass) {
         if (sound::voiceBusy()) return;   // (let the welcome finish first)
         hqVoiceClass = hqSel;
-        sound::voice(hqSel == ERA_HYPER ? "hq_hyper" : "hq_gt3");
+        principal(hqSel == ERA_HYPER ? "hq_hyper" : "hq_gt3");
     }
 }
 

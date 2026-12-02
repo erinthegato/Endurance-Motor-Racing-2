@@ -1298,6 +1298,29 @@ void Game::screenRecords(Panel& P) {
     const TrackDef& td = TRACKS[recTrack % TRACK_COUNT];
     char b[96];
     header(P, "RECORDS");
+    if (recSes >= REC_SESSIONS) {
+        // the R&D simulator's page: the best simulator lap at every circuit (simbest.txt), the gates it got
+        P.textR(470, 5, "SIMULATOR", GOLD, 0.8f);
+        P.textR(470, 20, "the best quali-run lap at each circuit", WHITE, 0.62f);
+        P.fill(8, 42, 464, 206, RGBA(0, 0, 0, 160));
+        const float CX[4] = {16, 230, 330, 400};
+        const char* H[4] = {"Circuit", "Best lap", "Gates", ""};
+        for (int k = 0; k < 3; k++) P.text(CX[k], 48, H[k], ACC, 0.6f);
+        float y = 64; int runs = 0;
+        for (int i = 0; i < TRACK_COUNT && i < 12; i++) {
+            int gates = 0; float best = simBestAt(i, &gates);
+            P.text(CX[0], y, TRACKS[i].name, best > 0 ? WHITE : DIM, 0.62f);
+            if (best > 0) {
+                char tm[16]; formatTime(tm, best); P.text(CX[1], y, tm, WHITE, 0.62f);
+                snprintf(b, sizeof b, "%d / %d", gates, SIM_GATES); P.text(CX[2], y, b, gates >= 10 ? RGBA(80, 230, 120) : DIM, 0.62f);
+                runs++;
+            } else P.text(CX[1], y, "-", DIM, 0.62f);
+            y += 14.5f;
+        }
+        if (!runs) P.textC(240, y + 8, "No simulator laps yet: run the simulator at the R&D headquarters", DIM, 0.6f);
+        P.text(14, P.vh - 17, "UP/DOWN session  O back", DIM, 0.6f);
+        return;
+    }
     snprintf(b, sizeof b, "< %s >", td.name); P.textR(470, 5, b, GOLD, 0.8f);
     snprintf(b, sizeof b, "%s   %s", REC_SESSION_NAME[recSes % REC_SESSIONS], ERA_SHORT[recCls % ERA_COUNT]); P.textR(470, 20, b, WHITE, 0.62f);
     P.fill(8, 42, 464, 206, RGBA(0, 0, 0, 160));
@@ -1331,12 +1354,13 @@ void Game::screenOptions(Panel& P) {
     header(P, "SETTINGS");
     static const char* PRESET[5] = {"Quality", "Balanced", "Performance", "Custom", "Potato"};
     static const char* DISTN[3] = {"Far", "Medium", "Near"};
-    char v[29][56];
+    char v[30][56];
     auto vol = [](char* o, const char* name, int x) {
         char bar[12]; for (int i = 0; i < 10; i++) bar[i] = i < x ? '|' : '.'; bar[10] = 0;
         snprintf(o, 56, "%-9s < %s >  %d", name, bar, x);
     };
     vol(v[0], "Master", cfg.master); vol(v[1], "Music", cfg.music); vol(v[2], "Engines", cfg.engine); vol(v[3], "Effects", cfg.effects); vol(v[4], "Radio", cfg.radio);
+    vol(v[29], "Footsteps", cfg.steps);
     snprintf(v[5], 56, "Optimisation:  < %s >", PRESET[cfg.preset]);
     snprintf(v[6], 56, "VSync:  < %s >", cfg.vsync ? "On" : "Off");
     snprintf(v[7], 56, "Frame rate:  < %s >", cfg.fps ? "30" : "60");

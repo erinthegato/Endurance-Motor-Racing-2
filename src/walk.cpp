@@ -127,7 +127,8 @@ bool Walker::update(float dt, const Pad& p, const Pad& prev) {
     if (sp > 0.05f && floorf(phase / PI_) > floorf(phaseWas / PI_)) {
         static const char* STEP[3] = {"step_1", "step_2", "step_3"};
         static int k = 0; k = (k + 1 + (int)(phase * 7) % 2) % 3;
-        sound::play(STEP[k], sp > WALK + 0.5f ? 0.42f : 0.28f, 0);
+        float v = (sp > WALK + 0.5f ? 0.42f : 0.28f) * cfg.steps / 7.0f;   // (Settings > Sound > Footsteps; 7 is as made)
+        if (v > 0) sound::play(STEP[k], v, 0);
     }
     float w = clampW(sp / WALK, 0, 1), r = clampW((sp - WALK) / (RUN - WALK), 0, 1);
     bob = (0.022f * w + 0.045f * r) * (0.5f - fabsf(sinf(phase)));
@@ -485,7 +486,7 @@ void Game::updateWalkHQ(float dt, const Pad& p) {
         if (id == WST_STAIRS) intoStairs = true;
     }
     if (intoStairs) {
-        sound::play("hq_stairs_down", 0.8f, 0);   // (the flight is not walked: its steps are heard on the way)
+        if (cfg.steps > 0) sound::play("hq_stairs_down", 0.8f * cfg.steps / 7.0f, 0);   // (the flight is not walked: its steps are heard on the way)
         hallArrive = 0; screen = SCR_HALL; walker.scene = -1; t = 0; idle = 0;
         note[0] = 0; noteT = 0; hqSay("hall", "Garage level. Hypercars to the left, GT3 to the right.");
         return;
@@ -602,7 +603,7 @@ void Game::updateWalkHall(float dt, const Pad& p) {
     }
     if (pressed(p, &Pad::circle)) upStairs = true;                 // O: upstairs too
     if (upStairs) {
-        sound::play("hq_stairs_up", 0.8f, 0);
+        if (cfg.steps > 0) sound::play("hq_stairs_up", 0.8f * cfg.steps / 7.0f, 0);
         screen = SCR_HQ; walker.scene = -1; t = 0; idle = 0; hqArrive = 1;
         note[0] = 0; noteT = 0; hqSay("office", "The stairs on your right go down to the garages.");
         return;
@@ -1167,7 +1168,7 @@ void Game::drawSimResult() {
         else snprintf(b, sizeof b, "%s level %d: %d race%s to go (was %d)", RD_DEPT_NAMES[simDept], simLevel, simLeftAfter, simLeftAfter == 1 ? "" : "s", simLeftBefore);
         R.font.drawCentre(SCREEN_W / 2, 156, b, W_GOLD, 0.75f);
     }
-    R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 18, "X  back to R&D", W_DIM, 0.7f);
+    R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 18, "X  back to R&D      SQUARE  best laps, every circuit", W_DIM, 0.7f);
     gfx::setBlend(false); gfx::setDepthTest(true);
 }
 

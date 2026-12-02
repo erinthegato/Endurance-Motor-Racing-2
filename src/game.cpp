@@ -1053,9 +1053,10 @@ void Game::update(float dt, const Pad& p) {
     case SCR_RECORDS: {
         // left / right: the track; up / down: the session; L / R: the class
         if (dx) recTrack = (recTrack + dx + TRACK_COUNT) % TRACK_COUNT;
-        if (dy) recSes = (recSes + dy + REC_SESSIONS) % REC_SESSIONS;
+        if (dy) recSes = (recSes + dy + REC_SESSIONS + 1) % (REC_SESSIONS + 1);   // (+1: the simulator's page)
         if (pressed(p, &Pad::l) || pressed(p, &Pad::r)) recCls = (recCls + 1) % ERA_COUNT;
         if (back || ok) {
+            if (recFrom == SCR_RND) { screen = SCR_RND; walker.scene = -1; simBack = true; t = 0; break; }
             if (recFrom == SCR_HQ) { screen = SCR_HQ; t = 0; }
             else { screen = SCR_TITLE; sel = 10; t = 0; }
         }
@@ -1221,6 +1222,7 @@ void Game::update(float dt, const Pad& p) {
         break;
     case SCR_SIMRES:
         if (ok || back) { screen = SCR_RND; walker.scene = -1; t = 0; }
+        else if (pressed(p, &Pad::square)) { screen = SCR_RECORDS; recSes = REC_SESSIONS; recFrom = SCR_RND; t = 0; }   // every circuit's best
         break;
     case SCR_WALK:
         updateWalkPit(dt, p);      // [walk] on foot in the garage and the pits, or at one of its desks (walk.cpp)
@@ -1900,6 +1902,7 @@ void Game::updateOptions(const Pad& p, int dx, int dy, bool ok, bool back) {
             case 2: step(cfg.engine, 0, 10); break;
             case 3: step(cfg.effects, 0, 10); break;
             case 4: step(cfg.radio, 0, 10); break;
+            case 29: step(cfg.steps, 0, 10); break;
             case 5: {                                       // Quality, Balanced, Performance, Potato (Custom: by the rows below)
                 static const int ORD[4] = {0, 1, 2, 4};
                 int k = 0; for (int i = 0; i < 4; i++) if (ORD[i] == cfg.preset) k = i;
@@ -1929,6 +1932,7 @@ void Game::updateOptions(const Pad& p, int dx, int dy, bool ok, bool back) {
         if (id == 4) sound::radio("16_box");          // hear the new level
         if (id == 20) sound::radio(cfg.swearing ? "16_res_tough_swear" : "16_res_tough");   // hear how he talks
         if (id == 3) sound::play("pit_wheelgun", 0.8f, 0);
+        if (id == 29 && cfg.steps > 0) sound::play("step_1", 0.28f * cfg.steps / 7.0f, 0);   // hear the new level
     }
 }
 
@@ -1959,7 +1963,7 @@ void Game::updateMusic(const Pad& p, int dy, bool ok, bool back) {
 
 int Game::optRows(int* ids) const {
     int n = 0;
-    if (optCat == OC_SOUND) { for (int i = 0; i <= 4; i++) ids[n++] = i; ids[n++] = 27; ids[n++] = 25; ids[n++] = 20; ids[n++] = 28; }
+    if (optCat == OC_SOUND) { for (int i = 0; i <= 4; i++) ids[n++] = i; ids[n++] = 29; ids[n++] = 27; ids[n++] = 25; ids[n++] = 20; ids[n++] = 28; }
     if (optCat == OC_DISPLAY) for (int i = 5; i <= 12; i++) ids[n++] = i;
     if (optCat == OC_CAMERA) { ids[n++] = 13; ids[n++] = 14; ids[n++] = 22; ids[n++] = 23; ids[n++] = 26; ids[n++] = 21; ids[n++] = 24; ids[n++] = 17; ids[n++] = 18; if (gfx::highDetail()) ids[n++] = 19; }
     ids[n++] = 16;   // Back

@@ -102,6 +102,7 @@ void Config::save() const {
     for (const HudElem& e : hud) fprintf(f, " %d %d %d %d", e.on, e.dx, e.dy, e.pct);
     fprintf(f, "\nhudgrid %d\nmusicoff %s\n", (int)hudGrid, sound::musicOffList());
     fprintf(f, "captions %d\n", (int)captions);
+    fprintf(f, "steps %d\n", steps);
     for (int k = 0; k < HUD_SLOTS; k++) {
         if (!slotSaved[k]) continue;
         fprintf(f, "hudslot %d %d %d", k, slotMirror[k], HUD_COUNT);
@@ -200,6 +201,8 @@ bool Config::loadFile(const char* path) {
     }
     int cap = 0;
     if (ok && fscanf(f, "\ncaptions %d", &cap) == 1) c.captions = cap != 0;   // (optional line: off in older files)
+    int stp = 7;
+    if (ok && fscanf(f, "\nsteps %d", &stp) == 1) c.steps = stp < 0 ? 0 : (stp > 10 ? 10 : stp);   // (optional line: 7 in older files)
     // the named HUD layouts that have been saved (optional lines, one each)
     for (int tries = 0; ok && tries < HUD_SLOTS; tries++) {
         int k = -1, mir = 1, n = 0;

@@ -2256,6 +2256,17 @@ int main(int argc, char** argv) {
         int walked = sound::playedCount("step_") - a;
         printf("footsteps: walking 3 s: %d steps\n", walked);
         check(walked >= 3 && walked <= 12, "walking 3 s: a footstep as each foot lands");
+        // Settings > Sound > Footsteps at 0: none; kept in settings.cfg
+        {
+            Config keep = cfg;
+            cfg.steps = 0; a = sound::playedCount("step_");
+            g.walker.place(-2.0f, -2.0f, 0.0f);
+            { Pad q{}; q.stickY = -1; for (int i = 0; i < 60; i++) g.frame(1.0f / 30, q); }
+            check(sound::playedCount("step_") == a, "Footsteps at 0: no footsteps");
+            cfg.steps = 3; cfg.save(); cfg.steps = 9; cfg.load();
+            check(cfg.steps == 3, "the Footsteps level kept in settings.cfg");
+            cfg = keep; cfg.save();
+        }
         // the stairs: into the stairwell, its run of steps
         int d0 = sound::playedCount("hq_stairs_down");
         g.walker.place(5.05f, -3.25f, 1.010f);
@@ -2482,9 +2493,13 @@ int main(int argc, char** argv) {
           g.simKeepBest((round + 1) % TRACK_COUNT, 99.5f, 7);
           check(fabsf(g.simBestAt(round) - best) < 0.01f && fabsf(g.simBestAt((round + 1) % TRACK_COUNT) - 99.5f) < 0.01f, "each circuit its own best"); }
         if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/simrun_result.ppm"); }
-        press(g, &Pad::cross);
+        // SQUARE: the simulator's page in Records (every circuit's best), O back at the simulator
+        press(g, &Pad::square);
+        check(g.screen == SCR_RECORDS && g.recSes == REC_SESSIONS && g.recFrom == SCR_RND, "SQUARE: every circuit's best simulator lap");
+        if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/simrun_board.ppm"); }
+        press(g, &Pad::circle);
         { Pad z{}; g.frame(1.0f / 30, z); }
-        check(g.screen == SCR_RND && fabsf(g.walker.x - 8.6f) < 0.5f, "X: back in the R&D hall, at the simulator");
+        check(g.screen == SCR_RND && fabsf(g.walker.x - 8.6f) < 0.5f, "O: back in the R&D hall, at the simulator");
         // called off from the pause menu: End time trial
         c.rdAdvance();
         int before = c.rd[RD_ENGINE].left;

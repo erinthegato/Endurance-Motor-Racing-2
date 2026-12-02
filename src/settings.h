@@ -42,6 +42,7 @@ struct Config {
     HudElem hud[HUD_COUNT];
     bool hudGrid = true;     // Customise HUD: moves snap to an 8-pixel grid
     bool captions = false;   // Settings > Sound: every voice line's words on the screen (Game::caption)
+    int steps = 7;           // Settings > Sound > Footsteps: the footsteps on foot and the stairs' steps, 0..10 (7: as made)
     bool hudOn(int id) const { return id == HUD_MIRROR ? mirror : (hud[id].on < 0 ? hudDefaultOn(id) : hud[id].on != 0); }
     void resetHud() { for (HudElem& e : hud) e = HudElem(); mirror = true; }
     // named HUD layouts (Customise HUD > LAYOUTS): the layout saved into one, put back from it. Not saved yet:

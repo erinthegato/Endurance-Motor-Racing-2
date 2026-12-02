@@ -135,6 +135,9 @@ struct Career {
     bool rdStart(int d, bool research);      // start it (false: busy, top level, already researched, no money)
     void rdAdvance();                        // a race has gone by: projects come on
     void rdFinish(int d);                    // the project in `d` is done: its level into the car
+    // a project is never lost at the end of a season: it carries on. 0: done this season; else the round of
+    // next season it is done after (races: a project of that many races started now, -1: the one in `d`)
+    int rdCarryRound(int d, int races = -1) const;
     int rdTestDept(int st) const;            // the department a test station's test helps (-1: nothing in the works)
     bool canTest(int st) const;              // that project is running, and the station is unused since the last race
     bool runTest(int st, float boost = 0);   // a test day: that project a race forward, then (the simulator's

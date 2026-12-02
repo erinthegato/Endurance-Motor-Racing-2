@@ -1892,6 +1892,10 @@ void Game::screenCareer(Panel& P) {
             }
             money(m, sizeof m, in - out); snprintf(b, sizeof b, "Net %s%s", in - out >= 0 ? "+" : "", m); line(b, in - out >= 0 ? RGBA(120, 230, 120) : RGBA(255, 140, 110));
             if (c.seasonEndBonus) { money(m, sizeof m, c.seasonEndBonus); snprintf(b, sizeof b, "Season prize money +%s", m); line(b, GOLD); }
+            if (c.champ.over()) {   // the season is done: R&D in the works carries on (nothing is lost)
+                int carry = 0; for (int d = 0; d < RD_DEPTS; d++) if (c.rd[d].active >= 0) carry++;
+                if (carry) { snprintf(b, sizeof b, "R&D: %d project%s carr%s on into next season", carry, carry == 1 ? "" : "s", carry == 1 ? "ies" : "y"); line(b, RGBA(140, 200, 255), 0.6f); }
+            }
             // unpaid: who walked out (one line for the drivers, one for the sponsors)
             if (c.debt.lost & 3) {
                 char nm[2][24]; int k2 = 0;
@@ -2051,14 +2055,21 @@ void Game::screenCareer(Panel& P) {
                 snprintf(b, sizeof b, "%s level %d", p.research ? "Researching" : "Building", p.active + 1); line(b, GOLD, 0.64f);
                 int tot = p.research ? RD_RESEARCH_RACES : std::max(1, c.rdRaces(sel));
                 P.fill(222, y - 2, 236, 5, RGBA(40, 44, 54));
-                P.fill(222, y - 2, 236 * (1.0f - (float)p.left / (float)tot), 5, RGBA(80, 220, 90));
+                // (the build's length can change after it started -- the rules, the design office -- so the
+                // share done is kept inside 0..1; a negative width drew the bar backwards across the page)
+                P.fill(222, y - 2, 236 * clampf(1.0f - (float)p.left / (float)tot, 0, 1), 5, RGBA(80, 220, 90));
                 y += 9;
                 snprintf(b, sizeof b, "%d race%s to go", p.left, p.left == 1 ? "" : "s"); line(b, GOLD, 0.6f);
+                if (int nr = c.rdCarryRound(sel)) {   // (not lost: it carries on into the next season)
+                    snprintf(b, sizeof b, "Carries on: done after round %d", nr); line(b, RGBA(140, 200, 255), 0.58f);
+                    line("of next season (kept, not lost)", RGBA(140, 200, 255), 0.54f);
+                }
             } else if (lv >= UP_MAX) {
                 line("Top level reached", GOLD, 0.64f);
             } else {
                 money(m, sizeof m, c.rdCost(sel));
                 snprintf(b, sizeof b, "Build: %s, %d race%s", m, c.rdRaces(sel), c.rdRaces(sel) == 1 ? "" : "s"); line(b, WHITE, 0.6f);
+                if (int nr = c.rdCarryRound(sel, c.rdRaces(sel))) { snprintf(b, sizeof b, "(done after round %d next season)", nr); line(b, RGBA(140, 200, 255), 0.54f); }
                 money(m, sizeof m, c.rdResCost(sel));
                 snprintf(b, sizeof b, "Research first: %s, %d races", m, RD_RESEARCH_RACES); line(b, RGBA(140, 200, 255), 0.6f);
                 if (p.resLevel == lv) line("Researched: 55% off, a race less", RGBA(120, 230, 120), 0.58f);

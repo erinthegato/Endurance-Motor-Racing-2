@@ -223,6 +223,12 @@ void Career::rdFinish(int d) {
     p = RdProj();
 }
 
+int Career::rdCarryRound(int d, int races) const {
+    if (races < 0) { if (d < 0 || d >= RD_DEPTS || rd[d].active < 0) return 0; races = rd[d].left; }
+    int left = std::max(0, CHAMP_ROUND_COUNT - champ.round);   // the rounds still to run this season
+    return races <= left ? 0 : races - left;
+}
+
 // a race has gone by: every project comes on, and the test rigs are free again
 void Career::rdAdvance() {
     for (int i = 0; i < RDT_COUNT; i++) testUsed[i] = 0;

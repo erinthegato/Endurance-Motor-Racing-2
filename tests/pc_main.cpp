@@ -4195,6 +4195,43 @@ int main(int argc, char** argv) {
         printf("teamswap: %s\n", bad ? "FAILED" : "ok");
         return bad ? 1 : 0;
     }
+    if (mode == "rdcarry") {
+        // rdcarry <outdir|x>: an R&D project is never lost at the end of a season. Two rounds left, a five-race
+        // build: the page says it carries on, done after round 3 of next season; a new season keeps it, and
+        // three races later the level is in the car. A short one is done this season.
+        std::string out = argv[2]; bool shots = out != "x";
+        int bad = 0;
+        auto check = [&](bool okc, const char* what) { printf("rdcarry: %s %s\n", okc ? "ok  " : "FAIL", what); if (!okc) bad++; };
+        Career& c = g.career;
+        c.begin(2, ERA_GT3, 1, 5); g.careerMode = true; c.apply();
+        c.money = 50000;
+        for (int d = 0; d < RD_DEPTS; d++) c.rd[d] = RdProj();
+        c.champ.round = CHAMP_ROUND_COUNT - 2;
+        check(c.rdStart(RD_ENGINE, false) && c.rdStart(RD_AERO, false), "two builds started, two rounds left");
+        c.rd[RD_ENGINE].left = 5; c.rd[RD_AERO].left = 2;
+        printf("rdcarry: %d rounds, round %d next; engine %d left -> round %d, aero %d left -> %d\n", CHAMP_ROUND_COUNT, c.champ.round,
+               c.rd[RD_ENGINE].left, c.rdCarryRound(RD_ENGINE), c.rd[RD_AERO].left, c.rdCarryRound(RD_AERO));
+        check(c.rdCarryRound(RD_ENGINE) == 3, "five races, two left: done after round 3 of next season");
+        check(c.rdCarryRound(RD_AERO) == 0, "two races, two left: done this season");
+        check(c.rdCarryRound(RD_WEIGHT, 4) == 2 && c.rdCarryRound(RD_WEIGHT, 1) == 0, "a build not started yet: where it would land");
+        if (shots) {
+            g.screen = SCR_CAREER; g.careerPage = 3; g.sel = RD_ENGINE;
+            Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/rdcarry_page.ppm");
+        }
+        int eng = c.up[RD_ENGINE], aero = c.up[RD_AERO];
+        c.rdAdvance(); c.rdAdvance(); c.champ.round = CHAMP_ROUND_COUNT;   // the last two rounds run
+        check(c.up[RD_AERO] == aero + 1 && c.rd[RD_AERO].active < 0, "the short build done in the season");
+        check(c.rd[RD_ENGINE].active >= 0 && c.rd[RD_ENGINE].left == 3, "the season over: the engine build still on, 3 to go");
+        c.newSeason();
+        check(c.champ.round == 0 && c.rd[RD_ENGINE].active >= 0 && c.rd[RD_ENGINE].left == 3, "a new season: the build kept, not lost");
+        check(c.rdCarryRound(RD_ENGINE) == 0, "and now it is done this season");
+        c.rdAdvance(); c.rdAdvance();
+        check(c.rd[RD_ENGINE].active >= 0 && c.up[RD_ENGINE] == eng, "after rounds 1 and 2: not yet");
+        c.rdAdvance();
+        check(c.rd[RD_ENGINE].active < 0 && c.up[RD_ENGINE] == eng + 1, "after round 3: the level is in the car");
+        if (bad) printf("rdcarry: FAIL (%d bad)\n", bad); else printf("rdcarry: ok\n");
+        return bad ? 1 : 0;
+    }
     if (mode == "mgrhud") {
         // mgrhud <outdir|x>: we drive (cockpit view), stop, hand the car to a team-mate: then every manager view
         // (pit wall, TV, the dash) must show the manager's screens only -- nothing of the driving HUD left

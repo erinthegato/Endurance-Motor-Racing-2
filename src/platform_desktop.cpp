@@ -1483,16 +1483,21 @@ void stop() {
 }
 }
 
-// a folder next to the saves (photo mode's pictures): made if it is not there, and it is a folder
+// a folder next to the saves (photo mode's pictures): made if it is not there. The game's relative names
+// are mapped like every other file ("photos" is then next to settings.cfg, on Windows in the app's folder)
 bool makeFolder(const char* name) {
     if (!name || !name[0]) return false;
+    std::string p;
+    mapPath(name, p, 2);
 #ifdef _WIN32
-    if (CreateDirectoryA(name, nullptr)) return true;
+    if (CreateDirectoryW(widen(p).c_str(), nullptr)) return true;
+    struct _stat st;
+    return _wstat(widen(p).c_str(), &st) == 0 && (st.st_mode & _S_IFDIR) != 0;
 #else
-    if (mkdir(name, 0777) == 0) return true;
+    if (mkdir(p.c_str(), 0777) == 0) return true;
+    struct stat st;
+    return stat(p.c_str(), &st) == 0;   // (not made just now: whatever is already there is the folder, or the picture fails)
 #endif
-    struct stat st;                 // (not S_IFDIR: MinGW's stat header only calls it _S_IFDIR)
-    return stat(name, &st) == 0;    // (not made just now: whatever is already there is the folder, or the picture fails)
 }
 
 // ---------------------------------------------------------------- system

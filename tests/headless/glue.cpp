@@ -30,9 +30,11 @@ int readFrame(unsigned char* rgb, int w, int h, unsigned char, unsigned char, un
     }
     return w * h;
 }
-// the folder photo mode's pictures go in (tests/headless/SDL.h's stub has no folders: one in /tmp)
+// the folder photo mode's pictures go in (tests/headless/SDL.h's stub has no folders: the saves' folder
+// in /tmp, which its SDL_GetPrefPath makes)
 bool makeFolder(const char*) {
-    mkdir("/tmp/emr_headless_save/photos", 0777);
+    std::string p = std::string(SDL_GetPrefPath(nullptr, nullptr)) + "photos";
+    mkdir(p.c_str(), 0777);
     return true;
 }
 }

@@ -693,8 +693,15 @@ GLboolean savedScissor;
 void buildShadowMap() {
     if (getenv("EMR_NOSHADOW") || !loadShadowProcs()) { sys::log("shadows: off\n"); return; }
     GLint maxT = 0; glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxT);
-    shadowN = getenv("EMR_SHADOWMAP") ? atoi(getenv("EMR_SHADOWMAP")) : 4096;
+    // EMR_SHADOWMAP: the map's size. Anything that is not a size it can use (0, a typo, 3000, 99999) is
+    // rounded down to a power of two from 512 to 4096 and said in the log, instead of quietly turning the
+    // shadows off
+    const char* want = getenv("EMR_SHADOWMAP");
+    int asked = want ? atoi(want) : 4096;
+    shadowN = 512;
+    while (shadowN * 2 <= asked && shadowN < 4096) shadowN *= 2;
     while (shadowN > maxT && shadowN > 512) shadowN /= 2;
+    if (want && shadowN != asked) sys::log("shadows: EMR_SHADOWMAP=%s is not a size the map can use: %d instead\n", want, shadowN);
     glGenTextures(1, &shadowTex);
     glBindTexture(GL_TEXTURE_2D, shadowTex);
     glTexImage2D(GL_TEXTURE_2D, 0, 0x81A6 /*GL_DEPTH_COMPONENT24*/, shadowN, shadowN, 0, 0x1902 /*GL_DEPTH_COMPONENT*/, GL_UNSIGNED_INT, nullptr);
@@ -712,7 +719,12 @@ void buildShadowMap() {
     GLenum st = fb_CheckFramebufferStatus(0x8D40);
     fb_BindFramebuffer(0x8D40, 0);
     glDrawBuffer(GL_BACK); glReadBuffer(GL_BACK);
-    if (st != 0x8CD5 /*GL_FRAMEBUFFER_COMPLETE*/) { sys::log("shadows: framebuffer not complete (%x)\n", st); shadowFbo = 0; return; }
+    if (st != 0x8CD5 /*GL_FRAMEBUFFER_COMPLETE*/) {
+        // no shadows on this card: the depth texture (up to 64 MB of video memory at 4096) is given back
+        sys::log("shadows: framebuffer not complete (%x)\n", st);
+        glDeleteTextures(1, &shadowTex); shadowTex = 0; shadowFbo = 0;
+        return;
+    }
     // the map sits on texture unit 1 for good
     sh_ActiveTexture(0x84C1 /*GL_TEXTURE1*/);
     glBindTexture(GL_TEXTURE_2D, shadowTex);

@@ -109,6 +109,7 @@ jobs:
         run: |
           echo "::error title=windows build::$(grep -E "SDL2|OpenGL|ZLIB|CMake Error" build/CMakeCache.txt build/CMakeFiles/CMakeConfigureLog.yaml 2>/dev/null | head -4 | tr '\n' ' ')"
           echo "::error title=windows build::$(grep -E "error:|FAILED" /tmp/build.log | head -6 | tr '\n' ' ')"
+          echo "::error title=windows link::$(grep -E "undefined reference" /tmp/build.log | sed -E 's/.*undefined reference to //' | sort -u | head -12 | tr '\n' ' ')"
           grep -E "error:|FAILED|Error" /tmp/build.log | head -25
           exit 1
       - name: Package (program, game files and the DLLs it needs)
@@ -146,6 +147,8 @@ jobs:
         if: steps.build.outputs.linux-build-failed != '0'
         run: |
           echo "::error title=linux build::$(grep -E "error:|CMake Error" /tmp/build.log | head -8 | tr '\n' ' ')"
+          echo "::error title=linux link::$(grep -B1 -A0 -E "undefined reference" /tmp/build.log | head -8 | tr '\n' ' ')"
+          echo "::error title=linux link::$(grep -E "undefined reference" /tmp/build.log | sed -E 's/.*undefined reference to //' | sort -u | head -12 | tr '\n' ' ')"
           grep -E "error:|CMake Error" /tmp/build.log | head -25
           exit 1
 

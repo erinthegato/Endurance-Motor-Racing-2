@@ -2238,6 +2238,57 @@ int main(int argc, char** argv) {
         printf("%s: %s\n", tag, bad ? "FAIL" : "ok");
         return bad ? 1 : 0;
     }
+    if (mode == "pitpractice") {
+        // pitpractice <outdir|x>: main menu > PIT PRACTICE. The car in its box, alone; a stop of prompts (fuel,
+        // the jack, four wheels, the drop). One stop every prompt hit in its perfect band, one with none
+        // answered: the perfect one much quicker, the counts right, the best kept in pitbest.txt; X another
+        // stop, O back to the menu on PIT PRACTICE with the game's own settings.
+        std::string out = argv[2]; bool shots = out != "x";
+        int bad = 0;
+        auto check = [&](bool okc, const char* what) { printf("pitpractice: %s %s\n", okc ? "ok  " : "FAIL", what); if (!okc) bad++; };
+        remove("pitbest.txt");
+        g.set.track = 1; g.set.car = 0; g.set.opponents = 11;
+        RaceSettings before = g.set;
+        g.screen = SCR_TITLE; g.sel = 12; g.walkMenus = false;
+        press(g, &Pad::cross);
+        { Pad z{}; g.frame(1.0f / 60, z); }
+        check(g.pitPractice && g.screen == SCR_RACE && g.raceLoaded && g.race.cars.size() == 1, "PIT PRACTICE: the circuit, our car alone");
+        check(g.race.player().pit == PIT_STOP && g.race.qte.on, "the car in its box, the first prompt up");
+        // a stop: answer each prompt (perfectly, or not at all)
+        auto stop = [&](bool perfect, const char* shotName) {
+            bool shotDone = false;
+            for (int f = 0; f < 60 * 90 && !g.ppShowing; f++) {
+                PitQte& q = g.race.qte;
+                if (perfect && q.on && q.waiting && q.pos >= q.p0 + 0.005f && q.pos <= q.p1 - 0.005f) {
+                    g.race.qtePress(q.button);
+                    if (shots && shotName && !shotDone && q.idx >= 2) { shot(g, out + "/" + shotName); shotDone = true; }
+                }
+                if (shots && shotName && !perfect && !shotDone && q.on && q.waiting && q.pos > 0.3f) { shot(g, out + "/" + shotName); shotDone = true; }
+                Pad z{}; g.frame(1.0f / 60, z);
+            }
+        };
+        stop(true, "pitpractice_prompt.ppm");
+        check(g.ppShowing && g.ppCount == 1, "the stop done: its card");
+        printf("pitpractice: perfect stop %.2f s (%d perfect, %d good, %d fumbled)\n", g.ppLast, g.ppPerfect, g.ppGood, g.ppMiss);
+        check(g.ppPerfect == 7 && g.ppMiss == 0, "seven jobs, all perfect");
+        float perfectT = g.ppLast;
+        check(g.ppNewBest && fabsf(g.ppAllBest - perfectT) < 1e-3f, "the first stop is the best yet");
+        { FILE* f = fopen("pitbest.txt", "rb"); float v = 0; bool okf = f && fscanf(f, "%f", &v) == 1; if (f) fclose(f); check(okf && fabsf(v - perfectT) < 0.01f, "the best kept in pitbest.txt"); }
+        if (shots) { Pad z{}; g.frame(1.0f / 60, z); shot(g, out + "/pitpractice_card.ppm"); }
+        press(g, &Pad::cross);
+        check(!g.ppShowing && g.race.player().pit == PIT_STOP && g.race.qte.on, "X: the next stop, back in the box");
+        stop(false, nullptr);
+        printf("pitpractice: no answers %.2f s (%d fumbled)\n", g.ppLast, g.ppMiss);
+        check(g.ppCount == 2 && g.ppMiss == 7 && g.ppLast > perfectT + 5, "nothing answered: every job fumbled, much slower");
+        check(!g.ppNewBest && fabsf(g.ppBest - perfectT) < 1e-3f, "the best stays the perfect one");
+        press(g, &Pad::circle);
+        check(!g.pitPractice && !g.raceLoaded && g.screen == SCR_TITLE && g.sel == 12, "O: back to the menu on PIT PRACTICE");
+        check(g.set.opponents == before.opponents && g.set.track == before.track, "the game's own settings back");
+        if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/pitpractice_menu.ppm"); }
+        remove("pitbest.txt");
+        if (bad) printf("pitpractice: FAIL (%d bad)\n", bad); else printf("pitpractice: ok\n");
+        return bad ? 1 : 0;
+    }
     if (mode == "simrun") {
         // simrun <outdir|x>: the R&D simulator's quali run. X at the simulator: the next round's circuit, alone,
         // straight onto the timed lap with its gates. The AI drives our car round (it keeps to the racing line,

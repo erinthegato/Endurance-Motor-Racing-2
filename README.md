@@ -126,6 +126,10 @@ endurance racing of the original EMR put back. Not for distribution.
   telemetry strip starts hidden, the gaps panel shows on the Vita.) The old HUD-mode button (a tap on the
   screen / H) is gone; settings files from earlier versions still load, their light / telemetry HUD
   carried over as hidden / shown elements.
+* **Pit stop practice** (main menu > PIT PRACTICE): your car in its box on the circuit of the last race you set
+  up, nobody else out. Each stop is the manual pit stop's prompts -- a splash of fuel, the jack, four wheels,
+  the drop -- timed from the first prompt to the drop; a card after each shows the time, your best and how
+  many jobs were perfect, good or fumbled. X another stop, O back. The best ever is kept in `pitbest.txt`.
 * **Photo album** (main menu > PHOTOS, or TRIANGLE in photo mode): the pictures photo mode saved, the newest
   first; LEFT / RIGHT (or L / R) for the next one, O back.
 * **Captions** (Settings > Sound > Captions): every voice line's words at the bottom of the screen -- the team

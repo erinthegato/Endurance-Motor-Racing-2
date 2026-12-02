@@ -149,6 +149,7 @@ void Game::sessionFinish(Session ses) {
     if (mgrMode && ses == SES_RACE && !ttMode && !aiDrivesPlayer) { race.startManager(); mgrCam = 0; mgrSel = 0; mgrRow = 0; }
     screen = SCR_RACE;
     if (simRun) { simBegin(); return; }         // the R&D simulator's run: straight onto the timed lap, no garage
+    if (pitPractice) { ppSetup(); return; }     // pit stop practice: the car into its box
     if (ses != SES_RACE && !aiDrivesPlayer) {
         // practice and qualifying start in the garage, at the diagnostics computer
         race.toGarage();
@@ -161,6 +162,7 @@ void Game::leaveRace() {
     menuCamInit = false;
     // a simulator run left any other way (quit from the pause menu): called off, the game's own settings back
     if (simRun && !simFinished) { simRun = false; ttMode = false; set = simSavedSet; careerMode = simSavedCareer; race.simGates.clear(); }
+    if (pitPractice) { pitPractice = false; ppShowing = false; set = ppSaved; }   // (pit practice left from the pause menu)
     sound::silence(); sound::stopEffects();
     sound::loop(0, nullptr, 0); sound::loop(1, nullptr, 0);
     sound::freeEffects();         // radio calls, thunder, rain, pit sounds: loaded again when needed
@@ -1039,6 +1041,7 @@ void Game::update(float dt, const Pad& p) {
                 showYaw = 0.6f; showDist = 5.2f; showSpin = true;
             } else if (sel == 9) { screen = SCR_HQ; hqSel = era; hqArrive = 1; walker.scene = -1; t = 0; }   // the headquarters, the floor above the garages
             else if (sel == 11) photosOpen(SCR_TITLE);
+            else if (sel == 12) startPitPractice();
             else if (sel == 10) { screen = SCR_RECORDS; recFrom = SCR_TITLE; recTrack = set.track; recSes = 0; recCls = era; }
         }
         break;
@@ -1209,7 +1212,9 @@ void Game::update(float dt, const Pad& p) {
         break;
     }
     case SCR_RACE:
+        if (pitPractice && ppShowing) { ppUpdate(p); break; }   // (the stop's card: X again, O out)
         updateRace(dt, p);
+        if (pitPractice && screen == SCR_RACE) ppUpdate(p);
         if (simRun && screen == SCR_RACE) simUpdate();
         break;
     case SCR_SIMRES:
@@ -2292,6 +2297,100 @@ bool Game::photoSave() {
         return true;
     }
     return false;
+}
+
+// ------------------------------------------------------------------ pit stop practice
+// The manual pit stop (Race::pitStopManual: a prompt per job, a marker running across a bar, X / O / SQUARE
+// / TRIANGLE in the green for a good job, in the bright middle for a perfect one) on its own, as often as you
+// like: the car sits in its box on the circuit of the last race set up, nobody else out. Each stop is a
+// splash of fuel, the jack, the four wheels and the drop, timed from the first prompt to the drop.
+void Game::startPitPractice() {
+    ppSaved = set;
+    RaceSettings s = set;
+    if (s.car < 0 || s.car >= CAR_PICK) s.car = 0;
+    s.opponents = 0; s.weather = WX_DRY; s.weekend = false; s.laps = 99; s.raceMin = 0;
+    s.manualPits = true; s.career = false; s.timeTrial = false; s.startType = START_STANDING;
+    set = s;
+    pitPractice = true; ppShowing = false; ppCount = 0; ppBest = 0; ppNewBest = false;
+    ppAllBest = 0;
+    if (FILE* f = fopen("pitbest.txt", "rb")) { if (fscanf(f, "%f", &ppAllBest) != 1) ppAllBest = 0; fclose(f); }
+    ttMode = false;
+    startSession(SES_RACE);
+}
+
+void Game::ppSetup() {
+    race.countdown = 0; race.formation = false;
+    race.launch = Race::Launch();         // (no standing start to make: the launch helper stays off)
+    ppNext();
+}
+
+void Game::ppNext() {
+    if (!raceLoaded || race.cars.empty()) return;
+    Car& c = race.player();
+    // into the box, stopped, a stop's worth of work to do
+    c.plan = PitPlan(); c.plan.tyres = true; c.plan.repair = false; c.plan.swapDriver = false; c.plan.aiDrives = false;
+    c.fuel = 0.85f; c.plan.fuel = 1.0f;
+    for (float& d : c.dmg) d = 0;
+    c.s = race.boxS(c); c.d = race.boxD; c.v = 0; c.yaw = 0; c.lift = 0;
+    c.pit = PIT_STOP; c.pitPhase = 0; c.pitTimer = 0; c.pitTotal = 0;
+    race.qte = PitQte();
+    race.timeAccel = 1;
+    ppShowing = false;
+    screen = SCR_RACE;
+}
+
+void Game::ppUpdate(const Pad& p) {
+    if (!raceLoaded || race.cars.empty()) return;
+    Car& c = race.player();
+    if (!ppShowing) {
+        // the drop: the stop is done (the crew lets the car go)
+        if (c.pit == PIT_STOP || race.qte.on) return;
+        ppShowing = true; ppCount++;
+        ppLast = c.pitTotal;
+        race.msgs.clear();                // (the race's own "Stop 1: ..." line: the card says it)
+        ppPerfect = race.qte.perfect; ppGood = race.qte.good; ppMiss = race.qte.miss;
+        if (ppBest <= 0 || ppLast < ppBest) ppBest = ppLast;
+        ppNewBest = ppAllBest <= 0 || ppLast < ppAllBest;
+        if (ppNewBest) {
+            ppAllBest = ppLast;
+            if (FILE* f = fopen("pitbest.txt", "wb")) { fprintf(f, "%.3f\n", ppAllBest); fclose(f); }
+        }
+        c.v = 0;
+        return;
+    }
+    c.v = 0;                              // (held at the box while the card is up)
+    if (pressed(p, &Pad::cross)) { ppNext(); return; }
+    if (pressed(p, &Pad::circle) || pressed(p, &Pad::start)) ppQuit();
+}
+
+void Game::ppQuit() {
+    leaveRace();                          // (puts the game's own settings back)
+    screen = SCR_TITLE; sel = 12; t = 0;
+}
+
+void Game::drawPitPractice() {
+    if (!pitPractice || screen != SCR_RACE || !raceLoaded) return;
+    gfx::setDepthTest(false); gfx::setBlend(true); gfx::bindTexture(nullptr);
+    char b[96];
+    if (!ppShowing) {
+        snprintf(b, sizeof b, "PIT PRACTICE   stop %d", ppCount + 1);
+        gfx::drawFill2D(SCREEN_W / 2 - 80, 44, 160, 14, RGBA(0, 0, 0, 170));
+        R.font.drawCentre(SCREEN_W / 2, 46, b, ACC, 0.62f);
+    } else {
+        float x = SCREEN_W / 2 - 130, y = 70, w = 260, h = 120;
+        gfx::drawFill2D(x, y, w, h, RGBA(10, 14, 22, 235));
+        gfx::drawFill2D(x, y, w, 2, ACC);
+        snprintf(b, sizeof b, "STOP %d:  %.1f s", ppCount, ppLast);
+        R.font.drawCentre(SCREEN_W / 2, y + 10, b, WHITE, 1.1f);
+        if (ppNewBest) R.font.drawCentre(SCREEN_W / 2, y + 34, "NEW BEST", GOLD, 0.8f);
+        else { snprintf(b, sizeof b, "best %.1f s", ppAllBest); R.font.drawCentre(SCREEN_W / 2, y + 34, b, DIM, 0.75f); }
+        snprintf(b, sizeof b, "%d perfect   %d good   %d fumbled", ppPerfect, ppGood, ppMiss);
+        R.font.drawCentre(SCREEN_W / 2, y + 56, b, ppMiss ? RGBA(255, 200, 80) : RGBA(80, 255, 130), 0.72f);
+        snprintf(b, sizeof b, "this go: %d stop%s, best %.1f s", ppCount, ppCount == 1 ? "" : "s", ppBest);
+        R.font.drawCentre(SCREEN_W / 2, y + 76, b, DIM, 0.62f);
+        R.font.drawCentre(SCREEN_W / 2, y + 100, "X  another stop      O  back to the menu", WHITE, 0.62f);
+    }
+    gfx::setBlend(false); gfx::setDepthTest(true);
 }
 
 // ------------------------------------------------------------------ the photo album

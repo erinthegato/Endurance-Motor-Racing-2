@@ -21,8 +21,8 @@ enum { OC_SOUND = 0, OC_DISPLAY, OC_CAMERA, OC_CONTROLS, OC_REALISM, OC_BACK, OP
 static const char* const OPT_CAT_NAME[OPT_CATS] = {"Sound", "Display and performance", "Camera and cockpit", "Controls", "Car realism", "Back"};
 //   // Controls page rows (0..ACT_COUNT-1: buttons)
 // the main menu (after the era is picked at headquarters): ids 8 showroom, 9 back to headquarters
-static const int TITLE_N = 12;
-static const int TITLE_ORDER[TITLE_N] = {0, 6, 1, 2, 8, 3, 7, 10, 11, 4, 5, 9};   // 7: trophies, 10: records, 11: photos
+static const int TITLE_N = 13;
+static const int TITLE_ORDER[TITLE_N] = {0, 6, 12, 1, 2, 8, 3, 7, 10, 11, 4, 5, 9};   // 7: trophies, 10: records, 11: photos, 12: pit practice
 // pause menu: item ids in the order shown (7 replay, 8 photo mode)
 static const int PAUSE_N = 10;
 static const int PAUSE_ORDER[PAUSE_N] = {0, 1, 2, 9, 7, 8, 3, 4, 5, 6};   // 9: customise HUD
@@ -130,6 +130,19 @@ struct Game {
     void simEnd(bool done);              // done: the lap was driven (the result goes to R&D); else called off
     void drawSimHud();
     void drawSimResult();
+    // pit stop practice (game.cpp, main menu > PIT PRACTICE): the car in its box on the circuit of the last
+    // race set up, alone; a stop (a splash of fuel, the jack, four wheels, the drop) with the manual stop's
+    // button prompts, timed; again and again, the best kept in pitbest.txt
+    bool pitPractice = false, ppShowing = false;
+    RaceSettings ppSaved;
+    int ppCount = 0, ppPerfect = 0, ppGood = 0, ppMiss = 0;
+    float ppLast = 0, ppBest = 0, ppAllBest = 0; bool ppNewBest = false;
+    void startPitPractice();
+    void ppSetup();                       // loaded: no countdown, the car into its box
+    void ppNext();                        // the next stop
+    void ppUpdate(const Pad& p);          // a stop done: the card; X again, O out
+    void ppQuit();
+    void drawPitPractice();
     void photosOpen(Screen from);
     bool photosShow(int idx);
     void updatePhotos(int dx, bool back);
@@ -395,7 +408,7 @@ private:
     // trophies: what happened in this race (see checkRaceTrophies)
     int gridPos = 0; bool sawNight = false; bool qteWasOn = false;
     void checkRaceTrophies();
-    void finishFrame() { trophies.draw(R); drawSimHud(); drawCaption(); drawRestore(); gfx::endFrame(); }
+    void finishFrame() { trophies.draw(R); drawSimHud(); drawPitPractice(); drawCaption(); drawRestore(); gfx::endFrame(); }
     void drawRestore();   // overlays shown on every screen, then present
     void screenOptions(Panel& P);
     void screenControls(Panel& P);

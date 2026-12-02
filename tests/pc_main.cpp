@@ -253,6 +253,14 @@ int main(int argc, char** argv) {
         bool through = g.screen != SCR_HQ || g.walker.x > 6.20f;
         printf("glass parapet: %s (screen %d, at %.2f %.2f)\n", through ? "FAILED" : "ok (solid)", (int)g.screen, g.walker.x, g.walker.y);
         if (through) return 1;
+        // and pushing at the glass says where the way down is (the arrow on the floor points the same way)
+        bool hint = g.noteT > 0 && strstr(g.note, "way down") != nullptr;
+        printf("glass hint: %s (\"%s\")\n", hint ? "ok" : "FAILED", g.note);
+        if (hint) shot("hqwalk_glass_hint");
+        if (!hint) return 1;
+        g.noteT = 0; g.note[0] = 0;
+        g.walker.place(3.80f, -1.40f, 0.0f); g.walker.camPitch = -0.35f;   // (looking at the arrow on the floor)
+        for (int i = 0; i < 8; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_arrow");
         // down the stairs: walk in at the open end of the flight, and you are on the garage landing
         g.walker.place(6.60f, -2.10f, 0.0f);         // at the top of the flight, the open end
         for (int i = 0; i < 8; i++) { Pad q{}; g.frame(1.0f / 30, q); }

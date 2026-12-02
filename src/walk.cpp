@@ -461,6 +461,13 @@ void Game::updateWalkHQ(float dt, const Pad& p) {
     // that opens onto the room is the room geometry's business (stairwell.h), so the trigger is the same
     // numbers the well is drawn from: anywhere by the stairs takes you down
     bool intoStairs = stair::atTop(walker.x, walker.y);
+    // walking into the glass parapet (it is solid): one line says where the way down is, instead of the
+    // walker just stopping there -- the arrow on the floor points the same way
+    {
+        float glassX = stair::X0 + stair::RAIL - stair::PARAPET * 0.5f;
+        bool atGlass = walker.moving && walker.x > glassX - 0.45f && walker.y > stair::Y0 + stair::OPEN && walker.y < stair::Y1;
+        if (atGlass && noteT <= 0) { snprintf(note, sizeof note, "The way down is at the near end of the stairs"); noteT = 3.0f; }
+    }
     if (use && t > 0.3f) {
         int id = walker.stations[walker.nearSt].id;
         if (id == WST_COMPUTER) {

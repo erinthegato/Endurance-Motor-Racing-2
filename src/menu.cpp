@@ -2249,6 +2249,15 @@ void buildHQ() {
         } else
             hqQuad(V3(-W, y - 0.004f, 0.001f), V3(W, y - 0.004f, 0.001f), V3(W, y + 0.004f, 0.001f), V3(-W, y + 0.004f, 0.001f), joint, joint);
     }
+    // the way down, painted on the floor: an orange arrow on the tiles in front of the open end of the well,
+    // pointing into it (the parapet beyond it is solid glass, and people walked into it looking for the
+    // stairs). From stairwell.h only: it sits wherever the open end is
+    {
+        const u32 paint = RGBA(255, 150, 40);
+        float cy = SWY0 + stair::OPEN * 0.5f, tip = SWX0 - 0.18f, base = SWX0 - 0.62f, tail = SWX0 - 1.50f;
+        hqQuad(V3(tail, cy - 0.09f, 0.003f), V3(base, cy - 0.09f, 0.003f), V3(base, cy + 0.09f, 0.003f), V3(tail, cy + 0.09f, 0.003f), paint, paint);   // the shaft
+        hqQuad(V3(base, cy - 0.32f, 0.003f), V3(tip, cy - 0.005f, 0.003f), V3(tip, cy + 0.005f, 0.003f), V3(base, cy + 0.32f, 0.003f), paint, paint);   // the head
+    }
     // soft shadows so the white room still reads as a room (under the desk, the bench and the plinth)
     hqQuad(V3(-1.90f, -0.24f, 0.004f), V3(1.90f, -0.24f, 0.004f), V3(1.90f, 1.40f, 0.004f), V3(-1.90f, 1.40f, 0.004f), RGBA(226, 229, 233), RGBA(222, 225, 229));
     hqQuad(V3(-7.34f, -2.84f, 0.004f), V3(-6.58f, -2.84f, 0.004f), V3(-6.58f, 1.84f, 0.004f), V3(-7.34f, 1.84f, 0.004f), RGBA(228, 231, 235), RGBA(225, 228, 232));

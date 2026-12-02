@@ -486,10 +486,12 @@ void Game::drawWalkHQ(const V3& eye, const V3& fwd) {
     auto line = [&](float y, const char* s, float size, u32 col) { R.text3D(mon * M4::translate(V3(0, y, 0.006f)), s, size, col, true); };
     if (!hqMenu) {
         line(0.155f, "TEAM HEADQUARTERS", 0.050f, W_GOLD);
-        line(0.082f, "YOUR CLASS", 0.036f, W_DIM);
-        line(-0.012f, ERA_SHORT[era], 0.150f, W_WHITE);
-        line(-0.100f, TRACKS[set.track % TRACK_COUNT].name, 0.042f, W_DIM);
-        line(-0.152f, "X  SETTINGS", 0.046f, W_ACC);
+        // (the small lines bigger and brighter than before: at the Vita's size, from where you stand, the
+        // track's name was too faint to read)
+        line(0.090f, "YOUR CLASS", 0.046f, RGBA(215, 222, 232));
+        line(-0.008f, ERA_SHORT[era], 0.140f, W_WHITE);
+        line(-0.088f, TRACKS[set.track % TRACK_COUNT].name, 0.054f, RGBA(225, 232, 242));
+        line(-0.140f, "X  SETTINGS", 0.046f, W_ACC);
     } else {
         // the settings, and only the settings (the class is not chosen here)
         line(0.150f, "TEAM COMPUTER", 0.046f, W_GOLD);

@@ -82,11 +82,16 @@ endurance racing of the original EMR put back. Not for distribution.
   bench (the engine shaking on its cart, the extractor pulling). Each rig runs one test day between races:
   it brings that department's project a race forward, so a level can even be finished at the rigs. The
   office desk opens the project page; O there puts you back on the floor.
+* **Footsteps** on foot everywhere (headquarters, the garage level, the R&D building, the pit garage): one as
+  each foot lands, three takes so it doesn't repeat, a little louder running; the stairs have a run of steps
+  going down or up as you change floor. Made in code: `tools/sfx/make_ui_sfx.py`.
 * **The simulator's quali run**: X at the simulator puts you on a timed lap of the next round's circuit, in
   your car, alone and dry. Twelve gates stand across the racing line round the lap (the next one blue);
   each one you drive through makes the research 5 % faster, up to 50 %. When the lap is done the project
   with the most races to go gets the test day, then that share of the races it still has comes off
-  (rounded). Ending the run early calls it off, and the simulator stays free to try again.
+  (rounded). Ending the run early calls it off, and the simulator stays free to try again. A chime for each
+  gate driven through, a low buzz for one missed; the best simulator lap at each circuit is kept
+  (`simbest.txt`) and shown on the result screen.
 * **Race lengths**: laps, the real distance, timed races (10 min to 6 h standing for the event's real
   length), or **Full length (real time)**: the real 6 / 8 / 24 hours (Qatar's 1812 km in up to 10 h),
   in the championship too (save and resume).

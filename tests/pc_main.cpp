@@ -2238,6 +2238,35 @@ int main(int argc, char** argv) {
         printf("%s: %s\n", tag, bad ? "FAIL" : "ok");
         return bad ? 1 : 0;
     }
+    if (mode == "footsteps") {
+        // footsteps x: on foot, a footstep as each foot lands: walking three seconds (about five strides) plays
+        // several, standing still none, running faster than walking; the stairs play their run of steps
+        int bad = 0;
+        auto check = [&](bool okc, const char* what) { printf("footsteps: %s %s\n", okc ? "ok  " : "FAIL", what); if (!okc) bad++; };
+        g.walkMenus = true; g.screen = SCR_HQ; g.hqChosen = true; g.hqMenu = false; g.walker.scene = -1;
+        { Pad z{}; for (int i = 0; i < 10; i++) g.frame(1.0f / 30, z); }
+        g.walker.place(0.0f, 0.0f, 0.0f);
+        int s0 = sound::playedCount("step_");
+        { Pad z{}; for (int i = 0; i < 60; i++) g.frame(1.0f / 30, z); }
+        check(sound::playedCount("step_") == s0, "standing still: no footsteps");
+        int a = sound::playedCount("step_");
+        g.walker.place(-2.0f, -2.0f, 0.0f);
+        { Pad q{}; q.stickY = -1; for (int i = 0; i < 90; i++) g.frame(1.0f / 30, q); }
+        printf("footsteps: walker from (-2, -2) to (%.2f, %.2f), screen %d\n", g.walker.x, g.walker.y, (int)g.screen);
+        int walked = sound::playedCount("step_") - a;
+        printf("footsteps: walking 3 s: %d steps\n", walked);
+        check(walked >= 3 && walked <= 12, "walking 3 s: a footstep as each foot lands");
+        // the stairs: into the stairwell, its run of steps
+        int d0 = sound::playedCount("hq_stairs_down");
+        g.walker.place(5.05f, -3.25f, 1.010f);
+        { Pad q{}; q.stickY = -1; for (int i = 0; i < 60 && g.screen == SCR_HQ; i++) g.frame(1.0f / 30, q); }
+        check(g.screen == SCR_HALL && sound::playedCount("hq_stairs_down") == d0 + 1, "down the stairs: the steps going down");
+        int u0 = sound::playedCount("hq_stairs_up");
+        press(g, &Pad::circle);
+        check(g.screen == SCR_HQ && sound::playedCount("hq_stairs_up") == u0 + 1, "O: up the stairs, the steps going up");
+        if (bad) printf("footsteps: FAIL (%d bad)\n", bad); else printf("footsteps: ok\n");
+        return bad ? 1 : 0;
+    }
     if (mode == "layouts") {
         // layouts <outdir|x>: Customise HUD > LAYOUTS (SELECT): save the layout into Race, change it, put Race
         // back; Minimal before it is saved is the lean one; the slots kept in settings.cfg. Then Settings >
@@ -2415,6 +2444,7 @@ int main(int argc, char** argv) {
             Career k3 = c; k3.runTest(RDT_SIM, 0.25f);
             check(k3.rd[RD_ENGINE].left == 6, "25 %: 8 left, 2 off (6)");
         }
+        remove("simbest.txt");
         // into the R&D hall, to the simulator, X
         g.screen = SCR_RND; g.walker.scene = -1;
         { Pad z{}; g.frame(1.0f / 30, z); }
@@ -2446,6 +2476,11 @@ int main(int argc, char** argv) {
         check(g.simDept == RD_ENGINE && c.rd[RD_ENGINE].left == expect && g.simLeftAfter == expect, "the engine project: the test day and the boost off");
         check(c.testUsed[RDT_SIM] && !c.canTest(RDT_SIM), "the simulator is used until the next race");
         check(g.set.timeTrial == false && !g.ttMode && g.careerMode, "the game's own settings back");
+        // the best simulator lap here: the first one is it, kept in simbest.txt
+        { int gts = 0; float best = g.simBestAt(round, &gts);
+          check(g.simLapBad || (g.simNewBest && fabsf(best - g.simLap) < 0.01f && gts == g.simHit), "the first lap here is the best, kept in simbest.txt");
+          g.simKeepBest((round + 1) % TRACK_COUNT, 99.5f, 7);
+          check(fabsf(g.simBestAt(round) - best) < 0.01f && fabsf(g.simBestAt((round + 1) % TRACK_COUNT) - 99.5f) < 0.01f, "each circuit its own best"); }
         if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/simrun_result.ppm"); }
         press(g, &Pad::cross);
         { Pad z{}; g.frame(1.0f / 30, z); }
@@ -2462,6 +2497,8 @@ int main(int argc, char** argv) {
         press(g, &Pad::cross);
         { Pad z{}; g.frame(1.0f / 30, z); }
         check(!g.simRun && g.screen == SCR_RND && c.rd[RD_ENGINE].left == before && c.canTest(RDT_SIM), "ended early: called off, nothing changed, the rig still free");
+        check(!g.simNewBest, "a called-off run is no best");
+        remove("simbest.txt");
         if (bad) printf("simrun: FAIL (%d bad)\n", bad); else printf("simrun: ok\n");
         return bad ? 1 : 0;
     }

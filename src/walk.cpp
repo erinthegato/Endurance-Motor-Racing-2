@@ -120,8 +120,15 @@ bool Walker::update(float dt, const Pad& p, const Pad& prev) {
     yaw = camYaw;                                          // (the body turns with the head)
     // the stride: a walk ~0.9 cycles a second, a run ~1.4 (longer steps)
     float cycle = sp <= WALK ? 1.55f : 1.55f + (sp - WALK) * 0.57f;
+    float phaseWas = phase;
     if (sp > 0.05f) phase += sp / cycle * 2 * PI_ * dt;
     else { float rest = roundf(phase / PI_) * PI_; phase += (rest - phase) * fminf(1, dt * 8); }
+    // a footstep each time a foot lands (twice a stride), one of three takes, a little louder running
+    if (sp > 0.05f && floorf(phase / PI_) > floorf(phaseWas / PI_)) {
+        static const char* STEP[3] = {"step_1", "step_2", "step_3"};
+        static int k = 0; k = (k + 1 + (int)(phase * 7) % 2) % 3;
+        sound::play(STEP[k], sp > WALK + 0.5f ? 0.42f : 0.28f, 0);
+    }
     float w = clampW(sp / WALK, 0, 1), r = clampW((sp - WALK) / (RUN - WALK), 0, 1);
     bob = (0.022f * w + 0.045f * r) * (0.5f - fabsf(sinf(phase)));
     z += (floorAt(x, y) - z) * fminf(1, dt * 12);
@@ -478,6 +485,7 @@ void Game::updateWalkHQ(float dt, const Pad& p) {
         if (id == WST_STAIRS) intoStairs = true;
     }
     if (intoStairs) {
+        sound::play("hq_stairs_down", 0.8f, 0);   // (the flight is not walked: its steps are heard on the way)
         hallArrive = 0; screen = SCR_HALL; walker.scene = -1; t = 0; idle = 0;
         note[0] = 0; noteT = 0; hqSay("hall", "Garage level. Hypercars to the left, GT3 to the right.");
         return;
@@ -594,6 +602,7 @@ void Game::updateWalkHall(float dt, const Pad& p) {
     }
     if (pressed(p, &Pad::circle)) upStairs = true;                 // O: upstairs too
     if (upStairs) {
+        sound::play("hq_stairs_up", 0.8f, 0);
         screen = SCR_HQ; walker.scene = -1; t = 0; idle = 0; hqArrive = 1;
         note[0] = 0; noteT = 0; hqSay("office", "The stairs on your right go down to the garages.");
         return;
@@ -1057,6 +1066,7 @@ void Game::simUpdate() {
         bool in = fabsf(me.d - g.d) <= Race::SIM_GATE_HW;
         g.state = in ? 1 : 2;
         if (in) simHit++;
+        sound::play(in ? "sim_gate" : "sim_miss", in ? 0.75f : 0.6f, 0);
     }
     if (into >= race.track.length) {      // the line: the lap is done
         simLap = me.lastLap; simLapBad = race.lapInvalid || me.lastLap <= 0;
@@ -1064,9 +1074,38 @@ void Game::simUpdate() {
     }
 }
 
+// the best simulator lap at each circuit (simbest.txt: "<track id> <seconds> <gates>" a line each); a lap off
+// the track does not count
+float Game::simBestAt(int track, int* gates) {
+    float best = 0;
+    if (FILE* f = fopen("simbest.txt", "rb")) {
+        char id[32]; float s; int gt;
+        while (fscanf(f, "%31s %f %d", id, &s, &gt) == 3)
+            if (!strcmp(id, TRACKS[track % TRACK_COUNT].id) && s > 0 && (best <= 0 || s < best)) { best = s; if (gates) *gates = gt; }
+        fclose(f);
+    }
+    return best;
+}
+
+void Game::simKeepBest(int track, float lap, int gates) {
+    std::vector<std::string> lines;
+    if (FILE* f = fopen("simbest.txt", "rb")) {
+        char id[32]; float s; int gt;
+        while (fscanf(f, "%31s %f %d", id, &s, &gt) == 3)
+            if (strcmp(id, TRACKS[track % TRACK_COUNT].id)) { char l[80]; snprintf(l, sizeof l, "%s %.3f %d", id, s, gt); lines.push_back(l); }
+        fclose(f);
+    }
+    char l[80]; snprintf(l, sizeof l, "%s %.3f %d", TRACKS[track % TRACK_COUNT].id, lap, gates); lines.push_back(l);
+    if (FILE* f = fopen("simbest.txt", "wb")) { for (auto& s : lines) fprintf(f, "%s\n", s.c_str()); fclose(f); }
+}
+
 void Game::simEnd(bool done) {
     if (!simRun) return;
     simFinished = true; simDone = done;
+    // the lap against this circuit's best (a valid lap only)
+    simTrack = set.track; simNewBest = false;
+    simPrevBest = simBestAt(simTrack);
+    if (done && !simLapBad && simLap > 0 && (simPrevBest <= 0 || simLap < simPrevBest)) { simNewBest = true; simKeepBest(simTrack, simLap, simHit); }
     simBoost = std::min(SIM_BOOST_MAX, simHit * SIM_GATE_BOOST);
     if (done && career.active && career.canTest(RDT_SIM)) {
         simDept = career.rdTestDept(RDT_SIM);
@@ -1107,10 +1146,13 @@ void Game::drawSimResult() {
     gfx::drawFill2D(0, 22, SCREEN_W, 2, RGBA(60, 220, 255));
     R.font.drawCentre(SCREEN_W / 2, 30, "SIMULATOR: QUALI RUN", RGBA(110, 230, 255), 1.0f);
     char b[96];
-    const char* trk = TRACKS[career.champ.roundSettings().track % TRACK_COUNT].name;
+    const char* trk = TRACKS[simTrack % TRACK_COUNT].name;
     if (simLapBad) snprintf(b, sizeof b, "%s   lap invalid (off the track)", trk);
     else { char tm[16]; formatTime(tm, simLap); snprintf(b, sizeof b, "%s   lap %s", trk, tm); }
-    R.font.drawCentre(SCREEN_W / 2, 56, b, W_WHITE, 0.7f);
+    R.font.drawCentre(SCREEN_W / 2, 50, b, W_WHITE, 0.7f);
+    // the best simulator lap here
+    if (simNewBest) R.font.drawCentre(SCREEN_W / 2, 64, simPrevBest > 0 ? "NEW BEST SIMULATOR LAP HERE" : "FIRST SIMULATOR LAP HERE: THE ONE TO BEAT", W_GOLD, 0.6f);
+    else if (simPrevBest > 0) { char tm[16]; formatTime(tm, simPrevBest); snprintf(b, sizeof b, "best here %s", tm); R.font.drawCentre(SCREEN_W / 2, 64, b, W_DIM, 0.6f); }
     // the gates: one box each, green when driven through
     float bw = 22, gap = 6, x0 = SCREEN_W / 2 - (SIM_GATES * (bw + gap) - gap) / 2;
     for (int i = 0; i < SIM_GATES; i++)

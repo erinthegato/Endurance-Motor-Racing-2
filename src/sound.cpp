@@ -550,7 +550,19 @@ void paddockSpeakers() {
 void setMaster(float m) { master = m; }
 void setVolumes(float music, float engine, float sfx, float radio) { volMusic = music; volEngine = engine; volSfx = sfx; volRadio = radio; }
 
+static struct { char name[24]; int n; } playLog[16]; static int playLogN = 0;
+int playedCount(const char* prefix) {
+    int n = 0, L = (int)strlen(prefix);
+    for (int i = 0; i < playLogN; i++) if (!strncmp(playLog[i].name, prefix, L)) n += playLog[i].n;
+    return n;
+}
+
 void play(const char* name, float vol, float pan) {
+    {   // (counted for the tests: a few names, no allocation)
+        int i = 0; while (i < playLogN && strcmp(playLog[i].name, name)) i++;
+        if (i == playLogN && playLogN < 16) { snprintf(playLog[i].name, sizeof playLog[i].name, "%s", name); playLog[i].n = 0; playLogN++; }
+        if (i < playLogN) playLog[i].n++;
+    }
     int c = sfxFor(name);
     if (c < 0) return;
     // the free slot, or the one closest to its end

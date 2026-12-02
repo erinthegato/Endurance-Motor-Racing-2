@@ -35,6 +35,7 @@ float musicLevel();
 bool musicWanted();             // (tests) the music asked on (fading in or playing)            // current music fade level 0..1 (tests)
 // Effects from DATA/sfx: one-shots (pan -1..1), the engineer's radio, and two loops (0 rain, 1 crowd)
 void play(const char* name, float vol, float pan);
+int playedCount(const char* prefix);   // (the tests) effects asked for so far whose name starts with prefix
 bool radio(const char* name);  // e.g. "16_box" plays radio_16_box.raw (a new call cuts the last one off); false: no such clip
 bool radioBusy();
 bool voice(const char* name);  // a voice in the garage, e.g. "setup_greet" (DATA/sfx/setup_greet.raw): its own channel; false: no such clip

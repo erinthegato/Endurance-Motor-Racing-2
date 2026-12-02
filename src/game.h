@@ -123,6 +123,9 @@ struct Game {
     float simT0 = 0;                     // the car's total distance where the timed lap starts
     int simHit = 0, simDept = -1, simLevel = 0, simLeftBefore = 0, simLeftAfter = 0;
     float simLap = 0, simBoost = 0; bool simLapBad = false, simDone = false, simFinished = false;
+    int simTrack = 0; float simPrevBest = 0; bool simNewBest = false;   // the best simulator lap at this circuit (simbest.txt)
+    float simBestAt(int track, int* gates = nullptr);
+    void simKeepBest(int track, float lap, int gates);
     static const int SIM_GATES = 12;
     void startSimRun();
     void simBegin();                     // loaded: onto the timed lap, the gates put out

@@ -100,8 +100,13 @@ jobs:
             zip
       - name: Build
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-          cmake --build build -- -k 0
+          # (this machine's log goes into the job, so a failing build says why; the found SDL2 / OpenGL /
+          # zlib are printed too; ninja -k 0 keeps going after the first error, to show them all)
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/mingw64
+          grep -E "SDL2|OpenGL|ZLIB|CMake Error" build/CMakeCache.txt build/CMakeFiles/CMakeConfigureLog.yaml 2>/dev/null | head -20 || true
+          cmake --build build 2>&1 | tee /tmp/build.log
+          status=${PIPESTATUS[0]}
+          [ $status -eq 0 ] || { grep -E "error:|Error" /tmp/build.log | head -40; exit $status; }
       - name: Package (program, game files and the DLLs it needs)
         run: |
           mkdir -p dist/EnduranceMotorRacing2
@@ -126,8 +131,11 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libgl-dev zlib1g-dev cmake
       - name: Build (compile check)
         run: |
+          # (a failing build prints its first errors as an annotation, not only deep in the log)
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-          cmake --build build -j4
+          cmake --build build -j4 2>&1 | tee /tmp/build.log
+          status=${PIPESTATUS[0]}
+          [ $status -eq 0 ] || { grep -E "error:|CMake Error" /tmp/build.log | head -30; exit $status; }
           ls -la build/EnduranceMotorRacing2
 
   pc-test:

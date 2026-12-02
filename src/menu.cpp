@@ -1972,6 +1972,24 @@ void Game::screenCareer(Panel& P) {
                 int lv = c.rdLevel(i);
                 const RdProj& p = c.rd[i];
                 snprintf(b, sizeof b, "%s  %d/%d", RD_DEPT_NAMES[i], lv, UP_MAX);
+        {
+            // the strip beside it, what is going on at a glance: the projects running and the next one done,
+            // the test rigs still free before the next race, the races left in the season
+            int running = 0, soon = -1;
+            for (int d = 0; d < RD_DEPTS; d++)
+                if (c.rd[d].active >= 0) { running++; if (soon < 0 || c.rd[d].left < c.rd[soon].left) soon = d; }
+            int free = 0; for (int i = 0; i < RDT_COUNT; i++) if (c.canTest(i)) free++;
+            int racesLeft = std::max(0, CHAMP_ROUND_COUNT - c.champ.round);
+            char s1[64], s2[64];
+            if (soon >= 0) snprintf(s1, sizeof s1, "%d running, next: %s in %d race%s", running, RD_DEPT_NAMES[soon], c.rd[soon].left, c.rd[soon].left == 1 ? "" : "s");
+            else snprintf(s1, sizeof s1, "nothing in the works");
+            if (c.ruleDept >= 0 && c.ruleDept < RD_DEPTS) snprintf(s2, sizeof s2, "rigs %d/%d, %d left, rules: %s", free, RDT_COUNT, racesLeft, RD_DEPT_NAMES[c.ruleDept]);
+            else snprintf(s2, sizeof s2, "rigs ready %d/%d, %d race%s left", free, RDT_COUNT, racesLeft, racesLeft == 1 ? "" : "s");
+            // (inside the left column, clear of the budget: smaller rather than into it)
+            auto fit = [&](const char* s) { float sc = 0.5f; while (sc > 0.36f && R.font.width(s, sc) > 210 - 108) sc -= 0.02f; return sc; };
+            P.text(108, 44, s1, soon >= 0 ? RGBA(120, 230, 120) : RGBA(255, 170, 90), fit(s1));
+            P.text(108, 52, s2, DIM, fit(s2));
+        }
                 P.text(18, yy, b, on ? INK : WHITE, 0.64f);
                 for (int k = 0; k < UP_MAX; k++)
                     P.fill(140 + k * 12, yy + 3, 9, 7, k < lv ? RGBA(20, 110, 30) : (on ? RGBA(120, 90, 50) : RGBA(60, 64, 74)));

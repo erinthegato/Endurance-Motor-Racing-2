@@ -81,16 +81,49 @@ inline bool decode(const void* data, size_t size, std::vector<uint8_t>& out, int
     return true;
 }
 
+// ---- the other way: a picture out. A "stored" zlib stream (deflate's blocks marked stored: the bytes
+// copied, no compression) and the PNG's own CRC-32, both written here rather than asked of zlib: the
+// game's files only ever needed zlib's uncompress, and a zlib built without the compressor would not
+// have the rest. A picture of ~390 KB comes out as a ~390 KB file, which is the right size for a photo.
+inline uint32_t crcTable(uint32_t c) {
+    for (int k = 0; k < 8; k++) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+    return c;
+}
+inline uint32_t crc32Of(const uint8_t* d, size_t n) {
+    static uint32_t T[256] = {};
+    static bool made = false;
+    if (!made) { for (uint32_t i = 0; i < 256; i++) T[i] = crcTable(i); made = true; }
+    uint32_t c = 0xFFFFFFFFu;
+    for (size_t i = 0; i < n; i++) c = T[(c ^ d[i]) & 255] ^ (c >> 8);
+    return c ^ 0xFFFFFFFFu;
+}
+inline void put32(std::vector<uint8_t>& out, uint32_t v) { for (int k = 3; k >= 0; k--) out.push_back((uint8_t)(v >> (8 * k))); }
+inline void zlibStored(std::vector<uint8_t>& out, const std::vector<uint8_t>& in) {
+    out.push_back(0x78); out.push_back(0x01);                 // zlib header: deflate, no preset dictionary
+    size_t rest = in.size();
+    if (rest == 0) { out.push_back(1); out.push_back(0); out.push_back(0); out.push_back(0); out.push_back(0); rest = (size_t)-1; }
+    while (rest != (size_t)-1) {
+        size_t n = rest > 65535 ? 65535 : rest;
+        out.push_back(rest == n ? 1 : 0);                     // last block? (bit 0: this is the final one)
+        out.push_back((uint8_t)(n & 255)); out.push_back((uint8_t)(n >> 8));
+        out.push_back((uint8_t)(~n & 255)); out.push_back((uint8_t)((~n >> 8) & 255));
+        out.insert(out.end(), in.end() - rest, in.end() - rest + n);
+        rest -= n;
+        if (rest == 0) break;
+    }
+    uint32_t a = 1, b = 0;                                    // adler32 of what went in
+    for (uint8_t v : in) { a = (a + v) % 65521; b = (b + a) % 65521; }
+    put32(out, (b << 16) | a);
+}
+
 // write an 8-bit RGB picture (rows top to bottom, `rgb` with three bytes a pixel) as a PNG file:
 // one zlib stream of filter-0 rows. false if the file could not be written
 inline bool encode(const char* path, const uint8_t* rgb, int w, int h) {
     if (!path || !rgb || w < 1 || h < 1) return false;
     std::vector<uint8_t> raw((size_t)h * ((size_t)w * 3 + 1));   // each row starts with its filter byte (0: none)
     for (int y = 0; y < h; y++) memcpy(&raw[(size_t)y * (w * 3 + 1) + 1], rgb + (size_t)y * w * 3, (size_t)w * 3);
-    // (zlib's own worst case, so this one file does not need its compressBound())
-    uLongf zlen = (uLongf)raw.size() + (uLongf)(raw.size() / 1000) + 16;
-    std::vector<uint8_t> z(zlen);
-    if (compress2(z.data(), &zlen, raw.data(), (uLong)raw.size(), 6) != Z_OK) return false;
+    std::vector<uint8_t> z;
+    zlibStored(z, raw);
     FILE* f = fopen(path, "wb");
     if (!f) return false;
     auto chunk = [&](const char* type, const uint8_t* d, uint32_t n) {
@@ -99,7 +132,7 @@ inline bool encode(const char* path, const uint8_t* rgb, int w, int h) {
         std::vector<uint8_t> td(type, type + 4);
         td.insert(td.end(), d, d + n);
         fwrite(td.data(), 1, td.size(), f);
-        uint32_t crc = (uint32_t)crc32(0, td.data(), (uInt)td.size());
+        uint32_t crc = crc32Of(td.data(), td.size());
         uint8_t c[4] = {(uint8_t)(crc >> 24), (uint8_t)(crc >> 16), (uint8_t)(crc >> 8), (uint8_t)crc};
         fwrite(c, 1, 4, f);
     };
@@ -109,7 +142,7 @@ inline bool encode(const char* path, const uint8_t* rgb, int w, int h) {
                         (uint8_t)(h >> 24), (uint8_t)(h >> 16), (uint8_t)(h >> 8), (uint8_t)h,
                         8, 2, 0, 0, 0};                       // 8 bits, colour type 2 (RGB), no interlace
     chunk("IHDR", ihdr, 13);
-    chunk("IDAT", z.data(), (uint32_t)zlen);
+    chunk("IDAT", z.data(), (uint32_t)z.size());
     chunk("IEND", (const uint8_t*)"", 0);
     bool ok = ferror(f) == 0;
     if (fclose(f) != 0) ok = false;

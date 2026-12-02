@@ -10,34 +10,7 @@
 extern "C" unsigned glGetError(void);
 #include "platform.h"
 
-// The picture the frame that just ended drew (gfx::readFrame): the offscreen window, whole, as 8-bit RGB.
-// The tests that take photo mode's pictures make the window exactly the screen's size (`size 480
-// 272`), so the picture is the whole window; anything bigger is taken from its top left corner.
-namespace gfx {
-int readFrame(unsigned char* rgb, int w, int h, unsigned char, unsigned char, unsigned char) {
-    if (!rgb || w < 1 || h < 1) return 0;
-    int ww = sdlshim::win().w, wh = sdlshim::win().h;
-    std::vector<unsigned char> px((size_t)ww * wh * 3);
-    glFinish();
-    glPixelStorei(0x0D05, 1);             // GL_PACK_ALIGNMENT
-    glReadBuffer(0x0405);                 // GL_BACK: the game drew there (no real swap here)
-    while (glGetError()) {}               // (an error left over from earlier: not this read's)
-    glReadPixels(0, 0, ww, wh, GL_RGB, GL_UNSIGNED_BYTE, px.data());
-    for (int y = 0; y < h && y < wh; y++) {
-        int row = wh - 1 - y;             // (OpenGL's rows start at the bottom)
-        for (int x = 0; x < w && x < ww; x++)
-            memcpy(&rgb[((size_t)y * w + x) * 3], &px[((size_t)row * ww + x) * 3], 3);
-    }
-    return w * h;
-}
-// the folder photo mode's pictures go in (tests/headless/SDL.h's stub has no folders: the saves' folder
-// in /tmp, which its SDL_GetPrefPath makes)
-bool makeFolder(const char*) {
-    std::string p = std::string(SDL_GetPrefPath(nullptr, nullptr)) + "photos";
-    mkdir(p.c_str(), 0777);
-    return true;
-}
-}
+// (gfx::readFrame and gfx::makeFolder come from the real PC layer, src/platform_desktop.cpp)
 
 namespace pc {
 float fakeWait = 0;

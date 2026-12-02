@@ -888,18 +888,34 @@ void beginFrame(u32 clear) {
 // usually bigger than 480 x 272: the picture is taken from the top left of the screen, where the game draws.
 int readFrame(unsigned char* rgb, int w, int h, unsigned char r, unsigned char g, unsigned char b) {
     if (!rgb || w < 1 || h < 1) return 0;
-    std::vector<unsigned char> px((size_t)w * h * 3);
+    // the game's picture is the 480:272 rectangle scaled into the window (vpX..vpW, black bars round
+    // it), not the window's corner: read that rectangle at the size it is drawn, then shrink it to w x h,
+    // each photo pixel the average of the window pixels it covers
+    int sw = vpW > 0 ? vpW : w, sh = vpH > 0 ? vpH : h;
+    static std::vector<unsigned char> px;                // (kept: a photo is one frame, not every frame)
+    px.resize((size_t)sw * sh * 3);
     glFinish();
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadBuffer(GL_BACK);
-    glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px.data());
-    while (glGetError()) {}                              // GL_NO_ERROR (the offscreen test build's shim has no constants)
+    while (glGetError()) {}                              // (an error left over from earlier: not this read's)
+    glReadPixels(vpX, vpY, sw, sh, GL_RGB, GL_UNSIGNED_BYTE, px.data());
     if (glGetError()) {                                  // (no picture to read on this screen: one flat colour)
         for (int i = 0; i < w * h; i++) { rgb[i * 3] = r; rgb[i * 3 + 1] = g; rgb[i * 3 + 2] = b; }
         return w * h;
     }
-    for (int y = 0; y < h; y++)
-        memcpy(rgb + (size_t)y * w * 3, &px[(size_t)(h - 1 - y) * w * 3], (size_t)w * 3);   // (OpenGL's rows start at the bottom)
+    for (int y = 0; y < h; y++) {
+        int y0 = y * sh / h, y1 = std::max(y0 + 1, (y + 1) * sh / h);
+        for (int x = 0; x < w; x++) {
+            int x0 = x * sw / w, x1 = std::max(x0 + 1, (x + 1) * sw / w);
+            unsigned sum[3] = {0, 0, 0}, n = 0;
+            for (int yy = y0; yy < y1; yy++) {
+                const unsigned char* row = &px[(size_t)(sh - 1 - yy) * sw * 3];   // (OpenGL's rows start at the bottom)
+                for (int xx = x0; xx < x1; xx++, n++) { sum[0] += row[xx * 3]; sum[1] += row[xx * 3 + 1]; sum[2] += row[xx * 3 + 2]; }
+            }
+            unsigned char* o = &rgb[((size_t)y * w + x) * 3];
+            o[0] = (unsigned char)(sum[0] / n); o[1] = (unsigned char)(sum[1] / n); o[2] = (unsigned char)(sum[2] / n);
+        }
+    }
     return w * h;
 }
 

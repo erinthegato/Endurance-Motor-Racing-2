@@ -191,7 +191,12 @@ static void layoutViewport() {
     SDL_GL_GetDrawableSize(window, &winW, &winH);
     if (winW < 1) winW = 1;
     if (winH < 1) winH = 1;
-    if (winW * SCREEN_H > winH * SCREEN_W) { vpH = winH; vpW = winH * SCREEN_W / SCREEN_H; }
+    // a 16:9 screen (1920 x 1080, 1280 x 720...) is only 0.7 % wider than 480:272: the picture fills it,
+    // stretched by too little to see, instead of leaving thin black bars down the sides. A shape further
+    // off (16:10, 4:3, ultrawide) keeps the bars, so nothing looks squashed
+    float shape = (winW * (float)SCREEN_H) / (winH * (float)SCREEN_W);
+    if (shape > 0.98f && shape < 1.02f) { vpW = winW; vpH = winH; }
+    else if (winW * SCREEN_H > winH * SCREEN_W) { vpH = winH; vpW = winH * SCREEN_W / SCREEN_H; }
     else { vpW = winW; vpH = winW * SCREEN_H / SCREEN_W; }
     vpX = (winW - vpW) / 2; vpY = (winH - vpH) / 2;
 }
@@ -940,8 +945,8 @@ void endFrame() {
 }
 void clearDepth() { glDepthMask(GL_TRUE); glClear(GL_DEPTH_BUFFER_BIT); }
 bool beginInset(float x, float y, float w, float h, u32 c) {
-    float k = vpW / (float)SCREEN_W;
-    int sx = vpX + (int)(x * k), sy = vpY + (int)((SCREEN_H - y - h) * k), sw = (int)(w * k), sh = (int)(h * k);
+    float kx = vpW / (float)SCREEN_W, ky = vpH / (float)SCREEN_H;   // (the two can differ a little: layoutViewport)
+    int sx = vpX + (int)(x * kx), sy = vpY + (int)((SCREEN_H - y - h) * ky), sw = (int)(w * kx), sh = (int)(h * ky);
     glViewport(sx, sy, sw, sh);
     glEnable(GL_SCISSOR_TEST); glScissor(sx, sy, sw, sh);
     glClearColor((c & 255) / 255.0f, ((c >> 8) & 255) / 255.0f, ((c >> 16) & 255) / 255.0f, 1);

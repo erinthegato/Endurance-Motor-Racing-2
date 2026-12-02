@@ -1488,6 +1488,17 @@ bool moveToFastMemory(Texture&) { return false; }
 int fastMark() { return 0; }
 int vramUsedKB() { return (int)(vram.usedBytes / 1024); }
 void fastRelease(int) {}
+// photo mode's pictures: a photos folder in the game's folder. An existing one is fine too (the folder made
+// before); anything else (a full card) is no.
+bool makeFolder(const char* name) {
+    char p[512]; snprintf(p, sizeof p, "%s/%s", SAVE_DIR, name);
+    SceUID d = sceIoDopen(p);
+    if (d >= 0) { sceIoDclose(d); return true; }
+    if (sceIoMkdir(p, 0777) == 0) return true;
+    d = sceIoDopen(p);
+    if (d >= 0) { sceIoDclose(d); return true; }
+    return false;
+}
 }
 
 // ---------------------------------------------------------------- input
@@ -1635,18 +1646,6 @@ static void messageScreen(std::initializer_list<const char*> lines) {
         sceDisplayWaitVblankStart();
     }
     sceKernelExitProcess(0);
-}
-
-// photo mode's pictures: a photos folder in the game's folder. An existing one is fine too (the folder made
-// before); anything else (a full card) is no.
-bool makeFolder(const char* name) {
-    char p[512]; snprintf(p, sizeof p, "%s/%s", SAVE_DIR, name);
-    SceUID d = sceIoDopen(p);
-    if (d >= 0) { sceIoDclose(d); return true; }
-    if (sceIoMkdir(p, 0777) == 0) return true;
-    d = sceIoDopen(p);
-    if (d >= 0) { sceIoDclose(d); return true; }
-    return false;
 }
 
 namespace sys {

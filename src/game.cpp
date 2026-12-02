@@ -292,7 +292,7 @@ void Game::caption(const char* words) {
 // takes were made from (tools/radio/make_hq_voice.py LINES; the font has no long dash, so a short one)
 void Game::principal(const char* clip) {
     static const struct { const char* clip; const char* words; } L[] = {
-        {"hq_welcome", "Welcome back. Everything's ready - the computer's in the middle, and the lift's on your right."},
+        {"hq_welcome", "Welcome back. Everything's ready - the computer's in the middle, and the stairs are on your right."},
         {"hq_hyper", "Hypercar. Our fastest programme - hybrid power, and a whole season in front of you."},
         {"hq_gt3", "GT3. Production-based, and the closest racing on the grid."},
         {"hq_chosen", "Right. Let's give the crew something to work with."}};

@@ -1038,6 +1038,22 @@ bool moveToFastMemory(Texture&) { return false; }
 int fastMark() { return 0; }
 int vramUsedKB() { return 0; }
 void fastRelease(int) {}
+// a folder next to the saves (photo mode's pictures): made if it is not there. The game's relative names
+// are mapped like every other file ("photos" is then next to settings.cfg, on Windows in the app's folder)
+bool makeFolder(const char* name) {
+    if (!name || !name[0]) return false;
+    std::string p;
+    mapPath(name, p, 2);
+#ifdef _WIN32
+    if (CreateDirectoryW(widen(p).c_str(), nullptr)) return true;
+    struct _stat st;
+    return _wstat(widen(p).c_str(), &st) == 0 && (st.st_mode & _S_IFDIR) != 0;
+#else
+    if (mkdir(p.c_str(), 0777) == 0) return true;
+    struct stat st;
+    return stat(p.c_str(), &st) == 0;   // (not made just now: whatever is already there is the folder, or the picture fails)
+#endif
+}
 }
 
 
@@ -1481,23 +1497,6 @@ void stop() {
     SDL_CloseAudioDevice(dev);
     dev = 0;
 }
-}
-
-// a folder next to the saves (photo mode's pictures): made if it is not there. The game's relative names
-// are mapped like every other file ("photos" is then next to settings.cfg, on Windows in the app's folder)
-bool makeFolder(const char* name) {
-    if (!name || !name[0]) return false;
-    std::string p;
-    mapPath(name, p, 2);
-#ifdef _WIN32
-    if (CreateDirectoryW(widen(p).c_str(), nullptr)) return true;
-    struct _stat st;
-    return _wstat(widen(p).c_str(), &st) == 0 && (st.st_mode & _S_IFDIR) != 0;
-#else
-    if (mkdir(p.c_str(), 0777) == 0) return true;
-    struct stat st;
-    return stat(p.c_str(), &st) == 0;   // (not made just now: whatever is already there is the folder, or the picture fails)
-#endif
 }
 
 // ---------------------------------------------------------------- system

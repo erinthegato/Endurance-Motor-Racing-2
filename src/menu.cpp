@@ -1084,16 +1084,16 @@ void Game::screenTitle(Panel& P) {
     char b[48]; snprintf(b, sizeof b, "MAIN MENU  %s", ERA_SHORT[era]);
     P.text(8, 3, b, WHITE, 0.9f);
     const char* items[TITLE_N] = {"QUICK RACE", "CHAMPIONSHIP", "CAREER", "LOAD RACE", "SETTINGS", "CREDITS", "TIME TRIAL",
-                                  "TROPHIES", "SHOWROOM", "HEADQUARTERS", "RECORDS"};
+                                  "TROPHIES", "SHOWROOM", "HEADQUARTERS", "RECORDS", "PHOTOS"};
     for (int i = 0; i < TITLE_N; i++) {
         int id = TITLE_ORDER[i];
-        float y = 26 + i * 11.8f;
-        if (id == sel) P.fill(8, y - 1.5f, P.vw - 16, 11.8f, RGBA(255, 150, 40, 230));
+        float y = 26 + i * 10.9f;      // (twelve rows: closer together, clear of the line under them)
+        if (id == sel) P.fill(8, y - 1.5f, P.vw - 16, 10.9f, RGBA(255, 150, 40, 230));
         P.textC(P.vw / 2, y, items[id], id == sel ? INK : WHITE, 0.74f);
     }
-    P.textC(P.vw / 2, 158, walkMenus ? "O  back to walking (headquarters: by the door)" : "O  headquarters (change class)", DIM, 0.58f);   // [walk]
+    P.textC(P.vw / 2, 160, walkMenus ? "O  back to walking (headquarters: by the door)" : "O  headquarters (change class)", DIM, 0.58f);   // [walk]
     if (sound::musicPackMissing())
-        P.textC(P.vw / 2, 168, "Music pack not installed (see README)", ACC, 0.56f);
+        P.textC(P.vw / 2, 169, "Music pack not installed (see README)", ACC, 0.56f);
 }
 
 void Game::screenTrack(Panel& P) {

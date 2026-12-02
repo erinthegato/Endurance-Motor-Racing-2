@@ -1035,8 +1035,12 @@ void Game::update(float dt, const Pad& p) {
                 showroomCar = CARS[set.car].era == era ? set.car : eraFirstCar(era);
                 showYaw = 0.6f; showDist = 5.2f; showSpin = true;
             } else if (sel == 9) { screen = SCR_HQ; hqSel = era; hqArrive = 1; walker.scene = -1; t = 0; }   // the headquarters, the floor above the garages
+            else if (sel == 11) photosOpen(SCR_TITLE);
             else if (sel == 10) { screen = SCR_RECORDS; recFrom = SCR_TITLE; recTrack = set.track; recSes = 0; recCls = era; }
         }
+        break;
+    case SCR_PHOTOS:
+        updatePhotos(dx ? dx : (pressed(p, &Pad::r) ? 1 : (pressed(p, &Pad::l) ? -1 : 0)), back || pressed(p, &Pad::start));
         break;
     case SCR_RECORDS: {
         // left / right: the track; up / down: the session; L / R: the class
@@ -1688,6 +1692,7 @@ void Game::draw() {
     if (screen == SCR_INTERVIEW) { drawInterview(); return; }
     if (screen == SCR_LOADING) { drawLoading(); return; }
     if (screen == SCR_PODIUM) { if (raceLoaded) drawPodium(); else { gfx::beginFrame(0); finishFrame(); } return; }
+    if (screen == SCR_PHOTOS) { gfx::beginFrame(RGBA(10, 12, 18)); drawPhotos(); finishFrame(); return; }
     if (screen == SCR_GARAGE) { if (raceLoaded) drawGarageView(); else { gfx::beginFrame(0); finishFrame(); } return; }
     if (screen == SCR_WALK) { if (raceLoaded) drawWalkPit(); else { gfx::beginFrame(0); finishFrame(); } return; }   // [walk]
     if (screen == SCR_OPTIONS && hudEdit) {             // Customise HUD from Settings: over the race when paused
@@ -2183,10 +2188,11 @@ void Game::updateReplay(float dt, const Pad& p) {
 void Game::updatePhoto(float dt, const Pad& p) {
     if (pressed(p, &Pad::circle) || pressed(p, &Pad::start)) { screen = phFrom; if (phFrom == SCR_PAUSE) sel = 8; R.camInit = false; return; }
     if (phSavedT > 0) phSavedT -= dt;
-    // SELECT takes the picture (any of the other buttons does something here already: X and TRIANGLE show
-    // or hide the help, SQUARE is the lens, L and R move the camera, O and START leave)
+    // SELECT takes the picture, TRIANGLE opens the album (X shows or hides the help, SQUARE is the lens,
+    // L and R move the camera, O and START leave)
     if (pressed(p, &Pad::select)) phShot = true;
-    if (pressed(p, &Pad::cross) || pressed(p, &Pad::triangle) || (p.touches > 0 && prev.touches == 0)) phHelp = !phHelp;
+    if (pressed(p, &Pad::triangle)) { photosOpen(SCR_PHOTO); return; }
+    if (pressed(p, &Pad::cross) || (p.touches > 0 && prev.touches == 0)) phHelp = !phHelp;
     // left stick / D-pad: around and up / down; right stick or L / R: closer / further; SQUARE + up/down: zoom lens
     float sx, sy; nav::move(p, sx, sy);
     if (p.square) phFov = clampf(phFov + sy * 30 * dt, 15, 90);
@@ -2279,6 +2285,107 @@ bool Game::photoSave() {
     return false;
 }
 
+// ------------------------------------------------------------------ the photo album
+// The pictures photo mode saved (photos/photo_NNN.png), one at a time, the newest first: LEFT / RIGHT (or
+// L / R) the next and the one before, O back. Their numbers come from photos/list.txt, as for saving (the
+// Vita cannot list a folder), and only the ones still on the card are shown.
+void Game::photosOpen(Screen from) {
+    pvFrom = from; pvList.clear(); pvShown = -1; pvOk = false;
+    if (FILE* f = fopen("photos/list.txt", "rb")) {
+        int v;
+        while (fscanf(f, "%d", &v) == 1)
+            if (v > 0 && v < 100000 && std::find(pvList.begin(), pvList.end(), v) == pvList.end()) pvList.push_back(v);
+        fclose(f);
+    }
+    std::vector<int> have;
+    for (int n : pvList) {
+        char path[48]; snprintf(path, sizeof path, "photos/photo_%03d.png", n);
+        if (FILE* t = fopen(path, "rb")) { fclose(t); have.push_back(n); }
+    }
+    std::sort(have.begin(), have.end());
+    pvList = have;
+    pvIdx = pvList.empty() ? 0 : (int)pvList.size() - 1;
+    screen = SCR_PHOTOS; t = 0;
+    if (!pvList.empty()) photosShow(pvIdx);
+}
+
+// read picture idx and turn it into the album's texture (512 x 512, the picture in its top-left corner)
+bool Game::photosShow(int idx) {
+    pvShown = idx; pvOk = false;
+    if (idx < 0 || idx >= (int)pvList.size()) return false;
+    char path[48]; snprintf(path, sizeof path, "photos/photo_%03d.png", pvList[idx]);
+    std::vector<uint8_t> file, rgba; int w = 0, h = 0;
+    if (FILE* f = fopen(path, "rb")) {
+        fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+        if (n > 0 && n < 8 * 1024 * 1024) { file.resize((size_t)n); if (fread(file.data(), 1, (size_t)n, f) != (size_t)n) file.clear(); }
+        fclose(f);
+    }
+    if (file.empty() || !png::decode(file.data(), file.size(), rgba, w, h) || w < 1 || h < 1 || w > 512 || h > 512) return false;
+    // the palette: 6 levels of red, 7 of green, 6 of blue (252 colours); each pixel rounded to it through a
+    // 4 x 4 ordered dither, so skies and shadows don't band
+    static const int TW = 512, TH = 512;
+    for (int i = 0; i < 256; i++) {
+        int r = i / 42, g = (i / 6) % 7, b = i % 6;
+        pvPal[i] = i < 252 ? RGBA(r * 255 / 5, g * 255 / 6, b * 255 / 5) : RGBA(0, 0, 0);
+    }
+    static const int BAYER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+    pvPix.assign((size_t)TW * TH, 0);
+    const int bw = TW / 16;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            const uint8_t* p = &rgba[((size_t)y * w + x) * 4];
+            float d = (BAYER[(y & 3) * 4 + (x & 3)] + 0.5f) / 16.0f - 0.5f;
+            auto q = [&](int c, int levels) { int v = (int)(c * (levels - 1) / 255.0f + 0.5f + d); return v < 0 ? 0 : (v > levels - 1 ? levels - 1 : v); };
+            int ix = q(p[0], 6) * 42 + q(p[1], 7) * 6 + q(p[2], 6);
+            pvPix[((y >> 3) * bw + (x >> 4)) * 128 + (y & 7) * 16 + (x & 15)] = (u8)ix;   // (16 x 8 swizzled blocks)
+        }
+    // the GPU keeps textures by where they live: the same buffers with a new picture must be sent again
+    gfx::flushCache(pvPix.data(), (int)pvPix.size()); gfx::flushCache(pvPal, (int)sizeof pvPal);
+    pvW = w; pvH = h;
+    pvTex.w = TW; pvTex.h = TH; pvTex.palette = pvPal; pvTex.pixels = pvPix.data();
+    pvOk = true;
+    return true;
+}
+
+void Game::updatePhotos(int dx, bool back) {
+    if (back) {
+        // the album's memory goes back (the texture's GPU copy with it)
+        if (!pvPix.empty()) gfx::flushCache(pvPix.data(), (int)pvPix.size());
+        std::vector<u8>().swap(pvPix); pvOk = false; pvTex = Texture();
+        screen = pvFrom; t = 0;
+        if (pvFrom == SCR_TITLE) sel = 11;
+        return;
+    }
+    int n = (int)pvList.size();
+    if (n > 1 && dx) { pvIdx = (pvIdx + dx + n) % n; photosShow(pvIdx); }
+}
+
+void Game::drawPhotos() {
+    gfx::setDepthTest(false); gfx::setBlend(true); gfx::setFog(false, 0, 1, 0);
+    gfx::bindTexture(nullptr);
+    gfx::drawFill2D(0, 0, SCREEN_W, SCREEN_H, RGBA(10, 12, 18));
+    char b[64];
+    if (pvList.empty()) {
+        R.font.drawCentre(SCREEN_W / 2, 110, "No photos yet", WHITE, 1.0f);
+        R.font.drawCentre(SCREEN_W / 2, 132, "In a race: pause > Photo mode, then SELECT saves a picture", DIM, 0.62f);
+    } else if (!pvOk) {
+        snprintf(b, sizeof b, "Photo %d could not be read", pvList[pvIdx]);
+        R.font.drawCentre(SCREEN_W / 2, 120, b, RGBA(255, 150, 120), 0.8f);
+    } else {
+        // the picture, a little smaller than the screen, with the album's line under it
+        float k = 0.88f, w = SCREEN_W * k, h = SCREEN_H * k, x = (SCREEN_W - w) / 2, y = 6;
+        gfx::bindTexture(&pvTex);
+        gfx::drawRect2D(x, y, w, h, 0, 0, (float)pvW / pvTex.w, (float)pvH / pvTex.h, RGBA(255, 255, 255));
+        gfx::bindTexture(nullptr);
+    }
+    if (!pvList.empty()) {
+        snprintf(b, sizeof b, "PHOTO %d   (%d of %d)", pvList[pvIdx], pvIdx + 1, (int)pvList.size());
+        R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 29, b, ACC, 0.7f);
+    }
+    R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 15, pvList.size() > 1 ? "LEFT / RIGHT  the next one     O  back" : "O  back", DIM, 0.62f);
+    gfx::setBlend(false); gfx::setDepthTest(true);
+}
+
 void Game::drawPhotoHud() {
     gfx::setDepthTest(false); gfx::setBlend(true); gfx::setFog(false, 0, 1, 0);
     gfx::bindTexture(nullptr);
@@ -2287,7 +2394,7 @@ void Game::drawPhotoHud() {
         R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 60, "PHOTO MODE", ACC, 0.9f);
         R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 44, "Stick / D-pad: move around   R stick or L / R: closer / further   SQUARE + up/down: zoom", DIM, 0.56f);
         R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 32, "X: hide this   SELECT: save a picture"
-                                                          "   O: back", WHITE, 0.6f);
+                                                          "   TRIANGLE: your photos   O: back", WHITE, 0.6f);
         char b[32]; snprintf(b, sizeof b, "lens %.0f", phFov);
         R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 20, b, DIM, 0.55f);
     }

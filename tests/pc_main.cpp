@@ -2235,6 +2235,73 @@ int main(int argc, char** argv) {
         printf("%s: %s\n", tag, bad ? "FAIL" : "ok");
         return bad ? 1 : 0;
     }
+    if (mode == "photoalbum") {
+        // photoalbum <outdir|x>: main menu > PHOTOS. Two pictures saved (a red one, then a blue one): the album
+        // opens on the newest, LEFT goes to the other, the colours come through the palette, O goes back to
+        // the menu on PHOTOS; a picture deleted from the card is skipped; none at all says so. And TRIANGLE in
+        // photo mode opens it, O back to photo mode.
+        std::string out = argv[2]; bool shots = out != "x";
+        int bad = 0;
+        auto check = [&](bool okc, const char* what) { printf("photoalbum: %s %s\n", okc ? "ok  " : "FAIL", what); if (!okc) bad++; };
+        system("rm -rf photos");
+        gfx::makeFolder("photos");
+        auto make = [&](int n, int r, int gg, int b) {
+            std::vector<unsigned char> rgb((size_t)SCREEN_W * SCREEN_H * 3);
+            for (int i = 0; i < SCREEN_W * SCREEN_H; i++) { rgb[i * 3] = (unsigned char)r; rgb[i * 3 + 1] = (unsigned char)gg; rgb[i * 3 + 2] = (unsigned char)b; }
+            for (int y = 100; y < 140; y++) for (int x = 200; x < 280; x++) { unsigned char* p = &rgb[((size_t)y * SCREEN_W + x) * 3]; p[0] = p[1] = p[2] = 255; }   // (a white block)
+            char path[48]; snprintf(path, sizeof path, "photos/photo_%03d.png", n);
+            png::encode(path, rgb.data(), SCREEN_W, SCREEN_H);
+            if (FILE* l = fopen("photos/list.txt", "ab")) { fprintf(l, "%d\n", n); fclose(l); }
+        };
+        make(1, 220, 30, 30); make(2, 30, 60, 220);
+        auto texel = [&](int x, int y) {   // the album texture's colour at (x, y) of the picture
+            int bw = g.pvTex.w / 16; u8 ix = g.pvTex.pixels[((y >> 3) * bw + (x >> 4)) * 128 + (y & 7) * 16 + (x & 15)];
+            return g.pvTex.palette[ix];
+        };
+        g.screen = SCR_TITLE; g.sel = 11; g.walkMenus = false;
+        press(g, &Pad::cross);
+        check(g.screen == SCR_PHOTOS && g.pvList.size() == 2 && g.pvIdx == 1 && g.pvOk, "PHOTOS: the album, on the newest of two");
+        u32 c = g.pvOk ? texel(20, 20) : 0;
+        check(((c >> 16) & 255) > 150 && (c & 255) < 90, "the newest (blue) comes through the palette");
+        if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/photoalbum.ppm"); }
+        press(g, &Pad::left);
+        c = g.pvOk ? texel(20, 20) : 0;
+        check(g.pvIdx == 0 && g.pvOk && (c & 255) > 150 && ((c >> 16) & 255) < 90, "LEFT: the one before (red)");
+        u32 w = g.pvOk ? texel(240, 120) : 0;
+        check((w & 255) > 200 && ((w >> 8) & 255) > 200 && ((w >> 16) & 255) > 200, "its white block in the right place");
+        press(g, &Pad::circle);
+        check(g.screen == SCR_TITLE && g.sel == 11 && g.pvPix.empty(), "O: back to the menu on PHOTOS, the picture's memory given back");
+        remove("photos/photo_002.png");
+        g.photosOpen(SCR_TITLE);
+        check(g.pvList.size() == 1 && g.pvList[0] == 1 && g.pvOk, "a deleted picture is skipped");
+        press(g, &Pad::circle);
+        system("rm -rf photos");
+        g.photosOpen(SCR_TITLE);
+        check(g.pvList.empty() && g.screen == SCR_PHOTOS, "no pictures: the album says so");
+        if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/photoalbum_empty.ppm"); }
+        press(g, &Pad::circle);
+        // from photo mode: TRIANGLE in, O back out to photo mode
+        g.set.track = 1; g.set.car = 0; g.set.laps = 2; g.set.opponents = 3; g.aiDrivesPlayer = true;
+        g.startRace();
+        { Pad z{}; for (int f = 0; f < 10; f++) g.frame(1.0f / 30, z); }
+        g.screen = SCR_PHOTO; g.phFrom = SCR_PAUSE; g.phHelp = true;
+        { Pad z{}; g.frame(1.0f / 30, z); }
+        if (shots) shot(g, out + "/photoalbum_photomode.ppm");
+        press(g, &Pad::triangle);
+        bool in = g.screen == SCR_PHOTOS;
+        press(g, &Pad::circle);
+        check(in && g.screen == SCR_PHOTO, "photo mode: TRIANGLE opens the album, O comes back");
+        // a real picture through the album: SELECT, then TRIANGLE
+        press(g, &Pad::cross);                                   // (the help box off)
+        { Pad take{}; take.select = true; g.frame(1.0f / 30, take); Pad z{}; for (int f = 0; f < 3; f++) g.frame(1.0f / 30, z); }
+        press(g, &Pad::triangle);
+        check(g.screen == SCR_PHOTOS && g.pvList.size() == 1 && g.pvOk, "a picture just taken is in the album");
+        if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/photoalbum_real.ppm"); }
+        press(g, &Pad::circle);
+        system("rm -rf photos");
+        printf("photoalbum: %s (%d bad)\n", bad ? "FAIL" : "ok", bad);
+        return bad ? 1 : 0;
+    }
     if (mode == "captions") {
         // captions <outdir|x>: Settings > Sound > Captions. On: the team principal's line shows its words; an
         // engineer call with no message is described in brackets; one whose message is hidden (race-control messages

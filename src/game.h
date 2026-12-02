@@ -21,8 +21,8 @@ enum { OC_SOUND = 0, OC_DISPLAY, OC_CAMERA, OC_CONTROLS, OC_REALISM, OC_BACK, OP
 static const char* const OPT_CAT_NAME[OPT_CATS] = {"Sound", "Display and performance", "Camera and cockpit", "Controls", "Car realism", "Back"};
 //   // Controls page rows (0..ACT_COUNT-1: buttons)
 // the main menu (after the era is picked at headquarters): ids 8 showroom, 9 back to headquarters
-static const int TITLE_N = 11;
-static const int TITLE_ORDER[TITLE_N] = {0, 6, 1, 2, 8, 3, 7, 10, 4, 5, 9};   // 7: trophies, 10: records
+static const int TITLE_N = 12;
+static const int TITLE_ORDER[TITLE_N] = {0, 6, 1, 2, 8, 3, 7, 10, 11, 4, 5, 9};   // 7: trophies, 10: records, 11: photos
 // pause menu: item ids in the order shown (7 replay, 8 photo mode)
 static const int PAUSE_N = 10;
 static const int PAUSE_ORDER[PAUSE_N] = {0, 1, 2, 9, 7, 8, 3, 4, 5, 6};   // 9: customise HUD
@@ -38,7 +38,8 @@ enum Screen { SCR_TITLE, SCR_TRACK, SCR_CAR, SCR_SETTINGS, SCR_HELP, SCR_RACE, S
               SCR_MUSIC,      // Settings > Sound > Music: each song on or off
               SCR_INTERVIEW,  // career: the reporter after the race (interview.cpp)
               SCR_RND,        // [walk] the R&D headquarters on foot: the tunnel, the simulator, the shop, the bench (walk.cpp)
-              SCR_HALL };     // [walk] the garage level under the lobby: the stairs, the two corridors, the garages (walk.cpp)
+              SCR_HALL,       // [walk] the garage level under the lobby: the stairs, the two corridors, the garages (walk.cpp)
+              SCR_PHOTOS };   // the photo album: photo mode's saved pictures, one at a time (main menu > PHOTOS)
 // the settings screens: the categories, Controls, Car realism and the Music picker (one family, one check)
 inline bool isOptionsScreen(Screen s) { return s == SCR_OPTIONS || s == SCR_CONTROLS || s == SCR_REALISM || s == SCR_MUSIC; }
 
@@ -109,6 +110,14 @@ struct Game {
     void drawPhotoHud();
     bool photoSave();             // photo mode: "photo_001.png" and after, in the game's folder (false: full disk)
     int photoCount();             // the pictures already in the folder, to number the next one
+    // the photo album (SCR_PHOTOS): the saved pictures' numbers, the one shown, and it as a texture
+    // (8-bit palette, as every texture here: 6 x 7 x 6 colours with a fine dither)
+    std::vector<int> pvList; int pvIdx = 0, pvShown = -1; Screen pvFrom = SCR_TITLE;
+    std::vector<u8> pvPix; u32 pvPal[256] = {}; Texture pvTex; bool pvOk = false; int pvW = 0, pvH = 0;
+    void photosOpen(Screen from);
+    bool photosShow(int idx);
+    void updatePhotos(int dx, bool back);
+    void drawPhotos();
     int sel = 0;                  // highlighted row on the current screen
     int era = ERA_HYPER;          // the class being picked on the circuit / team screens
     float t = 0;                  // time on this screen

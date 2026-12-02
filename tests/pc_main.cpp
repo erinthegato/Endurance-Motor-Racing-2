@@ -2299,7 +2299,7 @@ int main(int argc, char** argv) {
         if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/photoalbum_real.ppm"); }
         press(g, &Pad::circle);
         system("rm -rf photos");
-        printf("photoalbum: %s (%d bad)\n", bad ? "FAIL" : "ok", bad);
+        if (bad) printf("photoalbum: FAIL (%d bad)\n", bad); else printf("photoalbum: ok\n");
         return bad ? 1 : 0;
     }
     if (mode == "captions") {
@@ -2341,7 +2341,7 @@ int main(int argc, char** argv) {
         cfg.captions = true; cfg.save(); cfg.captions = false; cfg.load();
         check(cfg.captions, "kept in settings.cfg");
         cfg = keepCfg; cfg.save();
-        printf("captions: %s (%d bad)\n", bad ? "FAIL" : "ok", bad);
+        if (bad) printf("captions: FAIL (%d bad)\n", bad); else printf("captions: ok\n");
         return bad ? 1 : 0;
     }
     if (mode == "careerbak") {
@@ -2404,7 +2404,7 @@ int main(int argc, char** argv) {
             remove("setups.sav"); remove(savebak::name("setups.sav"));
         }
         g.restoreT = 0;
-        printf("careerbak: %s (%d bad)\n", bad ? "FAIL" : "ok", bad);
+        if (bad) printf("careerbak: FAIL (%d bad)\n", bad); else printf("careerbak: ok\n");
         return bad ? 1 : 0;
     }
     if (mode == "careerdebt") {

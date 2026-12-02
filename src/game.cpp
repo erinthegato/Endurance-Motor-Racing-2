@@ -2201,7 +2201,7 @@ void Game::drawPhotoHud() {
     gfx::setDepthTest(false); gfx::setBlend(true); gfx::setFog(false, 0, 1, 0);
     gfx::bindTexture(nullptr);
     if (phHelp) {
-        gfx::drawFill2D(SCREEN_W / 2 - 170, SCREEN_H - 62, 340, 54, RGBA(0, 0, 0, 160));
+        gfx::drawFill2D(SCREEN_W / 2 - 190, SCREEN_H - 62, 380, 54, RGBA(0, 0, 0, 160));   // (wide enough for the tips line)
         R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 60, "PHOTO MODE", ACC, 0.9f);
         R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 44, "Stick / D-pad: move around   R stick or L / R: closer / further   SQUARE + up/down: zoom", DIM, 0.56f);
         R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 32, "X: hide this   SELECT: save a picture"
@@ -2210,11 +2210,13 @@ void Game::drawPhotoHud() {
         R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 20, b, DIM, 0.55f);
     }
     gfx::setBlend(false); gfx::setDepthTest(true);
-    if (phSavedT > 0) {   // (the help box's bottom row is where this goes)
+    if (phSavedT > 0) {   // "Picture saved"
         gfx::setDepthTest(false); gfx::setBlend(true); gfx::bindTexture(nullptr);
         float k = clampf(phSavedT * 2, 0, 1);
-        gfx::drawFill2D(SCREEN_W / 2 - 120, SCREEN_H - 40, 240, 30, RGBA(18, 22, 33, (int)(k * 200)));
-        R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 36, phSaved, phSaved[0] == 'N' ? RGBA(255, 150, 120) : WHITE, 0.7f);   // ("No room": out of space, in red)
+        // (above the help box while it is up, so the two lines never sit on top of each other)
+        float y = phHelp ? SCREEN_H - 62 - 26 : SCREEN_H - 40;
+        gfx::drawFill2D(SCREEN_W / 2 - 120, y, 240, 22, RGBA(18, 22, 33, (int)(k * 200)));
+        R.font.drawCentre(SCREEN_W / 2, y + 4, phSaved, phSaved[0] == 'N' ? RGBA(255, 150, 120) : WHITE, 0.7f);   // ("No room": out of space, in red)
         gfx::setBlend(false); gfx::setDepthTest(true);
     }
     if (phFlash) {   // the shutter: white over the whole picture, fading out over a third of a second

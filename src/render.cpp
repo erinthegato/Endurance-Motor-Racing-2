@@ -2079,8 +2079,11 @@ void Renderer::drawHUD(const Race& r, int mode) {
         gfx::drawFill2D(tx, 11, 26, 10, c.def->cls == CLASS_HYPER ? RGBA(220, 40, 40, 230) : RGBA(255, 150, 30, 230));
         font.draw(tx + 2, 10, c.def->cls == CLASS_HYPER ? "HY" : "GT3", white, 0.55f);
         // and the overall place in the whole multi-class field
+        // (between the class tag and the panel's right edge: smaller rather than cut off, P10 / OVR 40 too)
         snprintf(b, sizeof b, "OVR %d", c.position);
-        font.draw(tx + 30, 10, b, dim, 0.62f);
+        float room = 6 + 136 - 4 - (tx + 30), sc = 0.62f;
+        while (sc > 0.46f && font.width(b, sc) > room) sc -= 0.02f;
+        font.draw(tx + 30, 10, b, dim, sc);
     }
     if (r.session == SES_RACE && r.set.raceMin > 0) {
         // timed race: race-clock time left (the event's hours) and the time of day

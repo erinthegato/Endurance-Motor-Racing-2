@@ -2037,8 +2037,12 @@ void Renderer::drawSpeedBox(const Car& c) {
         u32 ec = st == 1 ? RGBA(255, 240, 120) : (st == 2 ? RGBA(90, 170, 255) : RGBA(80, 230, 140));
         hudPanel(SCREEN_W - 112, SCREEN_H - 67, 106, 13, ec);
         font.draw(SCREEN_W - 109, SCREEN_H - 67, ST[st], ec, 0.6f);
-        gfx::drawFill2D(SCREEN_W - 74, SCREEN_H - 63, 64, 5, RGBA(60, 60, 70, 200));
-        gfx::drawFill2D(SCREEN_W - 74, SCREEN_H - 63, 64 * c.ers, 5, ec);
+        // the bar starts after the widest word (HARVEST), so no word runs into it
+        static int barX = -1;
+        if (barX < 0) { int lw = 0; for (const char* s : ST) lw = std::max(lw, font.width(s, 0.6f)); barX = SCREEN_W - 109 + lw + 4; }
+        float bw = (float)(SCREEN_W - 10 - barX);
+        gfx::drawFill2D((float)barX, SCREEN_H - 63, bw, 5, RGBA(60, 60, 70, 200));
+        gfx::drawFill2D((float)barX, SCREEN_H - 63, bw * c.ers, 5, ec);
     }
     gfx::setBlend(false); gfx::setDepthTest(true);
 }

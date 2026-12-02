@@ -3,15 +3,14 @@
 You are picking up a game that is **finished and shipping**, not a greenfield project. Every push to
 `main` becomes a release the user installs on their Vita. So: small changes, tests first, no rewrites.
 
-State when this was written (1 Dec 2026):
+State when this was last updated (2 Dec 2026):
 
 | | |
 |---|---|
 | Repo | `erinthegato/Endurance-Motor-Racing-2` |
 | Branch | **`main`** (the old `emr-hd` branch is history; do not resurrect it) |
-| HEAD | `03a8aff` — "Make the stair parapet solid, and give the computer the settings only" |
-| Latest release | **v3.17** (VPK + Windows zip + music pack) |
-| Next version | v3.18 (CI makes it automatically; you never type a version) |
+| Latest release | check GitHub Releases (v3.19 before the 2 Dec batch; CI numbers each push) |
+| Next version | CI makes it automatically; you never type a version |
 
 ---
 
@@ -81,7 +80,7 @@ Other builds, for reference:
 
 | Command | What you get |
 |---|---|
-| `make -f Makefile.headless -j8` | `emr_gl`, same idea, needs Mesa EGL/GLX installed |
+| `make -f Makefile.headless -j8` | `emr_gl`: the **real PC renderer** (`platform_desktop.cpp`) offscreen through Mesa EGL. Use it for anything PC-only (photo capture, the picture's size): `emr_test` uses the software renderer (`platform_pc.cpp`) and will not show those bugs. `EMR_W=1920 EMR_H=1080` sets the window |
 | `make -f Makefile.pc asan` | `emr_test_asan`, what CI runs (address + UB sanitizer) |
 | `cmake -S vita -B build-vita` | the real Vita build — **only CI has the toolchain**, don't try it here |
 
@@ -97,8 +96,13 @@ holds the authoritative list of what CI runs. The modes you will actually need:
 | Menus, Settings, HUD editor | `menuhud`, `hudsessions`, `hudedit` |
 | Career, R&D, facilities, saves, history | `careerhist`, `careerrival`, `careereng`, `careerlen`, `careerdebt` |
 | A race, replays, photos | `race <track> <car> <laps> <opps> <outdir>`, `replay lemans …`, `podium` |
-| Performance and memory | `potato`, `memcycle`, `boottime`, `perf` |
+| Performance and memory | `potato`, `memcycle`, `boottime`, `perf`, `bench` (writes `perf.log` with each scene's heap peak) |
+| Save backups | `careerbak` |
 | Data files intact | `swapcheck DATA HD PC` |
+
+Run tests **from the repo folder, one at a time**: they share `settings.cfg` and the career saves there, and
+`careerdebt` / `careerhist` read fixture files by relative path. Not in CI yet (they pass; add them if you
+touch their areas): `hqmenu`, `hqvoice`, `walk`, `garage`, `menuhud`, `hudsessions`, `hudedit`, `podium`, `perf`.
 
 **Screenshots** come out as `.ppm` at 1280×720 in the `outdir` (`pc::saveShot` silently writes
 nothing if the directory does not exist — `mkdir -p` first). Convert them with this script (there is no
@@ -151,6 +155,9 @@ catch all of them). `.preview/` holds the pictures that were shown to the user; 
      version, and add a load branch (`else if (ok && c.version == 3 && n >= offsetof(...)) { reset the
      new fields; old = true; }`). Never reorder or remove a field.
    - `setups.sav` (`EMSU2`) and race saves (version 10) follow the same "append, then branch" idea.
+   - Every save keeps the old file as `<name>.bak` first (`src/savebak.h`); loads fall back to it only when
+     the main file is there but damaged. A save deleted on purpose uses `savebak::drop` so its backup goes too.
+     Never use `rename` for saves: only `fopen` / `remove` are wrapped to the saves' folder.
 2. **The stairwell has one source of truth**: `src/stairwell.h`. The lobby well, the flight, the
    landing's head and the walk triggers (`stair::atTop`, `stair::atFoot`) are all derived from those
    numbers. Do not copy a coordinate into `walk.cpp` or `menu.cpp` — that is exactly how the stairs
@@ -204,6 +211,7 @@ Both are handled in `src/platform_vita.cpp` (`saveDir`, `packRoot`).
 | v3.15 | The stairs work from **both** ends (walking at them from the lobby goes down; from the landing it goes up, not just O) |
 | v3.16 | `src/stairwell.h` created; room and triggers share those numbers; the dead lift code removed |
 | v3.17 | The glass parapet is **solid** (only the open end of the flight lets you down); the team computer opens **Settings only** — the class now comes from walking into a garage |
+| 2 Dec | PC photo mode saves the whole picture (it read a corner of the window); the PC picture fills 16:9 screens; save backups; HARVEST / OVR / photo-mode lines kept inside their boxes; the HQ computer's small lines readable; the benchmark logs each scene's heap peak and the Vita's spare heap; `Makefile.headless` links again; docs fixed (save folder is `EMRHD`) |
 
 The class is *not* picked at the computer any more, and `hqMenuSel` is gone with the class rows. If you
 read code or notes that say otherwise, they are older than this file.
@@ -222,7 +230,7 @@ Judgement, not orders: the user may want something else entirely. Sizes are a ro
 | # | Job | Why it matters | Size | Risk |
 |---|---|---|---|---|
 | 1 | ~~Photo mode saves a picture~~ | **Done, in v3.18** (see below) | — | — |
-| 2 | Save backups before every write | A bad write costs a whole career | S–M | low |
+| 2 | ~~Save backups before every write~~ | **Done** (2 Dec 2026, `src/savebak.h`, test `careerbak`) | — | — |
 | 3 | The lobby shows where the stairs are | People still walk into the glass | S | low |
 | 4 | Captions for the voice lines | Half the game talks; not everyone can hear it | M | low |
 | 5 | Measure, then fix, the walk scenes' frame rate | Garages were ~38 fps on hardware | M | medium |
@@ -306,8 +314,8 @@ Offer these only if they ask; they were floated and left to them:
 - A settings shortcut line in the HUD prompts.
 - A soft tap sound + line when you bump the parapet (needs a generated voice clip).
 
-Quick wins if you want a tiny commit: `README.md` line 3 still says "this branch, `emr-hd`"; the HUD has
-no named presets; stairs have no footstep sound.
+Quick wins if you want a tiny commit: the HUD has no named presets; stairs have no footstep sound; the PC
+window title still says "EMR HD".
 
 ---
 

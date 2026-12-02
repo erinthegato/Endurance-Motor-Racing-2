@@ -8,7 +8,7 @@
 //  * relative paths are mapped: "DATA/x" is read from "PC/x" first (the PC edition's own, more detailed
 //    models), then "HD/x" (the Vita's), then "DATA/x", next to the exe;
 //    anything else (saves, settings, logs, ghosts) lives in the user's app-data folder
-//    (Windows: %APPDATA%\CODE4\EnduranceMotorRacing2\).
+//    (Windows: %APPDATA%\CODE4\EMRHD\, SDL_GetPrefPath("CODE4", "EMRHD") in sys::init).
 // Command line: --windowed [WxH]   a window instead of borderless full screen
 //               --msaa N           multisampling (0, 2, 4, 8; default 4)
 //               --novsync          don't wait for the screen's refresh

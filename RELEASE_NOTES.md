@@ -7,9 +7,11 @@ built in code to the 2027 technical regulations, on the nine circuits of the 202
 1. **EnduranceMotorRacing2.vpk**: install with VitaShell.
 2. **EnduranceMotorRacing2-music.zip** (once): copy it to the Vita, open it in VitaShell, select all,
    copy, and paste at the root of `uma0:` (or `ux0:` if your Vita has no `uma0:` drive). It unpacks to
-   `uma0:data/EnduranceMotorRacing2/DATA/music/`. Saves and settings live in that folder too; ones from
-   an older version on `ux0:` still load.
+   `uma0:data/EnduranceMotorRacing2/DATA/music/`.
    Later updates only need the new VPK.
+
+Your saves, settings and photos are in `uma0:data/EMRHD/` (or `ux0:data/EMRHD/` if there is no `uma0:`).
+On the PC edition they are in `%APPDATA%\CODE4\EMRHD\`.
 
 ### In this version
 - Photo mode keeps its pictures: SELECT in photo mode saves the view as a picture (a PNG) in a photos
@@ -17,7 +19,7 @@ built in code to the 2027 technical regulations, on the nine circuits of the 202
   on as you take them, with a shutter flick and a line telling you it saved. The help box, the saving line
   and the shutter stay out of the picture, so you get the view and nothing else. On the PC edition it is a
   photos folder beside settings.cfg. If the memory card is full, the game says so instead of losing it
-- Two classes on one grid: pick Hypercar or LMGT3 at headquarters; class positions, blue flags, class points
+- Two classes on one grid: pick Hypercar or LMGT3 by walking into its garage below headquarters; class positions, blue flags, class points
 - The 2027 calendar: Qatar 1812 km, Imola, Silverstone, Spa, Le Mans 24 Hours, Sao Paulo, Lone Star Le Mans,
   Fuji, Bahrain 8 Hours
 - WEC rules: rolling starts, full-course yellows and slow zones, refuelling, three drivers per car and driver changes
@@ -36,7 +38,7 @@ built in code to the 2027 technical regulations, on the nine circuits of the 202
   opens on RELEASE THE CAR
 - Career: timed and full-length races (6 h to 24 h), chosen for a new career or changed in the team hub
 - The headquarters is the spawn now, and it is a spawn only: one clean white room with the team computer
-  in the middle (pick your class there, or take its SETTINGS row to the real Settings screen) and stairs
+  in the middle (it opens the real Settings screen) and stairs
   down through the floor on the right. Walk in at the top of the flight and you are on the garage level: a
   landing, then a corridor each way -- Hypercars to the left, LMGT3 to the right, each ending at its own
   garage. Headquarters is the second floor now (trackside: garages, upstairs, headquarters), and the flight

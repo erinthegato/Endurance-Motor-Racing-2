@@ -1,8 +1,8 @@
-# EMR HD (PS Vita)
+# Endurance Motor Racing 2.0 (PS Vita and PC)
 
-**EMR HD** is the remake of Endurance Motor Racing 2.0 (this branch, `emr-hd`) in the graphics style of
-F1 2011 on the PS Vita. It installs beside EMR 2.0 (title ID `EMRH00027`, saves in `uma0:data/EMRHD/` or
-`ux0:data/EMRHD/`) and uses the music pack already installed for EMR 2.0.
+**Endurance Motor Racing 2.0** in the graphics style of F1 2011 on the PS Vita, with a PC edition made
+for streaming to the Vita. Title ID `EMRH00027`; saves, settings and photos in `uma0:data/EMRHD/` (or
+`ux0:data/EMRHD/`); the music pack in `uma0:data/EnduranceMotorRacing2/DATA/music/`.
 
 
 The 2027 FIA World Endurance Championship for the PS Vita by CODE 4 Studios: Hypercars and LMGT3s racing
@@ -60,9 +60,9 @@ endurance racing of the original EMR put back. Not for distribution.
   class), race weekends (practice, qualifying, race), replays, photo mode, trophies.
 * **The headquarters on foot** (the spawn): a clean, sterile white room -- wallpaper with a fine seam
   every metre, a pale stone floor, a full-height glass wall on the circuit and nothing hung on the walls
-  but a slim clock. The team computer stands in the middle of the room: pick your class there, or take its
-  SETTINGS row into the real Settings screen (the same one as the main menu, so settings live in one
-  place). Stairs are cut into the floor on the right, behind a low parapet and a steel rail: step in at the
+  but a slim clock. The team computer stands in the middle of the room: it opens the real Settings screen
+  (the same one as the main menu, so settings live in one place) and nothing else -- your class comes from
+  the garage you walk into below. Stairs are cut into the floor on the right, behind a low parapet and a steel rail: step in at the
   top and you are down on the garage level -- a small landing under the room, then a corridor left and right,
   Hypercars one way, LMGT3 the other, each with its own garage at the end. Upstairs is the second floor; a
   flight climbs out of the landing back into it, so the two floors are built as they are needed.
@@ -135,13 +135,20 @@ the VPK on every push). Two files:
   VitaShell, select all, copy, paste at the root of `uma0:` (it unpacks to
   `uma0:data/EnduranceMotorRacing2/DATA/music/`). No `uma0:` drive on your Vita: paste it in `ux0:`.
 
-The game's folder (saves, settings, ghosts, the music) is `uma0:data/EnduranceMotorRacing2/` when the
-Vita has a `uma0:` drive, else `ux0:data/EnduranceMotorRacing2/`. Saves, settings and a music pack left
-in the old `ux0:` folder are still found, and the next save goes to `uma0:`. (The game itself installs to
-`ux0:app/` like every VPK.)
+The game's folder (saves, settings, ghosts, photos, `log.txt`) is `uma0:data/EMRHD/` when the Vita has a
+`uma0:` drive, else `ux0:data/EMRHD/`. Saves and settings left in the old `ux0:` folder are still found,
+and the next save goes to `uma0:`. The music pack is read from `uma0:data/EnduranceMotorRacing2/DATA/music/`
+(or `ux0:`). (The game itself installs to `ux0:app/` like every VPK.)
 
-Memory: a full 40-car grid at Le Mans peaks at 19.8 MB on the PC test (`FL_MEM=1`; Formula Legends'
-20-car races were ~16 MB there, ~29 MB on the Vita). The AI cars carry 256 px liveries
+Save backups: before every save (career, championship, race saves, settings, setups) the old file is kept as
+`<name>.bak`. If a save is ever damaged (cut short by the battery running out mid-write), the game loads the
+backup instead and says so at the top of the screen.
+
+Memory: the Vita's heap is 80 MB (`src/platform_vita.cpp`). A full 40-car grid at Le Mans peaks at ~50 MB on
+the PC test (`FL_MEM=1`). To measure it on the console, put an empty file `bench.txt` in the game's folder
+and start the game: it runs its benchmark scenes (the full grid included) and quits, and `perf.log` in the
+same folder lists each scene's heap peak and how much of the 80 MB is left. Delete `bench.txt` afterwards.
+The AI cars carry 256 px liveries
 (`car_<id>.emm`), your car and the showroom the 512 px ones (`car_<id>_hd.emm`); straight, level
 stretches of road are meshed coarser; Le Mans' terrain cells are 1.6x larger; models and circuits are
 stored packed (`tools/pack_files.py`).
@@ -151,11 +158,12 @@ The same game for Windows (and Linux), made to be streamed from the PC to **Moon
 (Sunshine on the PC), with a higher-detail set of models and textures in `PC/`.
 * **Get it**: GitHub Actions builds `EnduranceMotorRacing2-Windows.zip` on every push (the run's
   Artifacts; releases carry it too). Unzip anywhere and run `EnduranceMotorRacing2.exe`; keep `DATA`,
-  `HD` and `PC` next to it. Saves and settings: `%APPDATA%\CODE4\EnduranceMotorRacing2\`.
+  `HD` and `PC` next to it. Saves, settings and photos: `%APPDATA%\CODE4\EMRHD\`.
 * **Build it**: `cmake -S . -B build && cmake --build build` with SDL2, zlib and OpenGL (Windows: MSYS2
   MinGW64 with `mingw-w64-x86_64-{gcc,cmake,SDL2,zlib}`). `src/platform_desktop.cpp` is the PC layer.
 * **Streaming to the Vita**: add the exe to Sunshine as an application. The game is laid out at the
-  Vita's own screen shape (480:272 = 960 x 544), so it fills the Vita's screen. It runs at a steady 60
+  Vita's own screen shape (480:272 = 960 x 544), so it fills the Vita's screen; on a 16:9 monitor (only
+  0.7 % wider) it fills the whole screen too, and other shapes get bars rather than a squashed picture. It runs at a steady 60
   frames a second (capped at 60 on faster monitors, as Moonlight streams at 60: `--fps N` changes the
   cap, `--fps 0` removes it), with 4x anti-aliasing and filtered textures so the picture stays clean
   through the video stream.
@@ -166,6 +174,7 @@ The same game for Windows (and Linux), made to be streamed from the PC to **Moon
   throttle) on the Vita's rear touch pad.
   Keyboard: arrows, Enter, Backspace, Esc, W / S throttle / brake, Q / E = L / R. Alt + Enter: window.
   The mouse's left button is the Vita's front touch screen (Customise HUD: drag to move; - / + to size).
+  Photo mode: SELECT (Tab) saves the picture to the `photos` folder beside `settings.cfg`.
   Command line: `--windowed [WxH]`, `--msaa N` (0, 2, 4, 8), `--novsync`, `--fps N`.
 * **What's higher on the PC** (the Vita's set is unchanged):
   * models (`python3 tools/build_pc_set.py` -> `PC/`, `tools/pc_refine.py`): every model's curved
@@ -200,7 +209,7 @@ picture of what's behind (two extra, lighter views each frame). `EMR_NOGLASS=1` 
 mirrors back to the simple version.
 
 To check the PC renderer without a Windows machine: `make -f Makefile.headless` builds `emr_gl`,
-which draws with OpenGL offscreen (EGL + Mesa) and saves screenshots, e.g.
+which draws with OpenGL offscreen (EGL + Mesa) and saves screenshots (`EMR_W` / `EMR_H` set the size), e.g.
 `mkdir -p /tmp/gl && EMR_WX=1 EMR_CLOCK=18.3 ./emr_gl race lemans 0 1 11 /tmp/gl 25`.
 
 ## PC test build

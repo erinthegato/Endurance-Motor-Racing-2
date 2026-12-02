@@ -1911,7 +1911,14 @@ void Game::drawWalkPit() {
     // race's own levels of detail are plenty (the PC's further-out close-up models are for the track)
     Perf keepPerf = perf;
     if (perf.lodBias > 1.0f) perf.lodBias = 1.0f;
+    // well inside our garage (2 m back from its door line), the other garages' cars and crews are behind its
+    // side walls: not drawn. At the door and out in the pit lane, everything is
+    {
+        V3 we, wt; walker.camera(we, wt);
+        R.walkInGarage = !walkDoor && we.y > race.boxD + 3.6f + 2.0f;
+    }
     R.drawScene(race, c, false);
+    R.walkInGarage = false;
     perf = keepPerf;
     R.sceneNear = 0.8f;
     M4 proj = M4::perspective(c.fov, (float)SCREEN_W / SCREEN_H, 0.12f, 1600.0f), view = M4::lookDir(V3(0, 0, 0), c.fwd, c.up);

@@ -122,6 +122,10 @@ struct Renderer {
     std::vector<const Texture*> prepList; int prepNext = 0;
     bool prepareOff = getenv("EMR_NOPREPARE") != nullptr;   // (tests: to compare with uploading on first sight)
     std::vector<WorldVertex> pitVerts; V3 pitOrigin;
+    // [walk] standing well inside our own garage: the cars parked in the other garages, and their crews, are
+    // behind its side walls -- not drawn (they were most of what the practice garage sent the GPU)
+    bool walkInGarage = false;
+    bool hiddenInGarage(const Car& c) const { return walkInGarage && !c.player && c.pit == PIT_STOP && c.pitPhase <= -2; }
     int scModel = -1;
     Texture puff;                    // soft round blob for smoke, spray and lights
     alignas(16) u8 puffPix[16 * 16]; alignas(16) u32 puffPal[256];

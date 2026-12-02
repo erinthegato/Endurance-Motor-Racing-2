@@ -113,6 +113,9 @@ void Renderer::buildPit(const Race& r) {
         addBox(pitVerts, P(a, garage, 4.6f), P(b, garage, 4.6f), P(b, garage + 12, 4.6f), P(a, garage + 12, 4.6f), RGBA(150, 152, 158));
         addBox(pitVerts, P(a, garage + 12, 0), P(b + 1, garage + 12, 0), P(b + 1, garage + 12, 4.6f), P(a, garage + 12, 4.6f), RGBA(120, 122, 128));
         addBox(pitVerts, P(b, garage, 0), P(b + 1, garage, 0), P(b + 1, garage, 4.6f), P(b, garage, 4.6f), RGBA(230, 230, 232));
+        // the side wall on the far side too: without it a slot a metre wide stood open between this garage and
+        // the next (sky over it, the grass under it, the next team's car through it)
+        addBox(pitVerts, P(b, garage + 12, 0), P(b, garage, 0), P(b, garage, 4.6f), P(b, garage + 12, 4.6f), RGBA(200, 204, 212));
         // the team's pit wall stand opposite its garage: a raised floor behind the wall, the desk and
         // its screens facing the track, a canopy with the team's colour along its edge
         {
@@ -187,6 +190,7 @@ void Renderer::drawPit(const Race& r, const Camera& cam) {
     // once it has gone.
     for (int ci = 0; ci < (int)r.cars.size(); ci++) {
         const Car& c = r.cars[ci];
+        if (hiddenInGarage(c)) continue;          // [walk] another garage's crew, behind our garage's walls
         bool stopped = c.pit == PIT_STOP;
         float toBox = 1e9f, past = -1e9f;
         if (!stopped && c.pit == PIT_IN && c.pitPhase != -1 && r.session == SES_RACE)

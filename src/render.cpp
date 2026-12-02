@@ -783,6 +783,7 @@ void Renderer::drawCarShadows(const Race& r, const Camera& cam, float tanH, floa
     if (!v) return;
     int o = 0;
     for (const Car& c : r.cars) {
+        if (hiddenInGarage(c)) continue;          // [walk] (its car is not drawn either)
         if ((int)(&c - &r.cars[0]) == hideCar) continue;
         V3 rel = c.pos - cam.eye;
         if (dot(rel, rel) > 80.0f * 80.0f) continue;
@@ -1163,6 +1164,7 @@ void Renderer::drawScene(const Race& r, const Camera& cam, bool hidePlayer) {
     // cars
     for (const Car& c : r.cars) {
         if ((hidePlayer && c.player) || (int)(&c - &r.cars[0]) == hideCar) continue;
+        if (hiddenInGarage(c)) continue;          // [walk] behind our garage's walls
         if (!c.player) {
             // a car right on our tail can swallow the chase camera: skip it while the camera is inside
             // (or within a hand's width of) its body, instead of filling the screen with its inside

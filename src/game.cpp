@@ -276,9 +276,11 @@ void Game::frame(float dt, const Pad& pad) {
     // the screen still holds it (the next frame clears it)
     if (phShot) {
         phShot = false;
-        bool ok = photoSave();
+        bool full = photoNumbers().size() >= (size_t)PHOTO_CAP;
+        bool ok = !full && photoSave();
         phSavedT = ok ? 2.0f : 3.0f;
-        snprintf(phSaved, sizeof phSaved, ok ? "Picture saved to the photos folder" : "No room on the memory card");
+        if (full) snprintf(phSaved, sizeof phSaved, "The album is full (%d): delete some in PHOTOS", PHOTO_CAP);
+        else snprintf(phSaved, sizeof phSaved, ok ? "Picture saved to the photos folder" : "No room on the memory card");
         phFlash = true; phFlashT = 0.35f;
     }
     if (phFlash) { phFlashT -= dt; if (phFlashT <= 0) phFlash = false; }
@@ -1046,7 +1048,7 @@ void Game::update(float dt, const Pad& p) {
         }
         break;
     case SCR_PHOTOS:
-        updatePhotos(dx ? dx : (pressed(p, &Pad::r) ? 1 : (pressed(p, &Pad::l) ? -1 : 0)), back || pressed(p, &Pad::start));
+        updatePhotos(p, dx ? dx : (pressed(p, &Pad::r) ? 1 : (pressed(p, &Pad::l) ? -1 : 0)), back || pressed(p, &Pad::start));
         break;
     case SCR_RECORDS: {
         // left / right: the track; up / down: the session; L / R: the class
@@ -2282,8 +2284,10 @@ int Game::photoCount() {
 // the picture this frame draws, saved with the name that follows the ones already there
 bool Game::photoSave() {
     static std::vector<unsigned char> rgb;
-    rgb.resize((size_t)SCREEN_W * SCREEN_H * 3);
-    if (gfx::readFrame(rgb.data(), SCREEN_W, SCREEN_H, 24, 26, 34) != SCREEN_W * SCREEN_H) return false;
+    int pw = SCREEN_W, ph = SCREEN_H;
+    gfx::photoSize(pw, ph);               // (the PC: full size; the Vita: 480 x 272)
+    rgb.resize((size_t)pw * ph * 3);
+    if (gfx::readFrame(rgb.data(), pw, ph, 24, 26, 34) != pw * ph) return false;
     int last = photoCount();
     if (last < 0) return false;
     char path[64];
@@ -2291,7 +2295,7 @@ bool Game::photoSave() {
         int n = last + 1 + k;
         snprintf(path, sizeof path, "photos/photo_%03d.png", n);
         if (FILE* t = fopen(path, "rb")) { fclose(t); continue; }        // (that one is there already)
-        if (!png::encode(path, rgb.data(), SCREEN_W, SCREEN_H)) return false;   // (the card is full)
+        if (!png::encode(path, rgb.data(), pw, ph)) return false;   // (the card is full)
         // and it is noted down: the next picture's number comes from this list (photo mode's count)
         if (FILE* l = fopen("photos/list.txt", "ab")) { fprintf(l, "%d\n", n); fclose(l); }
         return true;
@@ -2397,20 +2401,19 @@ void Game::drawPitPractice() {
 // The pictures photo mode saved (photos/photo_NNN.png), one at a time, the newest first: LEFT / RIGHT (or
 // L / R) the next and the one before, O back. Their numbers come from photos/list.txt, as for saving (the
 // Vita cannot list a folder), and only the ones still on the card are shown.
-void Game::photosOpen(Screen from) {
-    pvFrom = from; pvList.clear(); pvShown = -1; pvOk = false;
+// the pictures' numbers in photos/list.txt, each once, in order (the list is what the album and the cap go by)
+std::vector<int> Game::photoNumbers() {
+    std::vector<int> v;
     if (FILE* f = fopen("photos/list.txt", "rb")) {
-        int v;
-        while (fscanf(f, "%d", &v) == 1)
-            if (v > 0 && v < 100000 && std::find(pvList.begin(), pvList.end(), v) == pvList.end()) pvList.push_back(v);
+        int n;
+        while (fscanf(f, "%d", &n) == 1) if (n > 0 && n < 100000 && std::find(v.begin(), v.end(), n) == v.end()) v.push_back(n);
         fclose(f);
     }
     std::vector<int> have;
-    for (int n : pvList) {
+    for (int n : photoNumbers()) {
         char path[48]; snprintf(path, sizeof path, "photos/photo_%03d.png", n);
         if (FILE* t = fopen(path, "rb")) { fclose(t); have.push_back(n); }
     }
-    std::sort(have.begin(), have.end());
     pvList = have;
     pvIdx = pvList.empty() ? 0 : (int)pvList.size() - 1;
     screen = SCR_PHOTOS; t = 0;
@@ -2424,11 +2427,37 @@ bool Game::photosShow(int idx) {
     char path[48]; snprintf(path, sizeof path, "photos/photo_%03d.png", pvList[idx]);
     std::vector<uint8_t> file, rgba; int w = 0, h = 0;
     if (FILE* f = fopen(path, "rb")) {
+    std::sort(v.begin(), v.end());
+    return v;
+}
+
+void Game::photosOpen(Screen from) {
+    pvFrom = from; pvList.clear(); pvShown = -1; pvOk = false; pvAskDelete = false;
         fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
         if (n > 0 && n < 8 * 1024 * 1024) { file.resize((size_t)n); if (fread(file.data(), 1, (size_t)n, f) != (size_t)n) file.clear(); }
         fclose(f);
     }
-    if (file.empty() || !png::decode(file.data(), file.size(), rgba, w, h) || w < 1 || h < 1 || w > 512 || h > 512) return false;
+    if (file.empty() || !png::decode(file.data(), file.size(), rgba, w, h) || w < 1 || h < 1) return false;
+    std::vector<uint8_t>().swap(file);
+    // a big picture (the PC's, at the window's size) shrunk to fit 480 x 272 first: each pixel the average of
+    // the ones it covers, the shape kept
+    if (w > SCREEN_W || h > SCREEN_H) {
+        float k = std::min((float)SCREEN_W / w, (float)SCREEN_H / h);
+        int nw = std::max(1, (int)(w * k)), nh = std::max(1, (int)(h * k));
+        std::vector<uint8_t> small((size_t)nw * nh * 4);
+        for (int y = 0; y < nh; y++) {
+            int y0 = y * h / nh, y1 = std::max(y0 + 1, (y + 1) * h / nh);
+            for (int x = 0; x < nw; x++) {
+                int x0 = x * w / nw, x1 = std::max(x0 + 1, (x + 1) * w / nw);
+                unsigned s4[4] = {0, 0, 0, 0}, n = 0;
+                for (int yy = y0; yy < y1; yy++)
+                    for (int xx = x0; xx < x1; xx++, n++) { const uint8_t* q = &rgba[((size_t)yy * w + xx) * 4]; s4[0] += q[0]; s4[1] += q[1]; s4[2] += q[2]; s4[3] += q[3]; }
+                uint8_t* o = &small[((size_t)y * nw + x) * 4];
+                for (int c = 0; c < 4; c++) o[c] = (uint8_t)(s4[c] / n);
+            }
+        }
+        rgba.swap(small); w = nw; h = nh;
+    }
     // the palette: 6 levels of red, 7 of green, 6 of blue (252 colours); each pixel rounded to it through a
     // 4 x 4 ordered dither, so skies and shadows don't band
     static const int TW = 512, TH = 512;
@@ -2455,7 +2484,29 @@ bool Game::photosShow(int idx) {
     return true;
 }
 
-void Game::updatePhotos(int dx, bool back) {
+// the picture shown, deleted: its file, and its number from the list (so the album and the cap forget it)
+void Game::photosDelete() {
+    if (pvIdx < 0 || pvIdx >= (int)pvList.size()) return;
+    int gone = pvList[pvIdx];
+    char path[48]; snprintf(path, sizeof path, "photos/photo_%03d.png", gone);
+    remove(path);
+    std::vector<int> keep;
+    for (int n : photoNumbers()) if (n != gone) keep.push_back(n);
+    if (FILE* l = fopen("photos/list.txt", "wb")) { for (int n : keep) fprintf(l, "%d\n", n); fclose(l); }
+    pvList.erase(pvList.begin() + pvIdx);
+    if (pvIdx >= (int)pvList.size()) pvIdx = (int)pvList.size() - 1;
+    if (pvIdx < 0) pvIdx = 0;
+    pvOk = false;
+    if (!pvList.empty()) photosShow(pvIdx);
+}
+
+void Game::updatePhotos(const Pad& p, int dx, bool back) {
+    if (pvAskDelete) {                    // "Delete photo N?": X yes, O no
+        if (pressed(p, &Pad::cross)) { pvAskDelete = false; photosDelete(); }
+        else if (back) pvAskDelete = false;
+        return;
+    }
+    if (!pvList.empty() && pressed(p, &Pad::square)) { pvAskDelete = true; return; }
     if (back) {
         // the album's memory goes back (the texture's GPU copy with it)
         if (!pvPix.empty()) gfx::flushCache(pvPix.data(), (int)pvPix.size());
@@ -2481,7 +2532,9 @@ void Game::drawPhotos() {
         R.font.drawCentre(SCREEN_W / 2, 120, b, RGBA(255, 150, 120), 0.8f);
     } else {
         // the picture, a little smaller than the screen, with the album's line under it
-        float k = 0.88f, w = SCREEN_W * k, h = SCREEN_H * k, x = (SCREEN_W - w) / 2, y = 6;
+        // (its shape kept; small enough that the lines under it stay clear of it)
+        float sk = std::min((float)SCREEN_W / pvW, (float)SCREEN_H / pvH) * 0.84f;
+        float w = pvW * sk, h = pvH * sk, x = (SCREEN_W - w) / 2, y = 6;
         gfx::bindTexture(&pvTex);
         gfx::drawRect2D(x, y, w, h, 0, 0, (float)pvW / pvTex.w, (float)pvH / pvTex.h, RGBA(255, 255, 255));
         gfx::bindTexture(nullptr);
@@ -2490,7 +2543,13 @@ void Game::drawPhotos() {
         snprintf(b, sizeof b, "PHOTO %d   (%d of %d)", pvList[pvIdx], pvIdx + 1, (int)pvList.size());
         R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 29, b, ACC, 0.7f);
     }
-    R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 15, pvList.size() > 1 ? "LEFT / RIGHT  the next one     O  back" : "O  back", DIM, 0.62f);
+    if (pvAskDelete && !pvList.empty()) {
+        gfx::drawFill2D(SCREEN_W / 2 - 110, SCREEN_H / 2 - 24, 220, 44, RGBA(40, 10, 10, 235));
+        snprintf(b, sizeof b, "Delete photo %d?", pvList[pvIdx]);
+        R.font.drawCentre(SCREEN_W / 2, SCREEN_H / 2 - 18, b, WHITE, 0.85f);
+        R.font.drawCentre(SCREEN_W / 2, SCREEN_H / 2 + 2, "X  delete      O  keep it", RGBA(255, 170, 150), 0.62f);
+    }
+    R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 15, pvList.empty() ? "O  back" : (pvList.size() > 1 ? "LEFT / RIGHT  next     SQUARE  delete     O  back" : "SQUARE  delete     O  back"), DIM, 0.62f);
     gfx::setBlend(false); gfx::setDepthTest(true);
 }
 

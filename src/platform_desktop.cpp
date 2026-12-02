@@ -903,6 +903,12 @@ void beginFrame(u32 clear) {
 // OpenGL has not swapped it yet when the game asks, between endFrame and the next beginFrame). It comes out
 // as is, unless a mirror or a picture draw set 2D coordinates that are still in place. The window is
 // usually bigger than 480 x 272: the picture is taken from the top left of the screen, where the game draws.
+// the PC's photos: the picture at the size it is drawn in the window (1905 x 1080 on a 1080p screen), up to
+// 4K; readFrame then copies it one to one
+void photoSize(int& w, int& h) {
+    w = vpW > 0 ? std::min(vpW, 3840) : SCREEN_W; h = vpH > 0 ? std::min(vpH, 2160) : SCREEN_H;
+}
+
 int readFrame(unsigned char* rgb, int w, int h, unsigned char r, unsigned char g, unsigned char b) {
     if (!rgb || w < 1 || h < 1) return 0;
     // the game's picture is the 480:272 rectangle scaled into the window (vpX..vpW, black bars round

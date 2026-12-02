@@ -81,6 +81,9 @@ void drawSprites2D(const Sprite2D* s, int n);
 // endFrame and before the next beginFrame: photo mode's pictures. flat fills one colour (something the
 // machine cannot read back). Returns the pixel count, 0 if `rgb` is too small.
 int readFrame(unsigned char* rgb, int w, int h, unsigned char r, unsigned char g, unsigned char b);
+// the size photo mode saves a picture at: the PC, the picture as big as it is drawn in the window; the Vita
+// (and the test build), the game's own 480 x 272
+void photoSize(int& w, int& h);
 // per-frame scratch memory for vertices that are built while drawing (freed at endFrame)
 void* frameAlloc(int bytes);
 // give back the end of the LAST frameAlloc block: only the first keepBytes of it are used

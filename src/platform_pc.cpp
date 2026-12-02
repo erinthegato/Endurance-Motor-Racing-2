@@ -390,6 +390,8 @@ bool makeFolder(const char* name) {
     return stat(name, &st) == 0;   // (not the mkdir that failed: whatever is already there is the folder, or the picture fails)
 }
 
+void photoSize(int& w, int& h) { w = SCREEN_W; h = SCREEN_H; }
+
 int readFrame(unsigned char* rgb, int w, int h, unsigned char, unsigned char, unsigned char) {
     if (!rgb || w < 1 || h < 1) return 0;
     for (int y = 0; y < h; y++)

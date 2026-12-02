@@ -143,9 +143,13 @@ struct Game {
     void ppUpdate(const Pad& p);          // a stop done: the card; X again, O out
     void ppQuit();
     void drawPitPractice();
+    static const int PHOTO_CAP = 200;     // pictures the album holds (photo mode says so when it is full)
+    bool pvAskDelete = false;
+    std::vector<int> photoNumbers();
+    void photosDelete();
     void photosOpen(Screen from);
     bool photosShow(int idx);
-    void updatePhotos(int dx, bool back);
+    void updatePhotos(const Pad& p, int dx, bool back);
     void drawPhotos();
     int sel = 0;                  // highlighted row on the current screen
     int era = ERA_HYPER;          // the class being picked on the circuit / team screens

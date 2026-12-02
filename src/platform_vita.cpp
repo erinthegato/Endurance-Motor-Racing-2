@@ -1251,6 +1251,8 @@ void clearDepth() { if (inScene) clearQuad(0, false, false); }
 // The Vita screen is 960 x 544: the game's 480 x 272 is half of it, so every other pixel is the right one
 // (the picture is exactly what the GPU drew, not a copy the texture unit has smeared -- and it is read on
 // the CPU rather than shown again, so the display never sees it).
+void photoSize(int& w, int& h) { w = SCREEN_W; h = SCREEN_H; }   // (the half-size picture: see below)
+
 int readFrame(unsigned char* rgb, int w, int h, unsigned char, unsigned char, unsigned char) {
     if (!gpuReady || !rgb || w < 1 || h < 1) return 0;
     int b = frameNo >= 1 ? (int)((frameNo - 1) % BUFFERS) : 0;

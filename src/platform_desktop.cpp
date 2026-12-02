@@ -882,6 +882,27 @@ void beginFrame(u32 clear) {
     curTex = nullptr; applyTex();
     gfx::setLit(false);
 }
+// The picture the frame that just ended drew, read back out of the back buffer (the one about to be shown:
+// OpenGL has not swapped it yet when the game asks, between endFrame and the next beginFrame). It comes out
+// as is, unless a mirror or a picture draw set 2D coordinates that are still in place. The window is
+// usually bigger than 480 x 272: the picture is taken from the top left of the screen, where the game draws.
+int readFrame(unsigned char* rgb, int w, int h, unsigned char r, unsigned char g, unsigned char b) {
+    if (!rgb || w < 1 || h < 1) return 0;
+    std::vector<unsigned char> px((size_t)w * h * 3);
+    glFinish();
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadBuffer(GL_BACK);
+    glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px.data());
+    while (glGetError() != GL_NO_ERROR) {}              // (an error left over from earlier: not the read's)
+    if (glGetError() != GL_NO_ERROR) {                   // (no picture to read on this screen: one flat colour)
+        for (int i = 0; i < w * h; i++) { rgb[i * 3] = r; rgb[i * 3 + 1] = g; rgb[i * 3 + 2] = b; }
+        return w * h;
+    }
+    for (int y = 0; y < h; y++)
+        memcpy(rgb + (size_t)y * w * 3, &px[(size_t)(h - 1 - y) * w * 3], (size_t)w * 3);   // (OpenGL's rows start at the bottom)
+    return w * h;
+}
+
 void endFrame() {
     double t0 = sys::timeSec();
     glDisable(GL_SCISSOR_TEST);
@@ -1460,6 +1481,18 @@ void stop() {
     SDL_CloseAudioDevice(dev);
     dev = 0;
 }
+}
+
+// a folder next to the saves (photo mode's pictures): made if it is not there, and it is a folder
+bool makeFolder(const char* name) {
+    if (!name || !name[0]) return false;
+#ifdef _WIN32
+    if (CreateDirectoryA(name, nullptr)) return true;
+#else
+    if (mkdir(name, 0777) == 0) return true;
+#endif
+    struct stat st;
+    return stat(name, &st) == 0 && (st.st_mode & S_IFDIR) != 0;
 }
 
 // ---------------------------------------------------------------- system

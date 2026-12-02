@@ -12,6 +12,11 @@ built in code to the 2027 technical regulations, on the nine circuits of the 202
    Later updates only need the new VPK.
 
 ### In this version
+- Photo mode keeps its pictures: SELECT in photo mode saves the view as a picture (a PNG) in a photos
+  folder in the game's folder (uma0:data/EMRHD/photos, or ux0: if there is no uma0), numbered 1, 2, 3 and
+  on as you take them, with a shutter flick and a line telling you it saved. The help box, the saving line
+  and the shutter stay out of the picture, so you get the view and nothing else. On the PC edition it is a
+  photos folder beside settings.cfg. If the memory card is full, the game says so instead of losing it
 - Two classes on one grid: pick Hypercar or LMGT3 at headquarters; class positions, blue flags, class points
 - The 2027 calendar: Qatar 1812 km, Imola, Silverstone, Spa, Le Mans 24 Hours, Sao Paulo, Lone Star Le Mans,
   Fuji, Bahrain 8 Hours

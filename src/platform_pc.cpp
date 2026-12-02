@@ -1,4 +1,5 @@
 #include <malloc.h>
+#include <sys/stat.h>
 // PC test platform: a small software renderer that follows the same rules as the PSP's GU
 // (8-bit palette textures, vertex colour x texture, linear fog, 480x272), so screenshots taken
 // on a PC show what the PSP draws. Input is scripted by the test program; sound is mixed on demand.
@@ -376,6 +377,27 @@ void* loadFile(const char* path, int* size) {
 }
 void freeFile(void* p) { free(p); }
 void log(const char* fmt, ...) { va_list a; va_start(a, fmt); vfprintf(stderr, fmt, a); va_end(a); }
+}
+
+// The picture the frame that just ended drew (gfx::readFrame): the software renderer keeps it, so it is
+// there to copy until the next beginFrame paints over it
+namespace gfx {
+bool makeFolder(const char* name) {
+    if (!name || !name[0]) return false;
+    if (mkdir(name, 0777) == 0) return true;
+    struct stat st; return stat(name, &st) == 0 && (st.st_mode & S_IFMT) == S_IFDIR;
+}
+
+int readFrame(unsigned char* rgb, int w, int h, unsigned char, unsigned char, unsigned char) {
+    if (!rgb || w < 1 || h < 1) return 0;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            u32 c = x < SCREEN_W && y < SCREEN_H ? fb[(size_t)y * SCREEN_W + x] : 0;
+            unsigned char* o = rgb + ((size_t)y * w + x) * 3;
+            o[0] = (unsigned char)(c & 255); o[1] = (unsigned char)((c >> 8) & 255); o[2] = (unsigned char)((c >> 16) & 255);
+        }
+    return w * h;
+}
 }
 
 namespace pc {

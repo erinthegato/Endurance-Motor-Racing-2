@@ -1,8 +1,10 @@
 // A small PNG reader for the PC edition's car textures (CarMesh): 8-bit grey, grey + alpha, RGB and
 // RGBA pictures, not interlaced, as Blender writes them. The pixels come out RGBA, rows top to bottom.
-// zlib (already linked for the packed files) does the unpacking.
+// zlib (already linked for the packed files) does the unpacking. encode() is the other way round: photo
+// mode writes its pictures with it (8-bit RGB, rows top to bottom).
 #pragma once
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
@@ -77,6 +79,41 @@ inline bool decode(const void* data, size_t size, std::vector<uint8_t>& out, int
         }
     }
     return true;
+}
+
+// write an 8-bit RGB picture (rows top to bottom, `rgb` with three bytes a pixel) as a PNG file:
+// one zlib stream of filter-0 rows. false if the file could not be written
+inline bool encode(const char* path, const uint8_t* rgb, int w, int h) {
+    if (!path || !rgb || w < 1 || h < 1) return false;
+    std::vector<uint8_t> raw((size_t)h * ((size_t)w * 3 + 1));   // each row starts with its filter byte (0: none)
+    for (int y = 0; y < h; y++) memcpy(&raw[(size_t)y * (w * 3 + 1) + 1], rgb + (size_t)y * w * 3, (size_t)w * 3);
+    // (zlib's own worst case, so this one file does not need its compressBound())
+    uLongf zlen = (uLongf)raw.size() + (uLongf)(raw.size() / 1000) + 16;
+    std::vector<uint8_t> z(zlen);
+    if (compress2(z.data(), &zlen, raw.data(), (uLong)raw.size(), 6) != Z_OK) return false;
+    FILE* f = fopen(path, "wb");
+    if (!f) return false;
+    auto chunk = [&](const char* type, const uint8_t* d, uint32_t n) {
+        uint8_t len[4] = {(uint8_t)(n >> 24), (uint8_t)(n >> 16), (uint8_t)(n >> 8), (uint8_t)n};
+        fwrite(len, 1, 4, f);
+        std::vector<uint8_t> td(type, type + 4);
+        td.insert(td.end(), d, d + n);
+        fwrite(td.data(), 1, td.size(), f);
+        uint32_t crc = (uint32_t)crc32(0, td.data(), (uInt)td.size());
+        uint8_t c[4] = {(uint8_t)(crc >> 24), (uint8_t)(crc >> 16), (uint8_t)(crc >> 8), (uint8_t)crc};
+        fwrite(c, 1, 4, f);
+    };
+    static const uint8_t SIG[8] = {137, 80, 78, 71, 13, 10, 26, 10};
+    fwrite(SIG, 1, 8, f);
+    uint8_t ihdr[13] = {(uint8_t)(w >> 24), (uint8_t)(w >> 16), (uint8_t)(w >> 8), (uint8_t)w,
+                        (uint8_t)(h >> 24), (uint8_t)(h >> 16), (uint8_t)(h >> 8), (uint8_t)h,
+                        8, 2, 0, 0, 0};                       // 8 bits, colour type 2 (RGB), no interlace
+    chunk("IHDR", ihdr, 13);
+    chunk("IDAT", z.data(), (uint32_t)zlen);
+    chunk("IEND", (const uint8_t*)"", 0);
+    bool ok = ferror(f) == 0;
+    if (fclose(f) != 0) ok = false;
+    return ok;
 }
 
 // half the size (2 x 2 average); for the AI cars' textures, which never come close enough to need all of it

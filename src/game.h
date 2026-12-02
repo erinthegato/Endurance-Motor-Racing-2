@@ -91,6 +91,12 @@ struct Game {
     std::vector<Car> repLive;                 // the race as it was when the replay started (put back after)
     // photo mode: the race stands still, a free camera circles a car
     float phYaw = 2.4f, phPitch = 0.25f, phDist = 7, phFov = 50; bool phHelp = true; Screen phFrom = SCR_PAUSE;
+    // photo mode's pictures: phShot says the next frame is a photograph (the game reads the screen back
+    // after that frame, left clean, and only then works out its name -- a few milliseconds); phFlash is the
+    // white shutter that fades over the pictures after it; phSaved / phSavedT are the "saved as" line
+    bool phShot = false, phFlash = false;
+    float phFlashT = 0;
+    char phSaved[64] = ""; float phSavedT = 0;
     // the camera the replay / photo mode wants (drawRaceView uses it on those screens)
     Camera viewCam; int viewMode = CAM_CHASE;
     void replayRecord();
@@ -101,6 +107,8 @@ struct Game {
     void updatePhoto(float dt, const Pad& p);
     void drawReplayHud();
     void drawPhotoHud();
+    bool photoSave();             // photo mode: "photo_001.png" and after, in the game's folder (false: full disk)
+    int photoCount();             // the pictures already in the folder, to number the next one
     int sel = 0;                  // highlighted row on the current screen
     int era = ERA_HYPER;          // the class being picked on the circuit / team screens
     float t = 0;                  // time on this screen

@@ -221,14 +221,25 @@ Judgement, not orders: the user may want something else entirely. Sizes are a ro
 
 | # | Job | Why it matters | Size | Risk |
 |---|---|---|---|---|
-| 1 | Photo mode saves a picture | Photos vanish when you leave the mode | M | low |
+| 1 | ~~Photo mode saves a picture~~ | **Done, in v3.18** (see below) | — | — |
 | 2 | Save backups before every write | A bad write costs a whole career | S–M | low |
 | 3 | The lobby shows where the stairs are | People still walk into the glass | S | low |
 | 4 | Captions for the voice lines | Half the game talks; not everyone can hear it | M | low |
 | 5 | Measure, then fix, the walk scenes' frame rate | Garages were ~38 fps on hardware | M | medium |
 | 6 | R&D page: one strip that says what is running | The page is dense; projects get forgotten | S–M | low |
 
-### 7.1 Photo mode saves a picture (best first job)
+### 7.1 Photo mode saves a picture — done
+
+SELECT in photo mode now saves the view as `photos/photo_001.png` in the game's folder (the Vita's
+`sceIoMkdir` makes it; the PC makes it beside `settings.cfg`), with a shutter flick and a "Picture saved"
+line. The help box, that line and the shutter are kept out of the picture (`phShot` in `Game::frame` draws
+the frame clean, then `gfx::readFrame` hands it back and `Game::photoSave` writes it; a PNG writer is
+`png::encode` in `src/png.h`). Numbering reads `photos/list.txt`, because **the Vita has no `opendir`** —
+remember that for anything else that needs to list a folder. The `photos` test mode covers it (in CI too).
+Still to do here if the user wants: a way to look at or copy the pictures from the game, and a cap on how
+many there are.
+
+### 7.1b The old plan (kept for the reasoning)
 
 `SCR_PHOTO` (in `src/game.cpp`: `updatePhoto`, `drawPhotoHud`) is a free camera: you can fly round the
 car, change the lens, then you leave and the photo is gone. Add a capture on a free button — SELECT is

@@ -69,9 +69,18 @@ void drawFill2D(float x, float y, float w, float h, u32 color);
 // every 2D rectangle drawn after this goes to (ox + x * s, oy + y * s) at s times its size (the custom
 // HUD's moved / resized elements); set2DTransform(0, 0, 1) puts it back. Not for beginInset.
 void set2DTransform(float ox, float oy, float s);
+// a folder next to the saves that a screen makes for itself (photo mode's pictures): "photos" on the PC,
+// the game's folder on the Vita (the memory card). Not every machine has folders to make (false: this one
+// does not, so the screen says the pictures cannot be kept rather than saving them somewhere else)
+bool makeFolder(const char* name);
 // many rectangles in one draw call (text, map dots); uses the bound texture (or none)
 struct Sprite2D { float x, y, w, h, u0, v0, u1, v1; u32 color; };
 void drawSprites2D(const Sprite2D* s, int n);
+// The picture the last finished frame drew, full screen, as 8-bit RGB with three bytes a pixel and its
+// rows top to bottom (what a screen photograph looks like, not OpenGL's bottom-up order). Call it after
+// endFrame and before the next beginFrame: photo mode's pictures. flat fills one colour (something the
+// machine cannot read back). Returns the pixel count, 0 if `rgb` is too small.
+int readFrame(unsigned char* rgb, int w, int h, unsigned char r, unsigned char g, unsigned char b);
 // per-frame scratch memory for vertices that are built while drawing (freed at endFrame)
 void* frameAlloc(int bytes);
 // give back the end of the LAST frameAlloc block: only the first keepBytes of it are used

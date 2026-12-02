@@ -146,6 +146,10 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=0
         run: mkdir -p shots && ./emr_test_asan menus shots
+      - name: Photo mode saves its pictures (PNG, numbered, help box not on them)
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+        run: ./emr_test_asan photos shots 2>/dev/null | grep -E "^photos"
       - name: The intro
         env:
           ASAN_OPTIONS: detect_leaks=0

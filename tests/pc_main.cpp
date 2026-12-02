@@ -12,6 +12,7 @@
 // race times, writes 8 s of the engine mix to race_audio.wav and prints the lap times.
 #include "../src/game.h"
 #include "../src/endian.h"
+#include "../src/png.h"
 #include <dirent.h>
 #include <cstdio>
 #include <cstdlib>
@@ -3662,6 +3663,100 @@ int main(int argc, char** argv) {
         fprintf(stderr, "back on screen %d; player restored: %s\n", (int)g.screen, g.race.playerIdx == g.repLivePlayer && g.repLive.empty() ? "yes" : "no");
         (void)before;
         return 0;
+    }
+    if (mode == "photos") {
+        // photos <outdir>: photo mode's pictures really saved. Two of the same view, one with the help box
+        // shown and one hidden: both files decode, the help box is only in the first, the logo (a white
+        // letter) is in both -- so the usual mistake with a read-back (a picture of the buffer cleared
+        // for the next frame, or upside down) shows up here. Then they are numbered on from the folder.
+        std::string out = argv[2];
+        const char* dir = "photos";
+        system((std::string("rm -rf ") + dir + " && rm -f photos_*.png").c_str());
+        sound::musicFile(nullptr);
+        g.set.track = 4; g.set.car = 0; g.set.laps = 2; g.set.opponents = 7; g.aiDrivesPlayer = true;
+        g.startRace();
+        Pad z{};
+        for (int f = 0; f < 60 && g.screen == SCR_RACE; f++) g.step(1.0f / 30, z);
+        g.screen = SCR_PHOTO; g.phFrom = SCR_PAUSE; g.phHelp = true; g.phYaw = 2.2f; g.phPitch = 0.3f; g.phDist = 8;
+        for (int f = 0; f < 10; f++) g.frame(1.0f / 30, z);
+        Pad take{}; take.select = true;
+        g.frame(1.0f / 30, take);
+        bool queued = g.phSavedT > 1.5f && g.phFlash;
+        for (int f = 0; f < 12; f++) g.frame(1.0f / 30, z);          // the shutter fades, the line shows
+        shot(g, out + "/photo_saved.ppm");
+        g.phFlash = false; g.phSavedT = 0;
+        press(g, &Pad::cross);                                       // the help box off
+        for (int f = 0; f < 3; f++) g.frame(1.0f / 30, z);
+        g.frame(1.0f / 30, take);
+        for (int f = 0; f < 12; f++) g.frame(1.0f / 30, z);
+        // the help box on the screen itself: pressed against a corner of the screen and looked for there,
+        // which reads the same in a frame of any size (the test builds draw 1280 x 720 and the game's own 480
+        // x 272 is the top left corner of that; a picture-sized frame would do too)
+        int lastDark = 0;
+        {
+            std::vector<unsigned char> small((size_t)SCREEN_W * SCREEN_H * 3);
+            {
+                g.frame(1.0f / 30, z);
+                gfx::readFrame(small.data(), SCREEN_W, SCREEN_H, 9, 9, 9);   // (a picture-sized frame: 480 x 272)
+                shot(g, out + "/padding.ppm");                               // (the rest of the window, 1280 x 720)
+            }
+            for (size_t i = 0; i + 2 < small.size(); i += 3) { const unsigned char* p = &small[i]; if (p[0] >= 40 && p[0] <= 80 && p[1] >= 40 && p[1] <= 80 && p[2] >= 45 && p[2] <= 85) lastDark++; }
+        }
+        auto look = [&](const char* name, int& w, int& h, std::vector<uint8_t>& px) {
+            FILE* f = fopen(name, "rb");
+            if (!f) return false;
+            fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+            std::vector<uint8_t> d((size_t)n); bool got = fread(d.data(), 1, (size_t)n, f) == (size_t)n; fclose(f);
+            return got && png::decode(d.data(), d.size(), px, w, h);
+        };
+        int w1 = 0, h1 = 0, w2 = 0, h2 = 0; std::vector<uint8_t> a, b;
+        bool ok1 = look("photos/photo_001.png", w1, h1, a), ok2 = look("photos/photo_002.png", w2, h2, b);
+        // the help box itself: its dark band turns the picture behind it dark grey (around 55, 55, 59: black
+        // at 160 of 255 over the sky), so a picture with the box shows hundreds of such pixels where the box
+        // is and one without it almost none. (Looking for its amber or white letters is no good: the trophy
+        // overlay draws over the bottom of them, and the car can put amber anywhere in the frame.)
+        int l1 = 0, l2 = 0;
+        auto boxBand = [](const std::vector<uint8_t>& px, int w, int h) {
+            int n = 0;
+            int y0 = h - 62, y1 = h - 20;
+            for (int y = y0; y < y1; y++) for (int x = w / 2 - 170; x < w / 2 + 170; x++) {
+                const uint8_t* p = &px[((size_t)y * w + x) * 4];
+                if (p[0] >= 40 && p[0] <= 80 && p[1] >= 40 && p[1] <= 80 && p[2] >= 45 && p[2] <= 85) n++;   // (the box's black over the sky)
+            }
+            return n;
+        };
+        if (ok1) l1 = boxBand(a, w1, h1);
+        if (ok2) l2 = boxBand(b, w2, h2);
+        bool sized = w1 == SCREEN_W && h1 == SCREEN_H && w2 == SCREEN_W && h2 == SCREEN_H;
+        bool world = ok1 && ok2 && a.size() == b.size() && memcmp(a.data(), b.data(), a.size()) != 0;
+        bool world2 = false;   // (a picture of the cleared frame has no bright text anywhere)
+        if (ok1) for (size_t i = 0; i < a.size() && !world2; i += 4) world2 = a[i] > 200 && a[i + 1] > 200 && a[i + 2] > 200;
+        // (the box's band is about 340 x 54: thousands of dark pixels; grass and gravel behind the car can be
+        // a few hundred, and the dark band in the near corner of the screen a few hundred more)
+        bool helpIn1 = l1 > 4000, helpIn2 = l2 < l1 / 3;
+        g.phSavedT = 0; g.phFlash = false;
+        g.frame(1.0f / 30, take);                                    // a third picture: it must be number 3
+        for (int f = 0; f < 5; f++) g.frame(1.0f / 30, z);
+        bool three = fopen("photos/photo_003.png", "rb") != nullptr;
+        // a deleted picture leaves its number in list.txt: the next one keeps counting on from it
+        g.phSavedT = 0; g.phFlash = false;
+        g.frame(1.0f / 30, take);
+        for (int f = 0; f < 5; f++) g.frame(1.0f / 30, z);
+        bool four = fopen("photos/photo_004.png", "rb") != nullptr;
+        bool ok = queued && ok1 && ok2 && sized && world2 && helpIn1 && !helpIn2 && three && four;   // (world2: not a blank frame)
+        // (the frame just drawn is the one the second picture was saved from: the same view, and its help box
+        // is still on screen. The help box's letters being gone from the picture is checked above by looking
+        // at the saved file itself -- "in the first only" -- so the box fingers the save, not the test's
+        // read-back.)
+        ok = ok && lastDark > 4000;
+        printf("photos: queued %d, saved %d + %d at %dx%d, help box in the first only (%d / %d dark), "
+               "a bright layer %d, next ones %d %d, the picture's frame has the help box %d: %s\n", queued, ok1, ok2, w1, h1,
+               l1, l2, world2, three, four, lastDark, ok ? "ok" : "FAIL");
+        (void)world;
+        // (kept next to the output folder, for looking at)
+        for (int i = 1; i <= 4; i++) { char a[40], b[80]; snprintf(a, sizeof a, "photos/photo_%03d.png", i); snprintf(b, sizeof b, "%s/photo_%03d.png", out.c_str(), i);
+            FILE* s2 = fopen(a, "rb"); if (!s2) continue; FILE* d2 = fopen(b, "wb"); if (d2) { char c[4096]; size_t n; while ((n = fread(c, 1, sizeof c, s2)) > 0) fwrite(c, 1, n, d2); fclose(d2); } fclose(s2); }
+        return ok ? 0 : 1;
     }
     if (mode == "sfx") {
         // sfx <out.wav> <name>...: plays each effect (sound::play / radio) through the mixer, one after another

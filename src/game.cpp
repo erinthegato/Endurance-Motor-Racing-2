@@ -3,7 +3,9 @@
 #include "setups.h"
 #include "game.h"
 #include "clip.h"
+#include "png.h"
 #include <cstdio>
+#include <vector>
 #include <string>
 #include <cstring>
 #include <cstdlib>
@@ -264,6 +266,16 @@ void Game::frame(float dt, const Pad& pad) {
     lastUpdMs = (tu1 - tu0) * 1000; lastDrawMs = (tu2 - tu1) * 1000;
     perfFrame(dt, lastUpdMs, lastDrawMs);
     autoQualityStep(dt);
+    // photo mode's picture: the frame just drawn is the one SELECT asked for, and it is read back now, while
+    // the screen still holds it (the next frame clears it)
+    if (phShot) {
+        phShot = false;
+        bool ok = photoSave();
+        phSavedT = ok ? 2.0f : 3.0f;
+        snprintf(phSaved, sizeof phSaved, ok ? "Picture saved to the photos folder" : "No room on the memory card");
+        phFlash = true; phFlashT = 0.35f;
+    }
+    if (phFlash) { phFlashT -= dt; if (phFlashT <= 0) phFlash = false; }
 }
 
 void Game::autoQualityStep(float dt) {
@@ -1594,7 +1606,14 @@ void Game::draw() {
         if (!raceLoaded) { gfx::beginFrame(0); finishFrame(); return; }
         drawRaceView();
         if (screen == SCR_REPLAY) drawReplayHud();
-        if (screen == SCR_PHOTO) drawPhotoHud();
+        if (screen == SCR_PHOTO) {
+            // a picture is taken: this frame is drawn with no help box, no "saved" line and no shutter on it
+            bool shot = phShot;
+            bool help = phHelp, flash = phFlash; char saved[64]; memcpy(saved, phSaved, sizeof saved); float savedT = phSavedT, flashT = phFlashT;
+            if (shot) { phHelp = false; phSavedT = 0; phFlash = false; }
+            drawPhotoHud();
+            if (shot) { phHelp = help; phSavedT = savedT; phFlash = flash; memcpy(phSaved, saved, sizeof saved); phFlashT = flashT; }
+        }
         const Car& me = race.player();
         bool manage = me.plan.aiDrives && !aiDrivesPlayer;
         bool cineNow = cfg.pitCam == 0 && me.pit == PIT_STOP && !aiDrivesPlayer;
@@ -2065,6 +2084,10 @@ void Game::updateReplay(float dt, const Pad& p) {
 
 void Game::updatePhoto(float dt, const Pad& p) {
     if (pressed(p, &Pad::circle) || pressed(p, &Pad::start)) { screen = phFrom; if (phFrom == SCR_PAUSE) sel = 8; R.camInit = false; return; }
+    if (phSavedT > 0) phSavedT -= dt;
+    // SELECT takes the picture (any of the other buttons does something here already: X and TRIANGLE show
+    // or hide the help, SQUARE is the lens, L and R move the camera, O and START leave)
+    if (pressed(p, &Pad::select)) phShot = true;
     if (pressed(p, &Pad::cross) || pressed(p, &Pad::triangle) || (p.touches > 0 && prev.touches == 0)) phHelp = !phHelp;
     // left stick / D-pad: around and up / down; right stick or L / R: closer / further; SQUARE + up/down: zoom lens
     float sx, sy; nav::move(p, sx, sy);
@@ -2121,18 +2144,69 @@ void Game::drawReplayHud() {
     gfx::setBlend(false); gfx::setDepthTest(true);
 }
 
+// Photo mode's pictures, one PNG each in the game's folder (uma0:data/EMRHD/photos on the Vita, next to
+// settings.cfg on the PC): photo_001.png and on. The folder is looked at once for the numbering, so a full
+// card and a missing folder both come back as false rather than a picture that is not there (and pressing
+// again tries the next number, in case only one file was in the way).
+// the next number: the folder is made if it is not there yet, and the biggest number in it is read off
+// list.txt, kept beside the pictures (the Vita has no folder library to list one with). -1 when even the
+// folder cannot be made: a full card
+int Game::photoCount() {
+    if (!gfx::makeFolder("photos")) return -1;
+    FILE* f = fopen("photos/list.txt", "rb");
+    if (!f) return 0;
+    int most = 0, v = 0;
+    while (fscanf(f, "%d", &v) == 1) if (v > most && v < 100000) most = v;
+    fclose(f);
+    return most;
+}
+
+// the picture this frame draws, saved with the name that follows the ones already there
+bool Game::photoSave() {
+    static std::vector<unsigned char> rgb;
+    rgb.resize((size_t)SCREEN_W * SCREEN_H * 3);
+    if (gfx::readFrame(rgb.data(), SCREEN_W, SCREEN_H, 24, 26, 34) != SCREEN_W * SCREEN_H) return false;
+    int last = photoCount();
+    if (last < 0) return false;
+    char path[64];
+    for (int k = 0; k < 200; k++) {
+        int n = last + 1 + k;
+        snprintf(path, sizeof path, "photos/photo_%03d.png", n);
+        if (FILE* t = fopen(path, "rb")) { fclose(t); continue; }        // (that one is there already)
+        if (!png::encode(path, rgb.data(), SCREEN_W, SCREEN_H)) return false;   // (the card is full)
+        // and it is noted down: the next picture's number comes from this list (photo mode's count)
+        if (FILE* l = fopen("photos/list.txt", "ab")) { fprintf(l, "%d\n", n); fclose(l); }
+        return true;
+    }
+    return false;
+}
+
 void Game::drawPhotoHud() {
-    if (!phHelp) return;
     gfx::setDepthTest(false); gfx::setBlend(true); gfx::setFog(false, 0, 1, 0);
     gfx::bindTexture(nullptr);
-    gfx::drawFill2D(SCREEN_W / 2 - 170, SCREEN_H - 62, 340, 54, RGBA(0, 0, 0, 160));
-    R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 60, "PHOTO MODE", ACC, 0.9f);
-    R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 44, "Stick / D-pad: move around   R stick or L / R: closer / further   SQUARE + up/down: zoom", DIM, 0.56f);
-    R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 32, input::hasTouch() ? "X: hide this, then PS + START saves a screenshot   O: back"
-                                                                       : "X: hide this, then take your screenshot   O: back", WHITE, 0.6f);
-    char b[32]; snprintf(b, sizeof b, "lens %.0f", phFov);
-    R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 20, b, DIM, 0.55f);
+    if (phHelp) {
+        gfx::drawFill2D(SCREEN_W / 2 - 170, SCREEN_H - 62, 340, 54, RGBA(0, 0, 0, 160));
+        R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 60, "PHOTO MODE", ACC, 0.9f);
+        R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 44, "Stick / D-pad: move around   R stick or L / R: closer / further   SQUARE + up/down: zoom", DIM, 0.56f);
+        R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 32, "X: hide this   SELECT: save a picture"
+                                                          "   O: back", WHITE, 0.6f);
+        char b[32]; snprintf(b, sizeof b, "lens %.0f", phFov);
+        R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 20, b, DIM, 0.55f);
+    }
     gfx::setBlend(false); gfx::setDepthTest(true);
+    if (phSavedT > 0) {   // (the help box's bottom row is where this goes)
+        gfx::setDepthTest(false); gfx::setBlend(true); gfx::bindTexture(nullptr);
+        float k = clampf(phSavedT * 2, 0, 1);
+        gfx::drawFill2D(SCREEN_W / 2 - 120, SCREEN_H - 40, 240, 30, RGBA(18, 22, 33, (int)(k * 200)));
+        R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 36, phSaved, phSaved[0] == 'N' ? RGBA(255, 150, 120) : WHITE, 0.7f);   // ("No room": out of space, in red)
+        gfx::setBlend(false); gfx::setDepthTest(true);
+    }
+    if (phFlash) {   // the shutter: white over the whole picture, fading out over a third of a second
+        gfx::setDepthTest(false); gfx::setBlend(true); gfx::bindTexture(nullptr);
+        int a = (int)(clampf(phFlashT / 0.35f, 0, 1) * 235);
+        gfx::drawFill2D(0, 0, SCREEN_W, SCREEN_H, RGBA(255, 255, 255, a > 0 ? a : 0));
+        gfx::setBlend(false); gfx::setDepthTest(true);
+    }
 }
 
 // the Controls page: the buttons, then the driving options (tilt direction only while tilt is on;

@@ -24,3 +24,6 @@ fl_test
 emr_gl
 # Local secrets written by `elevenlabs onboard`
 /.env
+
+# photo mode's pictures (tests write these here)
+/photos/

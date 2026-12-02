@@ -1245,6 +1245,28 @@ void endFrame() {
     frameNo++;
 }
 void clearDepth() { if (inScene) clearQuad(0, false, false); }
+// The picture the frame that just ended drew (photo mode's pictures). endFrame has already moved on to the
+// next buffer, so the one it drew into is the one before it; waiting on that buffer's sync object makes
+// sure the GPU has finished drawing (it only holds until the GPU is about to start the next frame on it).
+// The Vita screen is 960 x 544: the game's 480 x 272 is half of it, so every other pixel is the right one
+// (the picture is exactly what the GPU drew, not a copy the texture unit has smeared -- and it is read on
+// the CPU rather than shown again, so the display never sees it).
+int readFrame(unsigned char* rgb, int w, int h, unsigned char, unsigned char, unsigned char) {
+    if (!gpuReady || !rgb || w < 1 || h < 1) return 0;
+    int b = frameNo >= 1 ? (int)((frameNo - 1) % BUFFERS) : 0;
+    sceGxmWaitSyncObject(syncObj[b]);
+    const unsigned char* src = (const unsigned char*)surfaceMem[b];
+    for (int y = 0; src && y < h; y++) {
+        const unsigned char* row = src + (size_t)(VITA_H - 1 - y) * VITA_W * 4;   // (the screen's rows start at the bottom)
+        for (int x = 0; x < w; x++) {
+            const unsigned char* p = row + (size_t)x * 8;                          // (two screen pixels a game pixel)
+            unsigned char* o = rgb + ((size_t)y * w + x) * 3;
+            // the screen's colour buffer is A8B8G8R8: its bytes are R, G, B, A in the order the file wants
+            o[0] = p[0]; o[1] = p[1]; o[2] = p[2];
+        }
+    }
+    return src ? w * h : 0;
+}
 bool beginInset(float x, float y, float w, float h, u32 c) {
     if (!inScene || insetRef >= 255) return false;
     setViewportPx(x * 2, y * 2, w * 2, h * 2);
@@ -1613,6 +1635,18 @@ static void messageScreen(std::initializer_list<const char*> lines) {
         sceDisplayWaitVblankStart();
     }
     sceKernelExitProcess(0);
+}
+
+// photo mode's pictures: a photos folder in the game's folder. An existing one is fine too (the folder made
+// before); anything else (a full card) is no.
+bool makeFolder(const char* name) {
+    char p[512]; snprintf(p, sizeof p, "%s/%s", SAVE_DIR, name);
+    SceUID d = sceIoDopen(p);
+    if (d >= 0) { sceIoDclose(d); return true; }
+    if (sceIoMkdir(p, 0777) == 0) return true;
+    d = sceIoDopen(p);
+    if (d >= 0) { sceIoDclose(d); return true; }
+    return false;
 }
 
 namespace sys {

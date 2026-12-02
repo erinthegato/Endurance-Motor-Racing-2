@@ -218,6 +218,7 @@ Both are handled in `src/platform_vita.cpp` (`saveDir`, `packRoot`).
 | v3.15 | The stairs work from **both** ends (walking at them from the lobby goes down; from the landing it goes up, not just O) |
 | v3.16 | `src/stairwell.h` created; room and triggers share those numbers; the dead lift code removed |
 | v3.17 | The glass parapet is **solid** (only the open end of the flight lets you down); the team computer opens **Settings only** — the class now comes from walking into a garage |
+| 2 Dec (evening) | Manager TV HUD follows the watched car; simulator rain runs; footstep echo; R&D carry-over shown + progress bar fix; tests `mgrhud`, `rdcarry` |
 | 2 Dec (later) | The R&D simulator is a quali run with gates; pit stop practice; HUD layouts; Settings reset; full-size PC photos and deleting them in the album; the R&D strip; the practice garage much cheaper to draw; the welcome line re-recorded; nine more test modes in CI; the PC's shadow-map size checked |
 | 2 Dec | PC photo mode saves the whole picture (it read a corner of the window); the PC picture fills 16:9 screens; save backups; HARVEST / OVR / photo-mode lines kept inside their boxes; the HQ computer's small lines readable; the benchmark logs each scene's heap peak and the Vita's spare heap; `Makefile.headless` links again; docs fixed (save folder is `EMRHD`) |
 
@@ -341,6 +342,18 @@ Quick wins if you want a tiny commit: stairs have no footstep sound; the PC wind
   deletes; `PHOTO_CAP` 200.
 - **Walk speed-up**: `Renderer::walkInGarage` / `hiddenInGarage` -- the other garages' parked cars, their
   crews and shadows are skipped while you stand 2 m inside your own. Each garage now has both side walls.
+- **Manager HUD** (`render.h` `hudCar` / `hudCarIdx`): on TV the HUD and `drawRaceInfo` follow `teamCar(mgrSel)`,
+  not the player; QTE / launch hidden while managing; the cockpit-muffled sounds check `plan.aiDrives` too;
+  the dashcam clears `mirrorsLive`. Test `mgrhud` (use car 4: the hypercar car 0 never reaches its box when
+  `aiDrivesPlayer` is turned off in the pit lane, a test quirk).
+- **Simulator in the rain**: `simAsk` (the X / SQUARE / O panel in the R&D hall), `simWet`, `RaceSettings::ttRain`
+  (the only wet time trial). `SIM_GATE_BOOST_WET` 7.5 %, `SIM_BOOST_MAX_WET` 75 %; `runTest` clamps at the wet cap,
+  `simEnd` at the run's own.
+- **Footstep echo**: `Walker::later()` (6-slot queue, emptied by `Walker::clear()` on every scene change),
+  `echo` / `echoGap` / `echoTaps` set per scene each frame. Only 4 effect channels exist (`sound.cpp`), so keep
+  taps few.
+- **R&D carry-over**: projects were never lost at season end; `Career::rdCarryRound()` feeds the R&D page and
+  the hub's season-over line. Test `rdcarry`.
 - **The welcome line** says "the stairs are on your right" (re-recorded in the same ElevenLabs voice;
   `tools/radio/make_hq_voice.py`).
 

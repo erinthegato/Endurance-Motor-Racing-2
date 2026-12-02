@@ -14,6 +14,15 @@ Your saves, settings and photos are in `uma0:data/EMRHD/` (or `ux0:data/EMRHD/` 
 On the PC edition they are in `%APPDATA%\CODE4\EMRHD\`.
 
 ### In this version
+- Team manager: switch to TV and pick your other car with LEFT / RIGHT, and the HUD now shows that car
+  (it stayed on your own car before). The pit-stop button prompts no longer show while a team-mate drives,
+  rain and crowd no longer sound as if you were still in the cockpit, and the dashcam drops the old
+  mirror pictures from your drive
+- The R&D simulator asks dry or rain: a rain lap is harder but each gate is worth 7.5 % (up to 75 %
+  faster research instead of 50 %). Wet laps keep their own best and ghost
+- Footsteps echo in the big R&D hall, the garage-level corridor and by the lobby's stairwell
+- R&D projects carry on into next season (they were never lost): the R&D page now says which round they
+  land after. Fixed the project progress bar drawing backwards across the page after the rules changed
 - Photo mode keeps its pictures: SELECT in photo mode saves the view as a picture (a PNG) in a photos
   folder in the game's folder (uma0:data/EMRHD/photos, or ux0: if there is no uma0), numbered 1, 2, 3 and
   on as you take them, with a shutter flick and a line telling you it saved. The help box, the saving line

@@ -23,6 +23,8 @@ static const int FAC_MAX = 3;
 // bench: engine or reliability, whichever is in the works)
 enum { RDT_TUNNEL = 0, RDT_SIM, RDT_SHOP, RDT_DYNO, RDT_COUNT };
 static const int RD_RESEARCH_RACES = 2;   // a research run: cheap, but the build waits behind it
+static const float SIM_GATE_BOOST = 0.05f; // the simulator's quali run: each gate driven through, 5 % faster research
+static const float SIM_BOOST_MAX = 0.50f;  // ... and no more than 50 %
 extern const char* const RD_DEPT_NAMES[RD_DEPTS];   // Engine, Aero, Weight, Pit crew, Reliability
 extern const char* const RD_DEPT_WHAT[RD_DEPTS];    // what a level gives, one short line
 extern const char* const RD_FAC_NAMES[FAC_COUNT];   // Design office, Machine shop, Test bench
@@ -133,7 +135,8 @@ struct Career {
     void rdFinish(int d);                    // the project in `d` is done: its level into the car
     int rdTestDept(int st) const;            // the department a test station's test helps (-1: nothing in the works)
     bool canTest(int st) const;              // that project is running, and the station is unused since the last race
-    bool runTest(int st);                    // a test day: that project a race forward
+    bool runTest(int st, float boost = 0);   // a test day: that project a race forward, then (the simulator's
+                                             // quali run) `boost` (0..0.5) of the races it still has cut off
     int facCost(int f) const;
     bool buyFacility(int f);
     void newRules();                         // this season's regulation change

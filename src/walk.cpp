@@ -968,6 +968,8 @@ void Game::walkRndLayout() {
     w.stations.push_back({-9.3f, -2.3f, 1.15f, WST_RND_OFFICE, "R&D OFFICE", 1.95f});
     for (const RndRigDef& g : RND_RIGS) w.stations.push_back({g.x, g.y, g.r, g.id, g.label, g.labelZ});
     w.stations.push_back({0.0f, -8.15f, 1.0f, WST_RND_EXIT, "BACK TO THE TEAM", 2.7f});
+    // back from the simulator's run: standing at the simulator, nothing said; else in at the door
+    if (simBack) { w.place(8.6f, 2.9f, PI_ * 0.5f); simBack = false; return; }
     w.place(0.0f, -6.6f, PI_ * 0.5f);
     hqSay("rnd_hello", "Research and development. Four rigs, one test day between races.");
 }
@@ -985,6 +987,9 @@ int Game::rndRunTest(int station) {
         hqSay(clip);
         return -1;
     }
+    // the simulator: not a day on the rig any more but a quali lap you drive, its gates making the
+    // research quicker (startSimRun; the project moves on when the lap is done)
+    if (st == RDT_SIM) { startSimRun(); return d; }
     int lv = career.rd[d].active + 1;
     bool research = career.rd[d].research != 0, last = career.rd[d].left <= 1;
     career.runTest(st);
@@ -998,6 +1003,130 @@ int Game::rndRunTest(int station) {
     noteT = 4.0f;
     hqSay(clip);
     return d;
+}
+
+// ------------------------------------------------------------------ the simulator's quali run
+// The simulator at the R&D headquarters runs a qualifying lap: the next round's circuit, the team's car,
+// alone and dry (a time trial underneath, so nothing about the championship changes). The car goes
+// straight onto a flying lap; SIM_GATES gates stand across the racing line round the timed lap, and each
+// one driven through (the car's middle within Race::SIM_GATE_HW of the line) makes the research 5 %
+// quicker, 50 % at most (SIM_GATE_BOOST, SIM_BOOST_MAX in career.h). When the lap is done, the project
+// with the most races to go gets the test day (a race on) and then that share of what is left; leaving
+// the run before the lap is done calls it off, and the rig stays free.
+void Game::startSimRun() {
+    if (!career.active || !career.canTest(RDT_SIM)) return;
+    simSavedSet = set; simSavedCareer = careerMode;
+    simDept = career.rdTestDept(RDT_SIM);
+    simLevel = career.rd[simDept].active + 1; simLeftBefore = career.rd[simDept].left;
+    simHit = 0; simLap = 0; simBoost = 0; simLapBad = false; simDone = false; simFinished = false;
+    RaceSettings s = career.champ.roundSettings();
+    s.car = career.carIndex(); s.weather = WX_DRY; s.opponents = 0; s.weekend = false;
+    setups.get(s.track, CARS[s.car].era, s.setup, race.playerChassis);    // the setup the team runs there
+    set = s;
+    ttMode = true; simRun = true;
+    walker.scene = -1;                    // (the hall is laid out again on the way back)
+    startSession(SES_PRACTICE);
+}
+
+void Game::simBegin() {
+    if (!simRun || !raceLoaded || race.cars.empty()) return;
+    race.toGarage();                      // (flyingLap starts from the garage: the car is put there first)
+    race.flyingLap(set.setup);
+    race.timeAccel = 1; screen = SCR_RACE; R.camInit = false;
+    const Car& me = race.player();
+    const float L = race.track.length;
+    simT0 = ceilf(me.total / L) * L;      // (flyingLap: 900 m before the line, the timed lap starts there)
+    race.simGates.clear();
+    // spread round the lap, clear of the line at both ends
+    for (int k = 0; k < SIM_GATES; k++) {
+        Race::SimGate g;
+        g.at = 120 + k * (L - 240) / (SIM_GATES - 1);
+        g.s = race.track.wrap(g.at);
+        int i = race.track.index(g.s);
+        g.d = race.line.empty() ? 0 : race.line[i];
+        race.simGates.push_back(g);
+    }
+}
+
+void Game::simUpdate() {
+    if (!simRun || !raceLoaded || race.cars.empty() || simFinished) return;
+    const Car& me = race.player();
+    float into = me.total - simT0;        // metres into the timed lap
+    for (auto& g : race.simGates) {
+        if (g.state != 0 || into < g.at) continue;
+        bool in = fabsf(me.d - g.d) <= Race::SIM_GATE_HW;
+        g.state = in ? 1 : 2;
+        if (in) simHit++;
+    }
+    if (into >= race.track.length) {      // the line: the lap is done
+        simLap = me.lastLap; simLapBad = race.lapInvalid || me.lastLap <= 0;
+        simEnd(true);
+    }
+}
+
+void Game::simEnd(bool done) {
+    if (!simRun) return;
+    simFinished = true; simDone = done;
+    simBoost = std::min(SIM_BOOST_MAX, simHit * SIM_GATE_BOOST);
+    if (done && career.active && career.canTest(RDT_SIM)) {
+        simDept = career.rdTestDept(RDT_SIM);
+        simLevel = career.rd[simDept].active + 1; simLeftBefore = career.rd[simDept].left;
+        career.runTest(RDT_SIM, simBoost);
+        simLeftAfter = career.rd[simDept].active >= 0 ? career.rd[simDept].left : 0;
+        career.apply();
+        career.save(eraSave("career", career.cls));
+    }
+    race.simGates.clear();
+    leaveRace();
+    simRun = false; ttMode = false;
+    set = simSavedSet; careerMode = simSavedCareer;
+    rndCarShown = -1;                     // (the hall's car was let go for the circuit)
+    simBack = true;
+    if (done) { screen = SCR_SIMRES; t = 0; }
+    else { screen = SCR_RND; walker.scene = -1; t = 0; snprintf(note, sizeof note, "Simulator run called off: the rig is still free"); noteT = 3; }
+}
+
+// the line across the top while the run is on
+void Game::drawSimHud() {
+    if (!simRun || screen != SCR_RACE || !raceLoaded) return;
+    gfx::setDepthTest(false); gfx::setBlend(true); gfx::bindTexture(nullptr);
+    char b[96];
+    int boost = (int)(std::min(SIM_BOOST_MAX, simHit * SIM_GATE_BOOST) * 100 + 0.5f);
+    int passed = 0; for (auto& g : race.simGates) if (g.state) passed++;
+    snprintf(b, sizeof b, "SIMULATOR  GATES %d / %d   RESEARCH +%d%%%s", simHit, SIM_GATES, boost, boost >= 50 ? " (MAX)" : "");
+    float w = (float)R.font.width(b, 0.62f) + 16;
+    gfx::drawFill2D(SCREEN_W / 2 - w / 2, 44, w, 14, RGBA(0, 30, 45, 200));
+    R.font.drawCentre(SCREEN_W / 2, 46, b, RGBA(110, 230, 255), 0.62f);
+    if (passed == 0 && race.player().total < simT0) R.font.drawCentre(SCREEN_W / 2, 60, "The timed lap starts at the line", W_DIM, 0.55f);
+    gfx::setBlend(false); gfx::setDepthTest(true);
+}
+
+void Game::drawSimResult() {
+    gfx::setDepthTest(false); gfx::setBlend(true); gfx::setFog(false, 0, 1, 0); gfx::bindTexture(nullptr);
+    gfx::drawFill2D(0, 0, SCREEN_W, SCREEN_H, RGBA(8, 14, 22));
+    gfx::drawFill2D(0, 22, SCREEN_W, 2, RGBA(60, 220, 255));
+    R.font.drawCentre(SCREEN_W / 2, 30, "SIMULATOR: QUALI RUN", RGBA(110, 230, 255), 1.0f);
+    char b[96];
+    const char* trk = TRACKS[career.champ.roundSettings().track % TRACK_COUNT].name;
+    if (simLapBad) snprintf(b, sizeof b, "%s   lap invalid (off the track)", trk);
+    else { char tm[16]; formatTime(tm, simLap); snprintf(b, sizeof b, "%s   lap %s", trk, tm); }
+    R.font.drawCentre(SCREEN_W / 2, 56, b, W_WHITE, 0.7f);
+    // the gates: one box each, green when driven through
+    float bw = 22, gap = 6, x0 = SCREEN_W / 2 - (SIM_GATES * (bw + gap) - gap) / 2;
+    for (int i = 0; i < SIM_GATES; i++)
+        gfx::drawFill2D(x0 + i * (bw + gap), 82, bw, 14, i < simHit ? RGBA(80, 230, 120) : RGBA(70, 40, 40));
+    snprintf(b, sizeof b, "Gates driven through: %d of %d", simHit, SIM_GATES);
+    R.font.drawCentre(SCREEN_W / 2, 104, b, W_WHITE, 0.7f);
+    int pct = (int)(simBoost * 100 + 0.5f);
+    snprintf(b, sizeof b, "Research %d%% faster%s", pct, pct >= 50 ? "  (the most a run can give)" : "");
+    R.font.drawCentre(SCREEN_W / 2, 128, b, pct > 0 ? RGBA(80, 255, 140) : W_DIM, 0.85f);
+    if (simDept >= 0) {
+        if (simLeftAfter <= 0) snprintf(b, sizeof b, "%s level %d: done", RD_DEPT_NAMES[simDept], simLevel);
+        else snprintf(b, sizeof b, "%s level %d: %d race%s to go (was %d)", RD_DEPT_NAMES[simDept], simLevel, simLeftAfter, simLeftAfter == 1 ? "" : "s", simLeftBefore);
+        R.font.drawCentre(SCREEN_W / 2, 156, b, W_GOLD, 0.75f);
+    }
+    R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 18, "X  back to R&D", W_DIM, 0.7f);
+    gfx::setBlend(false); gfx::setDepthTest(true);
 }
 
 void Game::updateWalkRnd(float dt, const Pad& p) {

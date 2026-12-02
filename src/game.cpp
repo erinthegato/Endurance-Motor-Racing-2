@@ -148,6 +148,7 @@ void Game::sessionFinish(Session ses) {
     // team manager: the race starts with our drivers in both cars, seen from the pit wall
     if (mgrMode && ses == SES_RACE && !ttMode && !aiDrivesPlayer) { race.startManager(); mgrCam = 0; mgrSel = 0; mgrRow = 0; }
     screen = SCR_RACE;
+    if (simRun) { simBegin(); return; }         // the R&D simulator's run: straight onto the timed lap, no garage
     if (ses != SES_RACE && !aiDrivesPlayer) {
         // practice and qualifying start in the garage, at the diagnostics computer
         race.toGarage();
@@ -158,6 +159,8 @@ void Game::sessionFinish(Session ses) {
 
 void Game::leaveRace() {
     menuCamInit = false;
+    // a simulator run left any other way (quit from the pause menu): called off, the game's own settings back
+    if (simRun && !simFinished) { simRun = false; ttMode = false; set = simSavedSet; careerMode = simSavedCareer; race.simGates.clear(); }
     sound::silence(); sound::stopEffects();
     sound::loop(0, nullptr, 0); sound::loop(1, nullptr, 0);
     sound::freeEffects();         // radio calls, thunder, rain, pit sounds: loaded again when needed
@@ -1207,6 +1210,10 @@ void Game::update(float dt, const Pad& p) {
     }
     case SCR_RACE:
         updateRace(dt, p);
+        if (simRun && screen == SCR_RACE) simUpdate();
+        break;
+    case SCR_SIMRES:
+        if (ok || back) { screen = SCR_RND; walker.scene = -1; t = 0; }
         break;
     case SCR_WALK:
         updateWalkPit(dt, p);      // [walk] on foot in the garage and the pits, or at one of its desks (walk.cpp)
@@ -1314,6 +1321,7 @@ void Game::update(float dt, const Pad& p) {
         break;
     case SCR_RESULTS:
         if (ok || back || pressed(p, &Pad::start)) {
+            if (simRun) { simEnd(false); break; }       // the simulator's run ended from the pause menu: called off
             if (ttMode) { leaveRace(); screen = SCR_TITLE; sel = 6; t = 0; break; }
             if (race.session != SES_RACE) weekendRubber = race.rubber;
             if (race.session == SES_PRACTICE) { startSession(SES_QUALI); break; }
@@ -1693,6 +1701,7 @@ void Game::draw() {
     if (screen == SCR_LOADING) { drawLoading(); return; }
     if (screen == SCR_PODIUM) { if (raceLoaded) drawPodium(); else { gfx::beginFrame(0); finishFrame(); } return; }
     if (screen == SCR_PHOTOS) { gfx::beginFrame(RGBA(10, 12, 18)); drawPhotos(); finishFrame(); return; }
+    if (screen == SCR_SIMRES) { gfx::beginFrame(RGBA(8, 14, 22)); drawSimResult(); finishFrame(); return; }
     if (screen == SCR_GARAGE) { if (raceLoaded) drawGarageView(); else { gfx::beginFrame(0); finishFrame(); } return; }
     if (screen == SCR_WALK) { if (raceLoaded) drawWalkPit(); else { gfx::beginFrame(0); finishFrame(); } return; }   // [walk]
     if (screen == SCR_OPTIONS && hudEdit) {             // Customise HUD from Settings: over the race when paused

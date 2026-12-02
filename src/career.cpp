@@ -239,6 +239,12 @@ static const int RIG_DEPTS[RDT_COUNT][2] = {
 
 int Career::rdTestDept(int st) const {
     if (st < 0 || st >= RDT_COUNT) return -1;
+    // the simulator runs a whole quali lap, so it helps any project: the one with the most races to go
+    if (st == RDT_SIM) {
+        int best = -1;
+        for (int d = 0; d < RD_DEPTS; d++) if (rd[d].active >= 0 && rd[d].left > 0 && (best < 0 || rd[d].left > rd[best].left)) best = d;
+        return best;
+    }
     for (int d : RIG_DEPTS[st]) if (d >= 0 && rd[d].active >= 0) return d;
     return -1;
 }
@@ -249,11 +255,16 @@ bool Career::canTest(int st) const {
     return d >= 0 && rd[d].left > 0;
 }
 
-bool Career::runTest(int st) {
+bool Career::runTest(int st, float boost) {
     if (!canTest(st)) return false;
     int d = rdTestDept(st);
     testUsed[st] = 1;
-    if (--rd[d].left <= 0) rdFinish(d);      // a test can be the last day of a project
+    if (--rd[d].left <= 0) { rdFinish(d); return true; }      // a test can be the last day of a project
+    // the simulator's gates: that share of the races still to go comes off as well (rounded, so 50 % of
+    // one race left finishes it, 15 % of two does nothing)
+    boost = clampf(boost, 0, SIM_BOOST_MAX);
+    int cut = (int)(rd[d].left * boost + 0.5f);
+    if (cut > 0 && (rd[d].left -= cut) <= 0) rdFinish(d);
     return true;
 }
 

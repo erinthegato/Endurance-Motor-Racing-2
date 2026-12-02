@@ -325,6 +325,11 @@ struct Race {
     // the dry line: as a wet track dries, the cars' tyres clear the racing line first (0 none .. 1 formed).
     // `wet` stays the track off the line; on it the water is up to 75 % less. A fresh shower wets it all again
     float dryLine = 0;
+    // the R&D simulator's quali run (Game::simBegin): gates across the racing line on the timed lap, drawn by
+    // Renderer::drawSimGates. at: lap distance from the line; state 0 ahead, 1 driven through, 2 missed
+    struct SimGate { float at = 0, s = 0, d = 0; int state = 0; };
+    std::vector<SimGate> simGates;
+    static constexpr float SIM_GATE_HW = 2.6f;      // a gate's half width: the car's middle within this of the line
     float lineWet() const { return wet * (1 - 0.75f * dryLine); }          // the wetness on the racing line
     float onLine(float s, float d) const;                                   // 1 on the line .. 0 a car's width or two off it
     float wetAt(float s, float d) const { return wet * (1 - 0.75f * dryLine * onLine(s, d)); }

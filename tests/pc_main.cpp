@@ -2172,8 +2172,11 @@ int main(int argc, char** argv) {
                 check(g.noteT <= 0, "R&D HQ: the note clears after a few seconds");
                 if (shots) shot(g, out + "/rnd_clear.ppm");
                 // the simulator, the machine shop and the bench
+                // (the simulator starts a quali run now -- the simrun test drives it; here it is called off)
                 g.walker.place(8.6f, 3.4f, 3.14159f * 0.5f); press(g, &Pad::cross);
-                check(c.testUsed[RDT_SIM], "R&D HQ: the simulator runs a crew drill");
+                check(g.simRun && g.screen == SCR_RACE && g.race.simGates.size() == (size_t)Game::SIM_GATES, "R&D HQ: the simulator starts a quali run with its gates");
+                g.simEnd(false);
+                check(!g.simRun && g.screen == SCR_RND && !c.testUsed[RDT_SIM], "R&D HQ: called off, the simulator is still free");
                 for (int i = 0; i < 30; i++) { Pad z{}; g.frame(1.0f / 30, z); }
                 if (shots) shot(g, out + "/rnd_sim.ppm");
                 g.walker.place(8.4f, -1.5f, 3.14159f * 0.5f); press(g, &Pad::cross);
@@ -2233,6 +2236,82 @@ int main(int argc, char** argv) {
             g.screen = SCR_CAREER; g.careerPage = 0; g.sel = 0; Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/cr_team.ppm");
         }
         printf("%s: %s\n", tag, bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
+    }
+    if (mode == "simrun") {
+        // simrun <outdir|x>: the R&D simulator's quali run. X at the simulator: the next round's circuit, alone,
+        // straight onto the timed lap with its gates. The AI drives our car round (it keeps to the racing line,
+        // so most gates should be driven through); at the line the result screen, the boost 5 % a gate up to
+        // 50 %, and the longest project cut by it on top of the test day. X back at the simulator; the rig is
+        // used. And the boost maths on its own: capped at 50 %, rounded on the races left.
+        std::string out = argv[2]; bool shots = out != "x";
+        int bad = 0;
+        auto check = [&](bool okc, const char* what) { printf("simrun: %s %s\n", okc ? "ok  " : "FAIL", what); if (!okc) bad++; };
+        Career& c = g.career;
+        c.begin(2, ERA_GT3, 1, 5); g.careerMode = true; c.apply();
+        c.money = 20000;
+        for (int d = 0; d < RD_DEPTS; d++) c.rd[d] = RdProj();
+        for (int i = 0; i < RDT_COUNT; i++) c.testUsed[i] = 0;
+        check(c.rdStart(RD_ENGINE, false) && c.rdStart(RD_AERO, false), "two projects running");
+        c.rd[RD_ENGINE].left = 9; c.rd[RD_AERO].left = 3;
+        check(c.rdTestDept(RDT_SIM) == RD_ENGINE, "the simulator helps the project with the most races to go");
+        // the maths alone, on a copy
+        {
+            Career k = c; k.runTest(RDT_SIM, 0.9f);
+            check(k.rd[RD_ENGINE].left == 4, "capped at 50 %: 9 races, a test day (8), half of that off (4)");
+            Career k2 = c; k2.runTest(RDT_SIM, 0.0f);
+            check(k2.rd[RD_ENGINE].left == 8, "no gates: the test day alone (8)");
+            Career k3 = c; k3.runTest(RDT_SIM, 0.25f);
+            check(k3.rd[RD_ENGINE].left == 6, "25 %: 8 left, 2 off (6)");
+        }
+        // into the R&D hall, to the simulator, X
+        g.screen = SCR_RND; g.walker.scene = -1;
+        { Pad z{}; g.frame(1.0f / 30, z); }
+        g.walker.place(8.6f, 3.4f, 3.14159f * 0.5f);
+        press(g, &Pad::cross);
+        check(g.simRun && g.screen == SCR_RACE && g.race.simGates.size() == (size_t)Game::SIM_GATES, "X at the simulator: the run, its twelve gates");
+        check(g.raceLoaded && g.race.cars.size() == 1 && g.race.set.timeTrial, "alone on the circuit (a time trial underneath)");
+        int round = c.champ.roundSettings().track;
+        check(g.race.set.track == round, "the next round's circuit");
+        printf("simrun: %s, %d gates, the lap starts at %.0f m (car at %.0f m)\n", TRACKS[round].name, (int)g.race.simGates.size(), g.simT0, g.race.player().total);
+        g.aiDrivesPlayer = true;
+        bool shotGate = false, shotHud = false;
+        for (int f = 0; f < 60 * 60 * 6 && g.screen == SCR_RACE; f++) {
+            Pad z{}; g.frame(1.0f / 60, z);
+            if (shots && !shotGate) {
+                // the first gate coming up, seen from behind the car
+                float into = g.race.player().total - g.simT0;
+                if (into > 40 && into < 70) { shot(g, out + "/simrun_gate.ppm"); shotGate = true; }
+            }
+            if (shots && !shotHud && g.simHit >= 3) { shot(g, out + "/simrun_hud.ppm"); shotHud = true; }
+        }
+        g.aiDrivesPlayer = false;
+        printf("simrun: gates %d of %d, boost %.0f %%, lap %.2f s%s\n", g.simHit, Game::SIM_GATES, g.simBoost * 100, g.simLap, g.simLapBad ? " (invalid)" : "");
+        check(g.screen == SCR_SIMRES && !g.simRun && !g.raceLoaded, "the lap done: the result screen, the circuit let go");
+        check(g.simHit >= 8, "the AI on the racing line drives through most of the gates");
+        float want = std::min(0.5f, g.simHit * 0.05f);
+        check(fabsf(g.simBoost - want) < 1e-4f, "5 % a gate, 50 % at most");
+        int expect = 8 - (int)(8 * want + 0.5f);
+        check(g.simDept == RD_ENGINE && c.rd[RD_ENGINE].left == expect && g.simLeftAfter == expect, "the engine project: the test day and the boost off");
+        check(c.testUsed[RDT_SIM] && !c.canTest(RDT_SIM), "the simulator is used until the next race");
+        check(g.set.timeTrial == false && !g.ttMode && g.careerMode, "the game's own settings back");
+        if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/simrun_result.ppm"); }
+        press(g, &Pad::cross);
+        { Pad z{}; g.frame(1.0f / 30, z); }
+        check(g.screen == SCR_RND && fabsf(g.walker.x - 8.6f) < 0.5f, "X: back in the R&D hall, at the simulator");
+        // called off from the pause menu: End time trial
+        c.rdAdvance();
+        int before = c.rd[RD_ENGINE].left;
+        g.walker.place(8.6f, 3.4f, 3.14159f * 0.5f);
+        press(g, &Pad::cross);
+        check(g.simRun && g.screen == SCR_RACE, "a second run (a race later)");
+        { Pad z{}; for (int f = 0; f < 30; f++) g.frame(1.0f / 30, z); }
+        g.race.endSession();
+        { Pad z{}; for (int f = 0; f < 5 && g.screen != SCR_RESULTS; f++) g.frame(1.0f / 30, z); }
+        press(g, &Pad::cross);
+        { Pad z{}; g.frame(1.0f / 30, z); }
+        check(!g.simRun && g.screen == SCR_RND && c.rd[RD_ENGINE].left == before && c.canTest(RDT_SIM), "ended early: called off, nothing changed, the rig still free");
+        if (bad) printf("simrun: FAIL (%d bad)\n", bad); else printf("simrun: ok\n");
         return bad ? 1 : 0;
     }
     if (mode == "photoalbum") {

@@ -39,7 +39,8 @@ enum Screen { SCR_TITLE, SCR_TRACK, SCR_CAR, SCR_SETTINGS, SCR_HELP, SCR_RACE, S
               SCR_INTERVIEW,  // career: the reporter after the race (interview.cpp)
               SCR_RND,        // [walk] the R&D headquarters on foot: the tunnel, the simulator, the shop, the bench (walk.cpp)
               SCR_HALL,       // [walk] the garage level under the lobby: the stairs, the two corridors, the garages (walk.cpp)
-              SCR_PHOTOS };   // the photo album: photo mode's saved pictures, one at a time (main menu > PHOTOS)
+              SCR_PHOTOS,     // the photo album: photo mode's saved pictures, one at a time (main menu > PHOTOS)
+              SCR_SIMRES };   // the R&D simulator's quali run: the gates, the lap, what it did for research (walk.cpp)
 // the settings screens: the categories, Controls, Car realism and the Music picker (one family, one check)
 inline bool isOptionsScreen(Screen s) { return s == SCR_OPTIONS || s == SCR_CONTROLS || s == SCR_REALISM || s == SCR_MUSIC; }
 
@@ -114,6 +115,21 @@ struct Game {
     // (8-bit palette, as every texture here: 6 x 7 x 6 colours with a fine dither)
     std::vector<int> pvList; int pvIdx = 0, pvShown = -1; Screen pvFrom = SCR_TITLE;
     std::vector<u8> pvPix; u32 pvPal[256] = {}; Texture pvTex; bool pvOk = false; int pvW = 0, pvH = 0;
+    // the R&D simulator's quali run (walk.cpp): a timed lap of the next round's circuit, alone, with gates
+    // across the racing line; each gate driven through makes the longest project 5 % quicker (50 % at most)
+    bool simRun = false;                 // a run is on (a time trial underneath: ttMode)
+    bool simBack = false;                // the hall is laid out again with you at the simulator
+    RaceSettings simSavedSet; bool simSavedCareer = false;
+    float simT0 = 0;                     // the car's total distance where the timed lap starts
+    int simHit = 0, simDept = -1, simLevel = 0, simLeftBefore = 0, simLeftAfter = 0;
+    float simLap = 0, simBoost = 0; bool simLapBad = false, simDone = false, simFinished = false;
+    static const int SIM_GATES = 12;
+    void startSimRun();
+    void simBegin();                     // loaded: onto the timed lap, the gates put out
+    void simUpdate();                    // every frame on the run: the gates passed or missed, the lap's end
+    void simEnd(bool done);              // done: the lap was driven (the result goes to R&D); else called off
+    void drawSimHud();
+    void drawSimResult();
     void photosOpen(Screen from);
     bool photosShow(int idx);
     void updatePhotos(int dx, bool back);
@@ -379,7 +395,7 @@ private:
     // trophies: what happened in this race (see checkRaceTrophies)
     int gridPos = 0; bool sawNight = false; bool qteWasOn = false;
     void checkRaceTrophies();
-    void finishFrame() { trophies.draw(R); drawCaption(); drawRestore(); gfx::endFrame(); }
+    void finishFrame() { trophies.draw(R); drawSimHud(); drawCaption(); drawRestore(); gfx::endFrame(); }
     void drawRestore();   // overlays shown on every screen, then present
     void screenOptions(Panel& P);
     void screenControls(Panel& P);

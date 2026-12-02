@@ -1268,6 +1268,52 @@ Camera Renderer::cinematicCamera(const Race& r, const Car& c, float t) {
 // thin dark film over the road off the line (about 1.5 m clear each side of it, a soft edge), a few
 // hundred metres round the car -- the road's own texture shows through on the line. No texture: a
 // few hundred vertices, alpha-blended (the Vita too; Potato draws a shorter stretch)
+// The R&D simulator's gates: an arch across the racing line for each, the next one bright blue, the ones
+// further on orange, the ones driven through green and the missed ones red. Only those from just behind to
+// 500 m ahead are drawn, each a handful of flat quads facing down the track (a few dozen triangles in all).
+void Renderer::drawSimGates(const Race& r, const Camera& cam) {
+    if (r.simGates.empty() || r.cars.empty()) return;
+    const Track& t = r.track;
+    const Car& me = r.player();
+    int next = -1;
+    for (int i = 0; i < (int)r.simGates.size(); i++) if (r.simGates[i].state == 0) { next = i; break; }
+    const int PER = 5 * 6;                 // two posts, the bar, the line on the road, a faint pane: 5 quads
+    WorldVertex* v = (WorldVertex*)gfx::frameAlloc((int)r.simGates.size() * PER * sizeof(WorldVertex));
+    if (!v) return;
+    int o = 0;
+    auto quad = [&](const V3& a, const V3& b, const V3& c, const V3& d, u32 col) {
+        V3 A = a - cam.eye, B = b - cam.eye, C = c - cam.eye, D = d - cam.eye;
+        WorldVertex q[6] = {{0, 0, col, A.x, A.y, A.z}, {0, 0, col, B.x, B.y, B.z}, {0, 0, col, C.x, C.y, C.z},
+                            {0, 0, col, A.x, A.y, A.z}, {0, 0, col, C.x, C.y, C.z}, {0, 0, col, D.x, D.y, D.z}};
+        for (int k = 0; k < 6; k++) v[o++] = q[k];
+    };
+    const float HW = Race::SIM_GATE_HW, H = 3.0f, POST = 0.22f, BAR = 0.30f;
+    for (int i = 0; i < (int)r.simGates.size(); i++) {
+        const Race::SimGate& g = r.simGates[i];
+        float ahead = t.wrap(g.s - me.s); if (ahead > t.length * 0.5f) ahead -= t.length;
+        if (ahead < -30 || ahead > 500) continue;
+        u32 col = g.state == 1 ? RGBA(80, 255, 120, 170) : g.state == 2 ? RGBA(255, 70, 60, 150)
+                : i == next ? RGBA(60, 220, 255, 235) : RGBA(255, 160, 40, 200);
+        int pi = t.index(g.s);
+        const TrackPoint& q = t.pts[pi];
+        auto at = [&](float d, float z) { V3 w = q.p + q.n * d; w.z = q.p.z + t.groundAt(g.s, d) + z; return w; };
+        float L = g.d + HW, R = g.d - HW;
+        quad(at(L + POST, 0), at(L - POST, 0), at(L - POST, H), at(L + POST, H), col);            // the left post
+        quad(at(R + POST, 0), at(R - POST, 0), at(R - POST, H), at(R + POST, H), col);            // the right post
+        quad(at(L + POST, H - BAR), at(R - POST, H - BAR), at(R - POST, H), at(L + POST, H), col); // the bar
+        // the line on the road between the posts, and a faint pane to drive through (the next gate only)
+        V3 f = q.t * 0.25f;
+        quad(at(L, 0.04f) - f, at(R, 0.04f) - f, at(R, 0.04f) + f, at(L, 0.04f) + f, col);
+        if (i == next) quad(at(L, 0), at(R, 0), at(R, H - BAR), at(L, H - BAR), RGBA(60, 220, 255, 38));
+    }
+    if (!o) return;
+    gfx::flushCache(v, o * (int)sizeof(WorldVertex));
+    gfx::bindTexture(nullptr);
+    gfx::setBlend(true); gfx::setDepthWrite(false);
+    gfx::drawWorld(v, o, PRIM_TRIANGLES, M4::identity());
+    gfx::setDepthWrite(true); gfx::setBlend(false);
+}
+
 float Renderer::dryLineAlpha(const Race& r) { return 0.70f * fminf(1.0f, r.wet * 2.2f) * r.dryLine; }   // (0.42 / 1.6 was hard to see on the Vita screen)
 
 void Renderer::drawDryLine(const Race& r, const Camera& cam) {

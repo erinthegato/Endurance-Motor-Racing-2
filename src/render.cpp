@@ -1128,6 +1128,7 @@ void Renderer::drawScene(const Race& r, const Camera& cam, bool hidePlayer) {
     gfx::setSurface(gfx::SURF_NONE);
     gfx::setMaterial(0.08f, 12);
     if (!sceneLite) drawDryLine(r, cam);          // a drying track: dark and wet off the racing line
+    drawSimGates(r, cam);                         // (the R&D simulator's quali run only)
     // props
     for (const PropCell& cell : t.propCells) {
       if (sceneLite) break;
@@ -1977,6 +1978,7 @@ void Renderer::drawTimeTrialHud(const Race& r) {
     char b[48], t[16];
     gfx::drawFill2D(SCREEN_W / 2 - 70, 4, 140, r.ttDeltaOn ? 38 : 20, RGBA(0, 0, 0, 130));
     if (r.ghostLap > 0) { formatTime(t, r.ghostLap); snprintf(b, sizeof b, "RECORD %s", t); }
+    else if (!r.simGates.empty()) snprintf(b, sizeof b, "SIMULATOR - QUALI LAP");   // (the R&D simulator's run)
     else snprintf(b, sizeof b, c.outLap ? "TIME TRIAL - out lap" : "TIME TRIAL - set a record");
     font.drawCentre(SCREEN_W / 2, 6, b, RGBA(200, 140, 255), 0.75f);
     if (r.ttDeltaOn) {

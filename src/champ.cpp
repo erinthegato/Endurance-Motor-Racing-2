@@ -1,4 +1,5 @@
 #include "champ.h"
+#include "savebak.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -93,6 +94,7 @@ int Champ::standings(CarClass cls, int* out, int max) const {
 struct ChampFile { char magic[4]; int version; };
 
 bool Champ::save(const char* path) const {
+    savebak::keep(path);                       // (the last good save, in case this one is cut short)
     FILE* f = fopen(path, "wb");
     if (!f) return false;
     ChampFile h = {{'E', 'M', 'C', '2'}, 1};
@@ -102,7 +104,18 @@ bool Champ::save(const char* path) const {
     return true;
 }
 
+// the save, or (there but refused: cut short) its backup
 bool Champ::load(const char* path) {
+    if (loadFile(path)) return true;
+    FILE* f = fopen(path, "rb");
+    if (!f) return false;
+    fclose(f);
+    if (!loadFile(savebak::name(path))) return false;
+    savebak::noteRestored("championship");
+    return true;
+}
+
+bool Champ::loadFile(const char* path) {
     FILE* f = fopen(path, "rb");
     if (!f) return false;
     ChampFile h; Champ c;

@@ -12,6 +12,7 @@ struct SetupStore {
     bool get(int track, int cls, CarSetup& out, Chassis& outCh) const;    // false (both untouched) if none saved yet
     void put(int track, int cls, const CarSetup& s, const Chassis& c);   // remembers and saves
     void load();
+    bool loadFile(const char* path);          // (one file: load() tries the backup after it)
     void save() const;
 };
 extern SetupStore setups;

@@ -27,3 +27,4 @@ emr_gl
 
 # photo mode's pictures (tests write these here)
 /photos/
+*.bak

@@ -27,5 +27,6 @@ struct Champ {
     ChampEntry* find(int number);
     bool save(const char* path) const;
     bool load(const char* path);
+    bool loadFile(const char* path);          // (one file: load() tries the backup after it)
     bool over() const { return round >= CHAMP_ROUND_COUNT; }
 };

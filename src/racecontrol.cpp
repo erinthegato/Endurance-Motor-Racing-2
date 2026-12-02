@@ -2,6 +2,7 @@
 // Race control and the team: starts (rolling / standing / Le Mans), the safety car, penalties,
 // weather, tyres, fuel, pit stops, damage, flying parts, smoke and spray, and saving a race.
 #include "race.h"
+#include "savebak.h"
 #include "settings.h"
 #include <algorithm>
 #include <cstdio>
@@ -1512,6 +1513,7 @@ struct SaveHead {
 };
 
 bool Race::save(const char* path) const {
+    savebak::keep(path);                       // (the last good save, in case this one is cut short)
     FILE* f = fopen(path, "wb");
     if (!f) return false;
     SaveHead h; memset((void*)&h, 0, sizeof h);
@@ -1530,7 +1532,18 @@ bool Race::save(const char* path) const {
     return true;
 }
 
+// the save, or (there but refused: cut short) its backup
 bool Race::load(const char* path) {
+    if (loadFile(path)) return true;
+    FILE* f = fopen(path, "rb");
+    if (!f) return false;
+    fclose(f);
+    if (!loadFile(savebak::name(path))) return false;
+    savebak::noteRestored("race");
+    return true;
+}
+
+bool Race::loadFile(const char* path) {
     FILE* f = fopen(path, "rb");
     if (!f) return false;
     SaveHead h;

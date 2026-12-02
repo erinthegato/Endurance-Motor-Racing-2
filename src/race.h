@@ -490,6 +490,7 @@ struct Race {
     void takeOver(int idx);                     // ... and we drive it from here (the other one stays with the team)
     bool save(const char* path) const;
     bool load(const char* path);
+    bool loadFile(const char* path);          // (one file: load() tries the backup after it)
     // time trial (set.timeTrial): no other cars, always dry, a lap that leaves the track or spins
     // doesn't count, fuel / tyres / damage are made good at the line, a ghost drives the record lap
     std::vector<GhostPt> ghost, ghostRec;    // the record lap, the lap being driven

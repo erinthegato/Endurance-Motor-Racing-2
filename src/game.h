@@ -164,6 +164,8 @@ struct Game {
     int saveSlot = 0;
     char note[64] = "";           // short confirmation shown on the team / load screens
     float noteT = 0;
+    char restoreMsg[64] = "";     // a save that would not load came back from its backup (savebak.h): said on any screen
+    float restoreT = 0;
     // settings menu
     Screen optionsFrom = SCR_TITLE;   // where the settings were opened from (title, pause, headquarters)
     int rebinding = -1; bool rebindArmed = false;
@@ -364,7 +366,8 @@ private:
     // trophies: what happened in this race (see checkRaceTrophies)
     int gridPos = 0; bool sawNight = false; bool qteWasOn = false;
     void checkRaceTrophies();
-    void finishFrame() { trophies.draw(R); gfx::endFrame(); }   // overlays shown on every screen, then present
+    void finishFrame() { trophies.draw(R); drawRestore(); gfx::endFrame(); }
+    void drawRestore();   // overlays shown on every screen, then present
     void screenOptions(Panel& P);
     void screenControls(Panel& P);
     void screenMusic(Panel& P);

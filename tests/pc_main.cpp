@@ -11,6 +11,8 @@
 // "race" lets the AI drive your car too, takes screenshots (chase, far, cockpit) at the given
 // race times, writes 8 s of the engine mix to race_audio.wav and prints the lap times.
 #include "../src/game.h"
+#include "../src/savebak.h"
+#include "../src/setups.h"
 #include "../src/endian.h"
 #include "../src/png.h"
 #include <dirent.h>
@@ -2223,6 +2225,69 @@ int main(int argc, char** argv) {
             g.screen = SCR_CAREER; g.careerPage = 0; g.sel = 0; Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/cr_team.ppm");
         }
         printf("%s: %s\n", tag, bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
+    }
+    if (mode == "careerbak") {
+        // careerbak <outdir|x>: save backups (src/savebak.h). Save twice, cut the main file short (a save
+        // stopped half way), load: the backup's career comes back and the game says so. A whole save the
+        // game refuses on purpose (a finished career) does not fall back; a deleted career's backup goes
+        // with it; settings.cfg and setups.sav get the same.
+        std::string out = argv[2]; bool shots = out != "x";
+        int bad = 0;
+        auto check = [&](bool okc, const char* what) { printf("careerbak: %s %s\n", okc ? "ok  " : "FAIL", what); if (!okc) bad++; };
+        auto cut = [](const char* p, long keep) {   // a save stopped half way: the first `keep` bytes only
+            std::vector<char> d; FILE* f = fopen(p, "rb"); if (!f) return;
+            char b[4096]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) d.insert(d.end(), b, b + n); fclose(f);
+            f = fopen(p, "wb"); if (f) { fwrite(d.data(), 1, std::min((size_t)keep, d.size()), f); fclose(f); }
+        };
+        auto exists = [](const char* p) { FILE* f = fopen(p, "rb"); if (f) fclose(f); return f != nullptr; };
+        const char* P = "careerbak_test.sav";
+        savebak::drop(P);
+        char what[24]; savebak::restored(what, sizeof what);           // (nothing left over from before)
+        Career c; c.begin(0, ERA_GT3, 1, 5);
+        c.money = 1111; check(c.save(P), "first save");
+        check(!exists(savebak::name(P)), "no backup before there is an old save to keep");
+        c.money = 2222; check(c.save(P), "second save");
+        check(exists(savebak::name(P)), "the first save kept as the backup");
+        cut(P, 100);
+        Career l;
+        check(l.load(P) && l.money == 1111, "a save cut short: the backup's career loads");
+        check(savebak::restored(what, sizeof what) && !strcmp(what, "career"), "and the game is told (career)");
+        // the banner, on whatever screen is up
+        g.screen = SCR_TITLE; savebak::noteRestored("career");
+        { Pad z{}; g.frame(1.0f / 30, z); }
+        check(g.restoreT > 0 && strstr(g.restoreMsg, "restored from the backup"), "the line says so on screen");
+        if (shots) shot(g, out + "/careerbak_banner.ppm");
+        // a good save loads as ever, nothing said
+        c.money = 3333; c.save(P);
+        check(l.load(P) && l.money == 3333 && !savebak::restored(what, sizeof what), "a good save: loads, no line");
+        // a whole save turned down on purpose (a finished career) stays turned down
+        c.active = false; c.save(P);
+        check(!l.load(P) && !savebak::restored(what, sizeof what), "a finished career does not come back from the backup");
+        // deleted: both go
+        savebak::drop(P);
+        check(!exists(P) && !exists(savebak::name(P)) && !l.load(P), "deleted: the save and its backup both gone");
+        // settings.cfg
+        {
+            Config keepCfg = cfg;
+            cfg.master = 7; cfg.save(); cfg.master = 3; cfg.save();
+            FILE* f = fopen("settings.cfg", "wb"); if (f) { fputs("v", f); fclose(f); }   // (cut off after one letter)
+            cfg.master = 9; cfg.load();
+            check(cfg.master == 7 && savebak::restored(what, sizeof what) && !strcmp(what, "settings"), "settings cut short: the backup's settings");
+            cfg = keepCfg; cfg.save();
+        }
+        // setups.sav
+        {
+            SetupStore s; CarSetup su; Chassis ch; su.wing = 2;
+            s.put(0, 0, su, ch); su.wing = 4; s.put(0, 0, su, ch);
+            FILE* f = fopen("setups.sav", "wb"); if (f) { fputs("EM", f); fclose(f); }
+            SetupStore s2; s2.load();
+            CarSetup got; Chassis gch;
+            check(s2.get(0, 0, got, gch) && got.wing == 2 && savebak::restored(what, sizeof what), "setups cut short: the backup's setups");
+            remove("setups.sav"); remove(savebak::name("setups.sav"));
+        }
+        g.restoreT = 0;
+        printf("careerbak: %s (%d bad)\n", bad ? "FAIL" : "ok", bad);
         return bad ? 1 : 0;
     }
     if (mode == "careerdebt") {

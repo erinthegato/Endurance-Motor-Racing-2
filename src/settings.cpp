@@ -1,5 +1,6 @@
 #include "platform.h"
 #include "settings.h"
+#include "savebak.h"
 #include "track.h"
 #include "sound.h"
 #include "render.h"
@@ -79,6 +80,7 @@ const char* MECH_NAME[MF_COUNT] = {"Engine failure", "Gearbox and clutch failure
     "Puncture", "Lose wheel", "Oil and water leak", "Throttle and brake problems", "Broken steering rod"};
 
 void Config::save() const {
+    savebak::keep("settings.cfg");             // (the last good settings, in case this write is cut short)
     FILE* f = fopen("settings.cfg", "wb");
     if (!f) return;
     fprintf(f, "v %d\nsound %d %d %d %d %d\nperf %d %d %d %d %d %d %d %d %d %d\nbind", VERSION, master, music, engine, effects, radio,
@@ -102,9 +104,18 @@ void Config::save() const {
     fclose(f);
 }
 
+// settings.cfg, or (there but unreadable: cut short) its backup
 void Config::load() {
     FILE* f = fopen("settings.cfg", "rb");
     if (!f) return;
+    fclose(f);
+    if (loadFile("settings.cfg")) return;
+    if (loadFile(savebak::name("settings.cfg"))) savebak::noteRestored("settings");
+}
+
+bool Config::loadFile(const char* path) {
+    FILE* f = fopen(path, "rb");
+    if (!f) return false;
     Config c; int v = 0, vs = 1, sc = 1, ef = 1, sf = 0, aq = 1;
     bool ok = fscanf(f, "v %d\n", &v) == 1 && (v == VERSION || v == 8 || v == 7 || v == 6 || v == 5 || v == 4)
            && fscanf(f, "sound %d %d %d %d %d\n", &c.master, &c.music, &c.engine, &c.effects, &c.radio) == 5
@@ -182,7 +193,7 @@ void Config::load() {
     }
 
     fclose(f);
-    if (!ok) return;
+    if (!ok) return false;
     auto in = [](int x, int lo, int hi) { return x < lo ? lo : (x > hi ? hi : x); };
     c.master = in(c.master, 0, 10); c.music = in(c.music, 0, 10); c.engine = in(c.engine, 0, 10); c.effects = in(c.effects, 0, 10); c.radio = in(c.radio, 0, 10);
     c.attract = in(c.attract / 5 * 5, 5, 30);
@@ -194,6 +205,7 @@ void Config::load() {
     // two actions on one button would make one of them unusable
     for (int a = 0; a < ACT_COUNT; a++) for (int b2 = a + 1; b2 < ACT_COUNT; b2++) if (c.bind[a] != BTN_NONE && c.bind[a] == c.bind[b2]) { c.resetBinds(); }
     *this = c;
+    return true;
 }
 
 int Config::help() const { return steerHelp >= 0 ? steerHelp : 2; }   // strong by default (a saved choice is kept)

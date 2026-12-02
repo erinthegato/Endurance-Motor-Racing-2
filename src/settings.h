@@ -61,6 +61,7 @@ struct Config {
     int bind[ACT_COUNT] = {BTN_CROSS, BTN_SQUARE, BTN_NONE, BTN_NONE, BTN_TRIANGLE, BTN_CIRCLE, BTN_SELECT, BTN_UP, BTN_DOWN};
 
     void load();
+    bool loadFile(const char* path);          // (one file: load() tries the backup after it)
     void save() const;
     void apply(int autoLevel = 0) const;   // push the values into sound / renderer / display; autoLevel 1..4 = detail lowered automatically
     void setPreset(int p);

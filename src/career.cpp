@@ -1,4 +1,5 @@
 #include "career.h"
+#include "savebak.h"
 #include "settings.h"
 #include <cstdio>
 #include <cstring>
@@ -482,6 +483,7 @@ void Career::newSeason() {
 }
 
 bool Career::save(const char* path) const {
+    savebak::keep(path);                       // (the last good save, in case this one is cut short)
     FILE* f = fopen(path, "wb");
     if (!f) return false;
     bool ok = fwrite(this, sizeof *this, 1, f) == 1;
@@ -489,7 +491,25 @@ bool Career::save(const char* path) const {
     return ok;
 }
 
+// the save, or (refused) its backup
+// (only a damaged save -- there, but cut short or not a career at all -- falls back: a whole one the game
+// turns down on purpose, a finished career, stays turned down)
 bool Career::load(const char* path) {
+    if (loadFile(path)) return true;
+    FILE* f = fopen(path, "rb");
+    if (!f) return false;
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    int head[2] = {0, 0}; bool readHead = fread(head, 4, 2, f) == 2;   // (magic, version)
+    fclose(f);
+    bool damaged = !readHead || head[0] != 0x52414343 || head[1] < 1 || head[1] > CAREER_VERSION
+                || n < (long)offsetof(Career, debt) || n > (long)sizeof(Career)
+                || (head[1] == CAREER_VERSION && n != (long)sizeof(Career));
+    if (!damaged || !loadFile(savebak::name(path))) return false;
+    savebak::noteRestored("career");
+    return true;
+}
+
+bool Career::loadFile(const char* path) {
     FILE* f = fopen(path, "rb");
     if (!f) return false;
     fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);

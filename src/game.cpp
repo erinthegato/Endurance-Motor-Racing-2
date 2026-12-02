@@ -2,6 +2,7 @@
 #include "records.h"
 #include "setups.h"
 #include "game.h"
+#include "savebak.h"
 #include "clip.h"
 #include "png.h"
 #include <cstdio>
@@ -276,6 +277,15 @@ void Game::frame(float dt, const Pad& pad) {
         phFlash = true; phFlashT = 0.35f;
     }
     if (phFlash) { phFlashT -= dt; if (phFlashT <= 0) phFlash = false; }
+}
+
+// the line saying a save came back from its backup (restoreMsg, set in update)
+void Game::drawRestore() {
+    if (restoreT <= 0 || !restoreMsg[0]) return;
+    gfx::setDepthTest(false); gfx::setBlend(true);
+    gfx::drawFill2D(0, 0, SCREEN_W, 18, RGBA(0, 0, 0, 210));
+    R.font.drawCentre(SCREEN_W / 2, 3, restoreMsg, GOLD, 0.7f);
+    gfx::setBlend(false); gfx::setDepthTest(true);
 }
 
 void Game::autoQualityStep(float dt) {
@@ -880,6 +890,12 @@ void Game::update(float dt, const Pad& p) {
     t += dt;
     if (screen != SCR_RACE) tiltCal = false;          // re-centre tilt steering whenever driving starts again
     noteT -= dt;
+    // a save that came back from its backup (savebak.h): said for a few seconds over whatever screen this is
+    {
+        char what[24];
+        if (savebak::restored(what, sizeof what)) { snprintf(restoreMsg, sizeof restoreMsg, "Your %s was damaged: restored from the backup", what); restoreT = 5; }
+        restoreT -= dt;
+    }
     hqVoice();                                        // (the team principal, at headquarters)
     bool any = p.cross || p.circle || p.square || p.triangle || p.start || p.select || p.up || p.down || p.left || p.right || p.l || p.r;
     idle = any ? 0 : idle + dt;
@@ -1894,7 +1910,7 @@ void Game::updateCareer(int dx, int dy, bool ok, bool back, bool square) {
         }
         sel = (sel + dy + CAREER_ROWS) % CAREER_ROWS;
         // a folded team: only a new start (X) or leaving
-        if (career.broke() && ok && sel != CAREER_ROWS - 1) { remove(eraSave("career", career.cls)); career.active = false; screen = SCR_CAREER_NEW; sel = 0; return; }
+        if (career.broke() && ok && sel != CAREER_ROWS - 1) { savebak::drop(eraSave("career", career.cls)); career.active = false; screen = SCR_CAREER_NEW; sel = 0; return; }
         if (back || (ok && sel == CAREER_ROWS - 1)) { saveIt(); screen = SCR_TITLE; sel = 2; t = 0; return; }
         if (dx && sel == 0) {
             // left / right on the next race: the length of the races from here on (laps, timed or the real length)
@@ -1906,7 +1922,7 @@ void Game::updateCareer(int dx, int dy, bool ok, bool back, bool square) {
         }
         if (!ok) return;
         if (sel == 0) {
-            if (career.broke()) { remove(eraSave("career", career.cls)); career.active = false; screen = SCR_CAREER_NEW; sel = 0; return; }
+            if (career.broke()) { savebak::drop(eraSave("career", career.cls)); career.active = false; screen = SCR_CAREER_NEW; sel = 0; return; }
             if (career.champ.over()) { career.newSeason(); saveIt(); snprintf(note, sizeof note, "Season %d: new contracts on offer", career.season); noteT = 3; return; }
             career.apply();
             set = career.roundSettings();
@@ -1930,7 +1946,7 @@ void Game::updateCareer(int dx, int dy, bool ok, bool back, bool square) {
         if (back || (ok && sel == 0)) { careerPage = 0; sel = 7; careerDelStep = 0; return; }
         if (ok && sel == 1) {
             if (careerDelStep == 1) { careerDelStep = 2; sel = 0; return; }
-            remove(eraSave("career", career.cls));
+            savebak::drop(eraSave("career", career.cls));
             career.active = false; careerDelStep = 0; careerPage = 0;
             screen = SCR_TITLE; sel = 2; t = 0;
             snprintf(note, sizeof note, "Career deleted (your lap records are kept)"); noteT = 3;

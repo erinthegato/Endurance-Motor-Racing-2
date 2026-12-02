@@ -155,6 +155,7 @@ struct Career {
     const char* rivalName() const;           // its make (the team on the car lists)
     bool save(const char* path) const;
     bool load(const char* path);
+    bool loadFile(const char* path);          // (one file: load() tries the backup after it)
 };
 
 extern float g_debtLeaveP, g_debtPullScale;    // the walk-out odds (tests force them)

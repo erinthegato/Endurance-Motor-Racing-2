@@ -1,4 +1,5 @@
 #include "setups.h"
+#include "savebak.h"
 #include <cstdio>
 #include <cstring>
 
@@ -16,15 +17,24 @@ void SetupStore::put(int track, int cls, const CarSetup& s, const Chassis& c) {
     save();
 }
 
+// setups.sav, or (there but not a setups file: cut short) its backup
 void SetupStore::load() {
     FILE* f = fopen("setups.sav", "rb");
     if (!f) return;
+    fclose(f);
+    if (loadFile("setups.sav")) return;
+    if (loadFile(savebak::name("setups.sav"))) savebak::noteRestored("setups");
+}
+
+bool SetupStore::loadFile(const char* path) {
+    FILE* f = fopen(path, "rb");
+    if (!f) return false;
     // EMSU1: wing springs gearing brakeF brakeR map tyre fuel; EMSU2 adds ride height, differential, pressure
     char magic[8] = {};
-    if (fscanf(f, "%7s", magic) != 1 || (strcmp(magic, "EMSU1") && strcmp(magic, "EMSU2"))) { fclose(f); return; }
+    if (fscanf(f, "%7s", magic) != 1 || (strcmp(magic, "EMSU1") && strcmp(magic, "EMSU2"))) { fclose(f); return false; }
     bool v2 = !strcmp(magic, "EMSU2");
     char line[160];
-    fgets(line, sizeof line, f);                                    // (the rest of the magic line)
+    if (!fgets(line, sizeof line, f)) { fclose(f); return true; }  // (the rest of the magic line: none, no setups yet)
     while (fgets(line, sizeof line, f)) {
         char id[32]; int cls, w, sp, g, bf, br, mp, ty, fu, rh = 1, df = 1, pr = 2;
         int got = sscanf(line, "%31s %d %d %d %d %d %d %d %d %d %d %d %d", id, &cls, &w, &sp, &g, &bf, &br, &mp, &ty, &fu, &rh, &df, &pr);
@@ -41,9 +51,11 @@ void SetupStore::load() {
         has[t][cls] = true;
     }
     fclose(f);
+    return true;
 }
 
 void SetupStore::save() const {
+    savebak::keep("setups.sav");               // (the last good setups, in case this write is cut short)
     FILE* f = fopen("setups.sav", "wb");
     if (!f) return;
     fprintf(f, "EMSU2\n");

@@ -1303,13 +1303,14 @@ void Game::screenRecords(Panel& P) {
         P.textR(470, 5, "SIMULATOR", GOLD, 0.8f);
         P.textR(470, 20, "the best quali-run lap at each circuit", WHITE, 0.62f);
         P.fill(8, 42, 464, 206, RGBA(0, 0, 0, 160));
-        const float CX[4] = {16, 230, 330, 400};
-        const char* H[4] = {"Circuit", "Best lap", "Gates", ""};
-        for (int k = 0; k < 3; k++) P.text(CX[k], 48, H[k], ACC, 0.6f);
+        const float CX[4] = {16, 200, 290, 370};
+        const char* H[4] = {"Circuit", "Best lap", "Gates", "In the rain"};
+        for (int k = 0; k < 4; k++) P.text(CX[k], 48, H[k], k == 3 ? RGBA(120, 190, 255) : ACC, 0.6f);
         float y = 64; int runs = 0;
         for (int i = 0; i < TRACK_COUNT && i < 12; i++) {
-            int gates = 0; float best = simBestAt(i, &gates);
-            P.text(CX[0], y, TRACKS[i].name, best > 0 ? WHITE : DIM, 0.62f);
+            int gates = 0, wg = 0; float best = simBestAt(i, &gates), wet = simBestAt(i, &wg, true);
+            P.text(CX[0], y, TRACKS[i].name, best > 0 || wet > 0 ? WHITE : DIM, 0.62f);
+            if (wet > 0) { char tm[16]; formatTime(tm, wet); snprintf(b, sizeof b, "%s  %d/%d", tm, wg, SIM_GATES); P.text(CX[3], y, b, RGBA(120, 190, 255), 0.62f); runs++; }
             if (best > 0) {
                 char tm[16]; formatTime(tm, best); P.text(CX[1], y, tm, WHITE, 0.62f);
                 snprintf(b, sizeof b, "%d / %d", gates, SIM_GATES); P.text(CX[2], y, b, gates >= 10 ? RGBA(80, 230, 120) : DIM, 0.62f);

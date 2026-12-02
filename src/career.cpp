@@ -262,7 +262,7 @@ bool Career::runTest(int st, float boost) {
     if (--rd[d].left <= 0) { rdFinish(d); return true; }      // a test can be the last day of a project
     // the simulator's gates: that share of the races still to go comes off as well (rounded, so 50 % of
     // one race left finishes it, 15 % of two does nothing)
-    boost = clampf(boost, 0, SIM_BOOST_MAX);
+    boost = clampf(boost, 0, SIM_BOOST_MAX_WET);   // (the caller caps a dry run at SIM_BOOST_MAX)
     int cut = (int)(rd[d].left * boost + 0.5f);
     if (cut > 0 && (rd[d].left -= cut) <= 0) rdFinish(d);
     return true;

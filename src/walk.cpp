@@ -1005,7 +1005,7 @@ int Game::rndRunTest(int station) {
     }
     // the simulator: not a day on the rig any more but a quali lap you drive, its gates making the
     // research quicker (startSimRun; the project moves on when the lap is done)
-    if (st == RDT_SIM) { startSimRun(); return d; }
+    if (st == RDT_SIM) { simAsk = true; return d; }      // (first: dry or rain)
     int lv = career.rd[d].active + 1;
     bool research = career.rd[d].research != 0, last = career.rd[d].left <= 1;
     career.runTest(st);
@@ -1023,20 +1023,22 @@ int Game::rndRunTest(int station) {
 
 // ------------------------------------------------------------------ the simulator's quali run
 // The simulator at the R&D headquarters runs a qualifying lap: the next round's circuit, the team's car,
-// alone and dry (a time trial underneath, so nothing about the championship changes). The car goes
+// alone, dry or in the rain (a time trial underneath, so nothing about the championship changes). The car goes
 // straight onto a flying lap; SIM_GATES gates stand across the racing line round the timed lap, and each
 // one driven through (the car's middle within Race::SIM_GATE_HW of the line) makes the research 5 %
 // quicker, 50 % at most (SIM_GATE_BOOST, SIM_BOOST_MAX in career.h). When the lap is done, the project
 // with the most races to go gets the test day (a race on) and then that share of what is left; leaving
-// the run before the lap is done calls it off, and the rig stays free.
-void Game::startSimRun() {
+// the run before the lap is done calls it off, and the rig stays free. In the rain each gate is worth
+// 7.5 % and the cap is 75 % (SIM_GATE_BOOST_WET, SIM_BOOST_MAX_WET): harder, so it pays more.
+void Game::startSimRun(bool wet) {
     if (!career.active || !career.canTest(RDT_SIM)) return;
     simSavedSet = set; simSavedCareer = careerMode;
     simDept = career.rdTestDept(RDT_SIM);
     simLevel = career.rd[simDept].active + 1; simLeftBefore = career.rd[simDept].left;
     simHit = 0; simLap = 0; simBoost = 0; simLapBad = false; simDone = false; simFinished = false;
+    simWet = wet; simAsk = false;
     RaceSettings s = career.champ.roundSettings();
-    s.car = career.carIndex(); s.weather = WX_DRY; s.opponents = 0; s.weekend = false;
+    s.car = career.carIndex(); s.weather = wet ? WX_WET : WX_DRY; s.ttRain = wet; s.opponents = 0; s.weekend = false;
     setups.get(s.track, CARS[s.car].era, s.setup, race.playerChassis);    // the setup the team runs there
     set = s;
     ttMode = true; simRun = true;
@@ -1081,28 +1083,32 @@ void Game::simUpdate() {
     }
 }
 
-// the best simulator lap at each circuit (simbest.txt: "<track id> <seconds> <gates>" a line each); a lap off
-// the track does not count
-float Game::simBestAt(int track, int* gates) {
+// the best simulator lap at each circuit (simbest.txt: "<track id> <seconds> <gates>" a line each, the
+// rain's as "<track id>_wet"); a lap off the track does not count
+static void simKey(char* out, int n, int track, bool wet) { snprintf(out, n, "%s%s", TRACKS[track % TRACK_COUNT].id, wet ? "_wet" : ""); }
+
+float Game::simBestAt(int track, int* gates, bool wet) {
     float best = 0;
+    char key[40]; simKey(key, sizeof key, track, wet);
     if (FILE* f = fopen("simbest.txt", "rb")) {
-        char id[32]; float s; int gt;
-        while (fscanf(f, "%31s %f %d", id, &s, &gt) == 3)
-            if (!strcmp(id, TRACKS[track % TRACK_COUNT].id) && s > 0 && (best <= 0 || s < best)) { best = s; if (gates) *gates = gt; }
+        char id[40]; float s; int gt;
+        while (fscanf(f, "%39s %f %d", id, &s, &gt) == 3)
+            if (!strcmp(id, key) && s > 0 && (best <= 0 || s < best)) { best = s; if (gates) *gates = gt; }
         fclose(f);
     }
     return best;
 }
 
-void Game::simKeepBest(int track, float lap, int gates) {
+void Game::simKeepBest(int track, float lap, int gates, bool wet) {
     std::vector<std::string> lines;
+    char key[40]; simKey(key, sizeof key, track, wet);
     if (FILE* f = fopen("simbest.txt", "rb")) {
-        char id[32]; float s; int gt;
-        while (fscanf(f, "%31s %f %d", id, &s, &gt) == 3)
-            if (strcmp(id, TRACKS[track % TRACK_COUNT].id)) { char l[80]; snprintf(l, sizeof l, "%s %.3f %d", id, s, gt); lines.push_back(l); }
+        char id[40]; float s; int gt;
+        while (fscanf(f, "%39s %f %d", id, &s, &gt) == 3)
+            if (strcmp(id, key)) { char l[80]; snprintf(l, sizeof l, "%s %.3f %d", id, s, gt); lines.push_back(l); }
         fclose(f);
     }
-    char l[80]; snprintf(l, sizeof l, "%s %.3f %d", TRACKS[track % TRACK_COUNT].id, lap, gates); lines.push_back(l);
+    char l[80]; snprintf(l, sizeof l, "%s %.3f %d", key, lap, gates); lines.push_back(l);
     if (FILE* f = fopen("simbest.txt", "wb")) { for (auto& s : lines) fprintf(f, "%s\n", s.c_str()); fclose(f); }
 }
 
@@ -1111,9 +1117,9 @@ void Game::simEnd(bool done) {
     simFinished = true; simDone = done;
     // the lap against this circuit's best (a valid lap only)
     simTrack = set.track; simNewBest = false;
-    simPrevBest = simBestAt(simTrack);
-    if (done && !simLapBad && simLap > 0 && (simPrevBest <= 0 || simLap < simPrevBest)) { simNewBest = true; simKeepBest(simTrack, simLap, simHit); }
-    simBoost = std::min(SIM_BOOST_MAX, simHit * SIM_GATE_BOOST);
+    simPrevBest = simBestAt(simTrack, nullptr, simWet);
+    if (done && !simLapBad && simLap > 0 && (simPrevBest <= 0 || simLap < simPrevBest)) { simNewBest = true; simKeepBest(simTrack, simLap, simHit, simWet); }
+    simBoost = std::min(simBoostMax(), simHit * simGateBoost());
     if (done && career.active && career.canTest(RDT_SIM)) {
         simDept = career.rdTestDept(RDT_SIM);
         simLevel = career.rd[simDept].active + 1; simLeftBefore = career.rd[simDept].left;
@@ -1137,13 +1143,19 @@ void Game::drawSimHud() {
     if (!simRun || screen != SCR_RACE || !raceLoaded) return;
     gfx::setDepthTest(false); gfx::setBlend(true); gfx::bindTexture(nullptr);
     char b[96];
-    int boost = (int)(std::min(SIM_BOOST_MAX, simHit * SIM_GATE_BOOST) * 100 + 0.5f);
+    int boost = (int)(std::min(simBoostMax(), simHit * simGateBoost()) * 100 + 0.5f), cap = (int)(simBoostMax() * 100 + 0.5f);
     int passed = 0; for (auto& g : race.simGates) if (g.state) passed++;
-    snprintf(b, sizeof b, "SIMULATOR  GATES %d / %d   RESEARCH +%d%%%s", simHit, SIM_GATES, boost, boost >= 50 ? " (MAX)" : "");
+    snprintf(b, sizeof b, "SIMULATOR%s  GATES %d / %d   RESEARCH +%d%%%s", simWet ? " (RAIN)" : "", simHit, SIM_GATES, boost, boost >= cap ? " (MAX)" : "");
     float w = (float)R.font.width(b, 0.62f) + 16;
     gfx::drawFill2D(SCREEN_W / 2 - w / 2, 44, w, 14, RGBA(0, 30, 45, 200));
     R.font.drawCentre(SCREEN_W / 2, 46, b, RGBA(110, 230, 255), 0.62f);
-    if (passed == 0 && race.player().total < simT0) R.font.drawCentre(SCREEN_W / 2, 60, "The timed lap starts at the line", W_DIM, 0.55f);
+    // (below the "YOUR CAR IN" box while the team still drives)
+    if (passed == 0 && race.player().total < simT0) {
+        const char* hint = "The timed lap starts at the line";
+        float hy = race.handing() || race.handGo > 0 ? 106 : 60, hw = (float)R.font.width(hint, 0.55f) + 12;
+        gfx::drawFill2D(SCREEN_W / 2 - hw / 2, hy - 1, hw, 12, RGBA(0, 0, 0, 150));
+        R.font.drawCentre(SCREEN_W / 2, hy, hint, W_DIM, 0.55f);
+    }
     gfx::setBlend(false); gfx::setDepthTest(true);
 }
 
@@ -1151,7 +1163,7 @@ void Game::drawSimResult() {
     gfx::setDepthTest(false); gfx::setBlend(true); gfx::setFog(false, 0, 1, 0); gfx::bindTexture(nullptr);
     gfx::drawFill2D(0, 0, SCREEN_W, SCREEN_H, RGBA(8, 14, 22));
     gfx::drawFill2D(0, 22, SCREEN_W, 2, RGBA(60, 220, 255));
-    R.font.drawCentre(SCREEN_W / 2, 30, "SIMULATOR: QUALI RUN", RGBA(110, 230, 255), 1.0f);
+    R.font.drawCentre(SCREEN_W / 2, 30, simWet ? "SIMULATOR: QUALI RUN IN THE RAIN" : "SIMULATOR: QUALI RUN", RGBA(110, 230, 255), 1.0f);
     char b[96];
     const char* trk = TRACKS[simTrack % TRACK_COUNT].name;
     if (simLapBad) snprintf(b, sizeof b, "%s   lap invalid (off the track)", trk);
@@ -1167,7 +1179,7 @@ void Game::drawSimResult() {
     snprintf(b, sizeof b, "Gates driven through: %d of %d", simHit, SIM_GATES);
     R.font.drawCentre(SCREEN_W / 2, 104, b, W_WHITE, 0.7f);
     int pct = (int)(simBoost * 100 + 0.5f);
-    snprintf(b, sizeof b, "Research %d%% faster%s", pct, pct >= 50 ? "  (the most a run can give)" : "");
+    snprintf(b, sizeof b, "Research %d%% faster%s", pct, pct >= (int)(simBoostMax() * 100 + 0.5f) ? (simWet ? "  (the most a wet run can give)" : "  (the most a run can give)") : "");
     R.font.drawCentre(SCREEN_W / 2, 128, b, pct > 0 ? RGBA(80, 255, 140) : W_DIM, 0.85f);
     if (simDept >= 0) {
         if (simLeftAfter <= 0) snprintf(b, sizeof b, "%s level %d: done", RD_DEPT_NAMES[simDept], simLevel);
@@ -1181,6 +1193,13 @@ void Game::drawSimResult() {
 void Game::updateWalkRnd(float dt, const Pad& p) {
     if (walker.scene != WALK_RND) walkRndLayout();
     if (rndStation >= 0 && (rndT += dt) > RND_TEST_LEN) { rndStation = -1; rndT = 0; }
+    if (simAsk) {                    // at the simulator: dry or rain (the walker stands still meanwhile)
+        idle = 0;
+        if (pressed(p, &Pad::cross)) { startSimRun(false); return; }
+        if (pressed(p, &Pad::square)) { startSimRun(true); return; }
+        if (pressed(p, &Pad::circle)) simAsk = false;
+        return;
+    }
     walker.floorKind = FLOOR_HARD;   // (the footsteps' floor)
     bool use = walker.update(dt, p, prev);
     if (walker.moving || fabsf(p.rstickX) > 0.15f || fabsf(p.rstickY) > 0.15f) idle = 0;
@@ -1377,9 +1396,23 @@ void Game::drawWalkRnd() {
             else if (st >= 0) snprintf(prompt, sizeof prompt, "%s: nothing in the works", s.label);
             else snprintf(prompt, sizeof prompt, "%s", s.label);
         }
-        walkHud(R, prompt[0] ? prompt : nullptr,
+        walkHud(R, prompt[0] && !simAsk ? prompt : nullptr,
                 walker.run ? "Move: d-pad / left stick   L: walk   Right stick: look   X: use   O: team screens"
                            : "Move: d-pad / left stick   L: run   Right stick: look   X: use   O: team screens", info);
+    }
+    if (simAsk) {                                     // the simulator: dry or rain
+        gfx::setDepthTest(false); gfx::setBlend(true); gfx::bindTexture(nullptr);
+        char b[96];
+        const float x = SCREEN_W / 2 - 150, y = 78;
+        gfx::drawFill2D(x, y, 300, 96, RGBA(8, 14, 22, 235));
+        gfx::drawFill2D(x, y, 300, 2, RGBA(60, 220, 255));
+        R.font.drawCentre(SCREEN_W / 2, y + 8, "SIMULATOR: QUALI LAP", RGBA(110, 230, 255), 0.85f);
+        snprintf(b, sizeof b, "X  Dry: %d%% a gate, up to %d%%", (int)(SIM_GATE_BOOST * 100 + 0.5f), (int)(SIM_BOOST_MAX * 100 + 0.5f));
+        R.font.draw(x + 24, y + 32, b, W_WHITE, 0.7f);
+        snprintf(b, sizeof b, "SQUARE  Rain: %.1f%% a gate, up to %d%%", SIM_GATE_BOOST_WET * 100, (int)(SIM_BOOST_MAX_WET * 100 + 0.5f));
+        R.font.draw(x + 24, y + 50, b, RGBA(120, 190, 255), 0.7f);
+        R.font.drawCentre(SCREEN_W / 2, y + 76, "O  not now", W_DIM, 0.65f);
+        gfx::setBlend(false); gfx::setDepthTest(true);
     }
     if (noteT > 0) {
         gfx::setDepthTest(false); gfx::setBlend(true);

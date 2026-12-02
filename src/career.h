@@ -25,6 +25,8 @@ enum { RDT_TUNNEL = 0, RDT_SIM, RDT_SHOP, RDT_DYNO, RDT_COUNT };
 static const int RD_RESEARCH_RACES = 2;   // a research run: cheap, but the build waits behind it
 static const float SIM_GATE_BOOST = 0.05f; // the simulator's quali run: each gate driven through, 5 % faster research
 static const float SIM_BOOST_MAX = 0.50f;  // ... and no more than 50 %
+static const float SIM_GATE_BOOST_WET = 0.075f; // a run in the rain (harder): 7.5 % a gate
+static const float SIM_BOOST_MAX_WET = 0.75f;   // ... and up to 75 %
 extern const char* const RD_DEPT_NAMES[RD_DEPTS];   // Engine, Aero, Weight, Pit crew, Reliability
 extern const char* const RD_DEPT_WHAT[RD_DEPTS];    // what a level gives, one short line
 extern const char* const RD_FAC_NAMES[FAC_COUNT];   // Design office, Machine shop, Test bench

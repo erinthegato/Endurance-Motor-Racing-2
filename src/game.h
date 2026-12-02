@@ -124,10 +124,14 @@ struct Game {
     int simHit = 0, simDept = -1, simLevel = 0, simLeftBefore = 0, simLeftAfter = 0;
     float simLap = 0, simBoost = 0; bool simLapBad = false, simDone = false, simFinished = false;
     int simTrack = 0; float simPrevBest = 0; bool simNewBest = false;   // the best simulator lap at this circuit (simbest.txt)
-    float simBestAt(int track, int* gates = nullptr);
-    void simKeepBest(int track, float lap, int gates);
+    bool simWet = false;                 // the run is in the rain: more a gate, a higher cap (career.h)
+    bool simAsk = false;                 // at the simulator: X dry, SQUARE rain, O not now
+    float simGateBoost() const { return simWet ? SIM_GATE_BOOST_WET : SIM_GATE_BOOST; }
+    float simBoostMax() const { return simWet ? SIM_BOOST_MAX_WET : SIM_BOOST_MAX; }
+    float simBestAt(int track, int* gates = nullptr, bool wet = false);   // (wet laps have their own best)
+    void simKeepBest(int track, float lap, int gates, bool wet = false);
     static const int SIM_GATES = 12;
-    void startSimRun();
+    void startSimRun(bool wet = false);
     void simBegin();                     // loaded: onto the timed lap, the gates put out
     void simUpdate();                    // every frame on the run: the gates passed or missed, the lap's end
     void simEnd(bool done);              // done: the lap was driven (the result goes to R&D); else called off

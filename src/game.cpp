@@ -93,7 +93,7 @@ void Game::afterLoadEnd() {
 // time trial ghost / record file for this circuit and car, next to the game
 // (the R&D simulator's run keeps its own ghost -- the best simulator lap at that circuit -- so the time
 // trial's record and its ghost are left alone)
-void Game::ghostPath(char* out, int n) const { snprintf(out, n, "%s_%s_%s.gst", simRun ? "sim" : "tt", TRACKS[set.track].id, CARS[set.car].id); }
+void Game::ghostPath(char* out, int n) const { snprintf(out, n, "%s_%s_%s.gst", simRun ? (simWet ? "simwet" : "sim") : "tt", TRACKS[set.track].id, CARS[set.car].id); }
 
 void Game::startSession(Session ses) {
     if (asyncLoad) {

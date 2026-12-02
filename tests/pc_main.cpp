@@ -2467,12 +2467,16 @@ int main(int argc, char** argv) {
         check(c.rdTestDept(RDT_SIM) == RD_ENGINE, "the simulator helps the project with the most races to go");
         // the maths alone, on a copy
         {
-            Career k = c; k.runTest(RDT_SIM, 0.9f);
-            check(k.rd[RD_ENGINE].left == 4, "capped at 50 %: 9 races, a test day (8), half of that off (4)");
+            Career k = c; k.runTest(RDT_SIM, 0.5f);
+            check(k.rd[RD_ENGINE].left == 4, "50 %: 9 races, a test day (8), half of that off (4)");
+            Career k1 = c; k1.runTest(RDT_SIM, 0.95f);
+            check(k1.rd[RD_ENGINE].left == 2, "never more than a wet run's 75 %: 8 left, 6 off (2)");
             Career k2 = c; k2.runTest(RDT_SIM, 0.0f);
             check(k2.rd[RD_ENGINE].left == 8, "no gates: the test day alone (8)");
             Career k3 = c; k3.runTest(RDT_SIM, 0.25f);
             check(k3.rd[RD_ENGINE].left == 6, "25 %: 8 left, 2 off (6)");
+            Career k4 = c; k4.runTest(RDT_SIM, 0.75f);
+            check(k4.rd[RD_ENGINE].left == 2, "a wet run's 75 %: 8 left, 6 off (2)");
         }
         remove("simbest.txt");
         char simGhost[64], ttGhost[64];
@@ -2485,7 +2489,10 @@ int main(int argc, char** argv) {
         { Pad z{}; g.frame(1.0f / 30, z); }
         g.walker.place(8.6f, 3.4f, 3.14159f * 0.5f);
         press(g, &Pad::cross);
-        check(g.simRun && g.screen == SCR_RACE && g.race.simGates.size() == (size_t)Game::SIM_GATES, "X at the simulator: the run, its twelve gates");
+        check(g.simAsk && !g.simRun && g.screen == SCR_RND, "X at the simulator: dry or rain?");
+        if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/simrun_ask.ppm"); }
+        press(g, &Pad::cross);
+        check(g.simRun && !g.simWet && g.screen == SCR_RACE && g.race.simGates.size() == (size_t)Game::SIM_GATES, "X again: a dry run, its twelve gates");
         check(g.raceLoaded && g.race.cars.size() == 1 && g.race.set.timeTrial, "alone on the circuit (a time trial underneath)");
         int round = c.champ.roundSettings().track;
         check(g.race.set.track == round, "the next round's circuit");
@@ -2529,7 +2536,7 @@ int main(int argc, char** argv) {
         c.rdAdvance();
         int before = c.rd[RD_ENGINE].left;
         g.walker.place(8.6f, 3.4f, 3.14159f * 0.5f);
-        press(g, &Pad::cross);
+        press(g, &Pad::cross); press(g, &Pad::cross);
         check(g.simRun && g.screen == SCR_RACE, "a second run (a race later)");
         {   // the first run's lap is this run's ghost; the time trial's ghost and records untouched
             FILE* sg = fopen(simGhost, "rb"); FILE* tg = fopen(ttGhost, "rb");
@@ -2545,6 +2552,29 @@ int main(int argc, char** argv) {
         { Pad z{}; g.frame(1.0f / 30, z); }
         check(!g.simRun && g.screen == SCR_RND && c.rd[RD_ENGINE].left == before && c.canTest(RDT_SIM), "ended early: called off, nothing changed, the rig still free");
         check(!g.simNewBest, "a called-off run is no best");
+        // O at the question: nothing starts
+        g.walker.place(8.6f, 3.4f, 3.14159f * 0.5f);
+        press(g, &Pad::cross); press(g, &Pad::circle);
+        check(!g.simAsk && !g.simRun && g.screen == SCR_RND && c.canTest(RDT_SIM), "O at the question: no run, the rig still free");
+        // SQUARE: in the rain -- wet weather, 7.5 % a gate up to 75 %, its own best and ghost
+        g.walker.place(8.6f, 3.4f, 3.14159f * 0.5f);
+        press(g, &Pad::cross); press(g, &Pad::square);
+        check(g.simRun && g.simWet && g.screen == SCR_RACE && g.race.set.weather == WX_WET, "SQUARE: a run in the rain");
+        { Pad z{}; for (int f = 0; f < 60; f++) g.frame(1.0f / 30, z); }
+        printf("simrun: rain %.2f, ghost lap %.2f\n", g.race.rain, g.race.ghostLap);
+        check(g.race.rain > 0.3f, "it is raining on the circuit");
+        check(g.race.ghostLap <= 0, "no dry lap as the wet run's ghost");
+        if (shots) shot(g, out + "/simrun_wet.ppm");
+        int wb = c.rd[RD_ENGINE].left; float dryBest = g.simBestAt(round);
+        g.simHit = 8; g.simLap = 101.25f; g.simLapBad = false;
+        g.simEnd(true);
+        printf("simrun: wet 8 gates -> boost %.1f %%, engine %d -> %d\n", g.simBoost * 100, wb, c.rd[RD_ENGINE].left);
+        check(fabsf(g.simBoost - 0.6f) < 1e-4f, "rain: 7.5 % a gate (8 gates: 60 %, over the dry cap)");
+        { int expect = (wb - 1) - (int)((wb - 1) * 0.6f + 0.5f); if (expect < 0) expect = 0;
+          check(c.rd[RD_ENGINE].active < 0 || c.rd[RD_ENGINE].left == expect, "the test day, then 60 % off"); }
+        { int gw = 0; check(fabsf(g.simBestAt(round, &gw, true) - 101.25f) < 0.01f && gw == 8 && fabsf(g.simBestAt(round) - dryBest) < 0.01f,
+                            "the wet lap kept as its own best, the dry one untouched"); }
+        { std::string wg = std::string("simwet_") + (simGhost + 4); remove(wg.c_str()); }
         remove("simbest.txt"); remove(simGhost); remove(ttGhost);
         if (bad) printf("simrun: FAIL (%d bad)\n", bad); else printf("simrun: ok\n");
         return bad ? 1 : 0;

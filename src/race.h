@@ -203,6 +203,7 @@ const char* diffName(int d);
 int diffStep(int d, int dir);     // the next level in the menu order (wraps)
 
 struct RaceSettings {
+    bool ttRain = false;    // (the R&D simulator) a time trial in the rain; any other time trial is dry
     int track = 0;
     int car = 0;
     int laps = 3;

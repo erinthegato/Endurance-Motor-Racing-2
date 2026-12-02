@@ -299,6 +299,17 @@ jobs:
           ./emr_test_asan cars shots
           ./emr_test_asan replay fuji shots 2>&1 | grep -E "recorded|did not|back on"
           for h in 0 1; do ./emr_test_asan steer imola $h; done
+      - name: Headquarters, garages, HUD editor, podium, a perf pass (each fails the build by its exit code)
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+        run: |
+          mkdir -p more_shots
+          for t in "hqmenu x" "hqvoice x" "walk more_shots" "garage more_shots" "menuhud more_shots" \
+                   "hudsessions more_shots" "hudedit more_shots" "podium more_shots" "perf imola 5"; do
+            n=${t%% *}
+            ./emr_test_asan $t > $n.log 2>&1 || { echo "$n failed"; grep -v "^car \|^track " $n.log | tail -40; exit 1; }
+            echo "$n: passed"
+          done
       - uses: actions/upload-artifact@v6
         with:
           name: pc-test-shots

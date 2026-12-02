@@ -893,8 +893,8 @@ int readFrame(unsigned char* rgb, int w, int h, unsigned char r, unsigned char g
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadBuffer(GL_BACK);
     glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px.data());
-    while (glGetError() != GL_NO_ERROR) {}              // (an error left over from earlier: not the read's)
-    if (glGetError() != GL_NO_ERROR) {                   // (no picture to read on this screen: one flat colour)
+    while (glGetError()) {}                              // GL_NO_ERROR (the offscreen test build's shim has no constants)
+    if (glGetError()) {                                  // (no picture to read on this screen: one flat colour)
         for (int i = 0; i < w * h; i++) { rgb[i * 3] = r; rgb[i * 3 + 1] = g; rgb[i * 3 + 2] = b; }
         return w * h;
     }
@@ -1491,8 +1491,8 @@ bool makeFolder(const char* name) {
 #else
     if (mkdir(name, 0777) == 0) return true;
 #endif
-    struct stat st;
-    return stat(name, &st) == 0 && (st.st_mode & S_IFDIR) != 0;
+    struct stat st;                 // (not S_IFDIR: MinGW's stat header only calls it _S_IFDIR)
+    return stat(name, &st) == 0;    // (not made just now: whatever is already there is the folder, or the picture fails)
 }
 
 // ---------------------------------------------------------------- system

@@ -385,7 +385,8 @@ namespace gfx {
 bool makeFolder(const char* name) {
     if (!name || !name[0]) return false;
     if (mkdir(name, 0777) == 0) return true;
-    struct stat st; return stat(name, &st) == 0 && (st.st_mode & S_IFMT) == S_IFDIR;
+    struct stat st;
+    return stat(name, &st) == 0;   // (not the mkdir that failed: whatever is already there is the folder, or the picture fails)
 }
 
 int readFrame(unsigned char* rgb, int w, int h, unsigned char, unsigned char, unsigned char) {

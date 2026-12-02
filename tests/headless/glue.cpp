@@ -21,7 +21,7 @@ int readFrame(unsigned char* rgb, int w, int h, unsigned char, unsigned char, un
     glFinish();
     glPixelStorei(0x0D05, 1);             // GL_PACK_ALIGNMENT
     glReadBuffer(0x0405);                 // GL_BACK: the game drew there (no real swap here)
-    while (glGetError()) {}               // (an error left over from earlier: not this read's)                 // GL_BACK: the game drew there (no real swap here)
+    while (glGetError()) {}               // (an error left over from earlier: not this read's)
     glReadPixels(0, 0, ww, wh, GL_RGB, GL_UNSIGNED_BYTE, px.data());
     for (int y = 0; y < h && y < wh; y++) {
         int row = wh - 1 - y;             // (OpenGL's rows start at the bottom)
@@ -29,6 +29,11 @@ int readFrame(unsigned char* rgb, int w, int h, unsigned char, unsigned char, un
             memcpy(&rgb[((size_t)y * w + x) * 3], &px[((size_t)row * ww + x) * 3], 3);
     }
     return w * h;
+}
+// the folder photo mode's pictures go in (tests/headless/SDL.h's stub has no folders: one in /tmp)
+bool makeFolder(const char*) {
+    mkdir("/tmp/emr_headless_save/photos", 0777);
+    return true;
 }
 }
 

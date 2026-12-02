@@ -1246,15 +1246,15 @@ void endFrame() {
 }
 void clearDepth() { if (inScene) clearQuad(0, false, false); }
 // The picture the frame that just ended drew (photo mode's pictures). endFrame has already moved on to the
-// next buffer, so the one it drew into is the one before it; waiting on that buffer's sync object makes
-// sure the GPU has finished drawing (it only holds until the GPU is about to start the next frame on it).
+// next buffer, so the one it drew into is the one before it. sceGxmFinish waits until the GPU has drawn
+// everything it was given (the screen has no other way to wait for one frame: see gxm.h).
 // The Vita screen is 960 x 544: the game's 480 x 272 is half of it, so every other pixel is the right one
 // (the picture is exactly what the GPU drew, not a copy the texture unit has smeared -- and it is read on
 // the CPU rather than shown again, so the display never sees it).
 int readFrame(unsigned char* rgb, int w, int h, unsigned char, unsigned char, unsigned char) {
     if (!gpuReady || !rgb || w < 1 || h < 1) return 0;
     int b = frameNo >= 1 ? (int)((frameNo - 1) % BUFFERS) : 0;
-    sceGxmWaitSyncObject(syncObj[b]);
+    sceGxmFinish(ctx);
     const unsigned char* src = (const unsigned char*)surfaceMem[b];
     for (int y = 0; src && y < h; y++) {
         const unsigned char* row = src + (size_t)(VITA_H - 1 - y) * VITA_W * 4;   // (the screen's rows start at the bottom)

@@ -125,10 +125,13 @@ bool Walker::update(float dt, const Pad& p, const Pad& prev) {
     else { float rest = roundf(phase / PI_) * PI_; phase += (rest - phase) * fminf(1, dt * 8); }
     // a footstep each time a foot lands (twice a stride), one of three takes, a little louder running
     if (sp > 0.05f && floorf(phase / PI_) > floorf(phaseWas / PI_)) {
-        static const char* STEP[3] = {"step_1", "step_2", "step_3"};
+        // the floor: concrete (the garages, the R&D building), the office's soft floor, the pit lane's tarmac
+        static const char* STEP[3][3] = {{"step_1", "step_2", "step_3"}, {"stepsoft_1", "stepsoft_2", "stepsoft_3"},
+                                         {"steptar_1", "steptar_2", "steptar_3"}};
         static int k = 0; k = (k + 1 + (int)(phase * 7) % 2) % 3;
+        int fl = floorKind >= 0 && floorKind <= 2 ? floorKind : 0;
         float v = (sp > WALK + 0.5f ? 0.42f : 0.28f) * cfg.steps / 7.0f;   // (Settings > Sound > Footsteps; 7 is as made)
-        if (v > 0) sound::play(STEP[k], v, 0);
+        if (v > 0) sound::play(STEP[fl][k], v, 0);
     }
     float w = clampW(sp / WALK, 0, 1), r = clampW((sp - WALK) / (RUN - WALK), 0, 1);
     bob = (0.022f * w + 0.045f * r) * (0.5f - fabsf(sinf(phase)));
@@ -318,6 +321,7 @@ int Game::updateWalkHub(float dt, const Pad& p) {
         V3 pos[8], fac[8];
         if (menuStands(pos, fac, 8) > 0) { float px = walker.x, py = walker.y, pyw = walker.yaw; walkHubLayout(); walker.place(px, py, pyw); }
     }
+    walker.floorKind = FLOOR_HARD;   // (the footsteps' floor)
     bool use = walker.update(dt, p, prev);
     if (walker.moving || fabsf(p.rstickX) > 0.15f || fabsf(p.rstickY) > 0.15f) idle = 0;
     if (walker.nearSt >= 0) { int id = walker.stations[walker.nearSt].id; if (id >= 0 && id < TITLE_N) sel = id; }
@@ -463,6 +467,7 @@ void Game::updateWalkHQ(float dt, const Pad& p) {
         if (pressed(p, &Pad::circle)) hqMenu = false;
         return;
     }
+    walker.floorKind = FLOOR_SOFT;   // (the footsteps' floor)
     bool use = walker.update(dt, p, prev);
     if (walker.moving || fabsf(p.rstickX) > 0.15f || fabsf(p.rstickY) > 0.15f) idle = 0;
     // walking into the stairwell takes you down -- no button, no cut, the flight is in both rooms. Where
@@ -590,6 +595,7 @@ void Game::enterGarage(int e) {
 
 void Game::updateWalkHall(float dt, const Pad& p) {
     if (walker.scene != WALK_HALL) walkHallLayout();
+    walker.floorKind = FLOOR_HARD;   // (the footsteps' floor)
     bool use = walker.update(dt, p, prev);
     if (walker.moving || fabsf(p.rstickX) > 0.15f || fabsf(p.rstickY) > 0.15f) idle = 0;
     // the foot of the stairs: walk into it and you are upstairs (where it is comes from the stair head the
@@ -1175,6 +1181,7 @@ void Game::drawSimResult() {
 void Game::updateWalkRnd(float dt, const Pad& p) {
     if (walker.scene != WALK_RND) walkRndLayout();
     if (rndStation >= 0 && (rndT += dt) > RND_TEST_LEN) { rndStation = -1; rndT = 0; }
+    walker.floorKind = FLOOR_HARD;   // (the footsteps' floor)
     bool use = walker.update(dt, p, prev);
     if (walker.moving || fabsf(p.rstickX) > 0.15f || fabsf(p.rstickY) > 0.15f) idle = 0;
     // out of the hall, both ways: the R&D page, with the hall's notes cleared (a rig's message belongs
@@ -1685,6 +1692,7 @@ void Game::updateWalkPit(float dt, const Pad& p, bool onFoot) {
         float a = atan2f(dot(c.fwd, norm(l1 - t0)), dot(c.fwd, norm(t1 - t0)));
         walker.obbs.push_back({rx, c.d, a, c.def->lengthM * 0.5f, 1.0f});
     }
+    walker.floorKind = walker.y < race.boxD + 3.6f ? FLOOR_TARMAC : FLOOR_HARD;   // (out of the garage: the pit lane's tarmac)
     bool use = walker.update(dt, p, prev);
     int id = walker.nearSt >= 0 ? walker.stations[walker.nearSt].id : -1;
     if (!use) return;

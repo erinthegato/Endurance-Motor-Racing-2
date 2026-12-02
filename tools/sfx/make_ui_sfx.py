@@ -7,7 +7,9 @@ writes (ULW1: 8-bit mu-law, mono 22050 Hz, like the other short clips):
   hq_stairs_up.raw    the same going up (a touch slower, the last steps heavier)
   sim_gate.raw        a gate driven through: a bright two-note chime
   sim_miss.raw        a gate missed: a short low buzz
-  step_1..3.raw       one footstep on a hard floor, three takes (played as each foot lands, on foot anywhere)
+  step_1..3.raw       one footstep on a hard floor (concrete: the garages, the R&D building), three takes
+  stepsoft_1..3.raw   on the headquarters' office floor: muffled, no click
+  steptar_1..3.raw    on the pit lane's tarmac: a grittier scuff
 Every sound is made from a fixed random seed, so running it again writes the same files.
 """
 import os, sys
@@ -36,6 +38,23 @@ def step(rng, heavy=1.0, bright=1.0):
     click = lowpass(rng.standard_normal(n), 2600 * bright) * np.exp(-t * 70) * 0.7
     scuff = lowpass(rng.standard_normal(n), 1200) * np.exp(-((t - 0.035) ** 2) / 0.0004) * 0.25
     return thump + click + scuff
+
+
+def soft_step(rng, heavy=1.0):
+    """an office floor: the thump, rounder and lower, the click filtered right down"""
+    n = int(0.14 * SR); t = np.arange(n) / SR
+    thump = np.sin(2 * np.pi * (80 + rng.uniform(-6, 6)) * t) * np.exp(-t * 30) * 0.8 * heavy
+    pad = lowpass(lowpass(rng.standard_normal(n), 700), 900) * np.exp(-t * 45) * 0.9
+    return thump + pad
+
+
+def tarmac_step(rng, heavy=1.0):
+    """tarmac: the heel, then grit under the sole (a longer, brighter scuff)"""
+    n = int(0.16 * SR); t = np.arange(n) / SR
+    thump = np.sin(2 * np.pi * (100 + rng.uniform(-8, 8)) * t) * np.exp(-t * 42) * 0.7 * heavy
+    grit = (rng.standard_normal(n) - lowpass(rng.standard_normal(n), 900)) * np.exp(-((t - 0.05) ** 2) / 0.0012) * 0.35
+    click = lowpass(rng.standard_normal(n), 3200) * np.exp(-t * 80) * 0.5
+    return thump + grit + click
 
 
 def stairs(rng, up):
@@ -93,6 +112,10 @@ def main():
     for k in range(3):
         s = step(rng, 0.85 + 0.1 * k, 0.95 + 0.05 * k)
         write(out, f"step_{k + 1}", s[:int(0.14 * SR)], 0.8)
+    for k in range(3):
+        write(out, f"stepsoft_{k + 1}", soft_step(rng, 0.85 + 0.1 * k), 0.7)
+    for k in range(3):
+        write(out, f"steptar_{k + 1}", tarmac_step(rng, 0.85 + 0.1 * k)[:int(0.15 * SR)], 0.75)
 
 
 if __name__ == "__main__":

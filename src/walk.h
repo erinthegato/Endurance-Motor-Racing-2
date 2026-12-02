@@ -29,6 +29,8 @@ struct WalkPost { float x, y, r; };
 // somewhere X does something: id (the game's meaning), reach radius, its label and where the label floats
 struct WalkStation { float x, y, r; int id; const char* label; float labelZ; };
 
+enum { FLOOR_HARD = 0, FLOOR_SOFT, FLOOR_TARMAC };   // the footsteps' floor (Walker::floorKind)
+
 struct Walker {
     static constexpr float RADIUS = 0.30f, STEP_H = 0.55f, CAM_H = 1.8f, EYE_H = 1.70f, EYE_HELMET = 1.68f;
     static constexpr float WALK = 1.4f, RUN = 5.5f;       // m/s
@@ -50,7 +52,8 @@ struct Walker {
     std::vector<WalkStation> stations;
     int nearSt = -1;                         // the station looked at in reach, else the nearest in reach (-1 none)
     bool moving = false;                     // the pad asked to move this frame
-    bool helmet = true;                      // a driver in a helmet (eyes a little lower), else a head and a cap (the engineers, drawn)
+    bool helmet = true;
+    int floorKind = 0;                       // what the footsteps sound on: FLOOR_HARD, FLOOR_SOFT, FLOOR_TARMAC (the scenes set it)                      // a driver in a helmet (eyes a little lower), else a head and a cap (the engineers, drawn)
 
     void clear();
     void place(float px, float py, float facing);

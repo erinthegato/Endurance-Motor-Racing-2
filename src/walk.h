@@ -53,6 +53,13 @@ struct Walker {
     int nearSt = -1;                         // the station looked at in reach, else the nearest in reach (-1 none)
     bool moving = false;                     // the pad asked to move this frame
     bool helmet = true;
+    // the room's echo (the scenes set it each frame): 0 none; else how loud the reflections come back,
+    // the first one echoGap seconds after the step, a second one (echoTaps 2) a little over twice that
+    float echo = 0, echoGap = 0.1f; int echoTaps = 1;
+    void later(const char* name, float vol, float delay);   // a sound a moment from now (an echo)
+    struct Later { const char* name; float vol, t; };
+    Later laterQ[6]; int laterN = 0;
+    int echoesPlayed = 0;                    // (the tests)
     int floorKind = 0;                       // what the footsteps sound on: FLOOR_HARD, FLOOR_SOFT, FLOOR_TARMAC (the scenes set it)                      // a driver in a helmet (eyes a little lower), else a head and a cap (the engineers, drawn)
 
     void clear();

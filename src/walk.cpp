@@ -22,6 +22,12 @@ static float doorSeq = DOOR_SEQ;             // this get-in's length (set when i
 void Walker::clear() {
     boxes.clear(); roofs.clear(); obbs.clear(); posts.clear(); stations.clear();
     nearSt = -1; ceiling = 99; boundsAreWalls = true;
+    laterN = 0; echo = 0;                   // (a new place: no echoes left over from the last one)
+}
+
+void Walker::later(const char* name, float vol, float delay) {
+    if (vol <= 0.005f || laterN >= 6) return;
+    laterQ[laterN++] = {name, vol, delay};
 }
 
 void Walker::place(float px, float py, float facing) {
@@ -77,6 +83,12 @@ void Walker::collide() {
 
 bool Walker::update(float dt, const Pad& p, const Pad& prev) {
     t += dt;
+    // the echoes due (the names are string literals: nothing to free)
+    for (int i = 0; i < laterN; ) {
+        if ((laterQ[i].t -= dt) > 0) { i++; continue; }
+        sound::play(laterQ[i].name, laterQ[i].vol, 0); echoesPlayed++;
+        laterQ[i] = laterQ[--laterN];
+    }
     if (!camInit) { camYaw = yaw; camInit = true; }
     // the pad: the left stick (analogue: a light push walks slowly), else the d-pad
     float sx = 0, sy = 0;
@@ -131,7 +143,14 @@ bool Walker::update(float dt, const Pad& p, const Pad& prev) {
         static int k = 0; k = (k + 1 + (int)(phase * 7) % 2) % 3;
         int fl = floorKind >= 0 && floorKind <= 2 ? floorKind : 0;
         float v = (sp > WALK + 0.5f ? 0.42f : 0.28f) * cfg.steps / 7.0f;   // (Settings > Sound > Footsteps; 7 is as made)
-        if (v > 0) sound::play(STEP[fl][k], v, 0);
+        if (v > 0) {
+            sound::play(STEP[fl][k], v, 0);
+            // the room answers: the near walls' reflection, then (a big hall) the far wall's
+            if (echo > 0) {
+                later(STEP[fl][k], v * 0.42f * echo, echoGap);
+                if (echoTaps > 1) later(STEP[fl][k], v * 0.2f * echo, echoGap * 2.2f);
+            }
+        }
     }
     float w = clampW(sp / WALK, 0, 1), r = clampW((sp - WALK) / (RUN - WALK), 0, 1);
     bob = (0.022f * w + 0.045f * r) * (0.5f - fabsf(sinf(phase)));
@@ -322,6 +341,7 @@ int Game::updateWalkHub(float dt, const Pad& p) {
         if (menuStands(pos, fac, 8) > 0) { float px = walker.x, py = walker.y, pyw = walker.yaw; walkHubLayout(); walker.place(px, py, pyw); }
     }
     walker.floorKind = FLOOR_HARD;   // (the footsteps' floor)
+    walker.echo = 0;                 // (the open main hall: no echo to speak of)
     bool use = walker.update(dt, p, prev);
     if (walker.moving || fabsf(p.rstickX) > 0.15f || fabsf(p.rstickY) > 0.15f) idle = 0;
     if (walker.nearSt >= 0) { int id = walker.stations[walker.nearSt].id; if (id >= 0 && id < TITLE_N) sel = id; }
@@ -468,6 +488,10 @@ void Game::updateWalkHQ(float dt, const Pad& p) {
         return;
     }
     walker.floorKind = FLOOR_SOFT;   // (the footsteps' floor)
+    {   // the carpet: no echo, but by the open stairwell its hard walls ring a little
+        float sd = sqrtf((walker.x - 6.10f) * (walker.x - 6.10f) + (walker.y + 1.90f) * (walker.y + 1.90f));
+        walker.echo = sd < 3.0f ? 0.7f * (1 - sd / 3.0f) : 0; walker.echoGap = 0.08f; walker.echoTaps = 1;
+    }
     bool use = walker.update(dt, p, prev);
     if (walker.moving || fabsf(p.rstickX) > 0.15f || fabsf(p.rstickY) > 0.15f) idle = 0;
     // walking into the stairwell takes you down -- no button, no cut, the flight is in both rooms. Where
@@ -596,6 +620,7 @@ void Game::enterGarage(int e) {
 void Game::updateWalkHall(float dt, const Pad& p) {
     if (walker.scene != WALK_HALL) walkHallLayout();
     walker.floorKind = FLOOR_HARD;   // (the footsteps' floor)
+    walker.echo = 0.8f; walker.echoGap = 0.07f; walker.echoTaps = 1;   // a long bare corridor, the stairwell in its side
     bool use = walker.update(dt, p, prev);
     if (walker.moving || fabsf(p.rstickX) > 0.15f || fabsf(p.rstickY) > 0.15f) idle = 0;
     // the foot of the stairs: walk into it and you are upstairs (where it is comes from the stair head the
@@ -1201,6 +1226,7 @@ void Game::updateWalkRnd(float dt, const Pad& p) {
         return;
     }
     walker.floorKind = FLOOR_HARD;   // (the footsteps' floor)
+    walker.echo = 1.0f; walker.echoGap = 0.12f; walker.echoTaps = 2;   // the big bare R&D hall rings
     bool use = walker.update(dt, p, prev);
     if (walker.moving || fabsf(p.rstickX) > 0.15f || fabsf(p.rstickY) > 0.15f) idle = 0;
     // out of the hall, both ways: the R&D page, with the hall's notes cleared (a rig's message belongs
@@ -1726,6 +1752,7 @@ void Game::updateWalkPit(float dt, const Pad& p, bool onFoot) {
         walker.obbs.push_back({rx, c.d, a, c.def->lengthM * 0.5f, 1.0f});
     }
     walker.floorKind = walker.y < race.boxD + 3.6f ? FLOOR_TARMAC : FLOOR_HARD;   // (out of the garage: the pit lane's tarmac)
+    walker.echo = 0;
     bool use = walker.update(dt, p, prev);
     int id = walker.nearSt >= 0 ? walker.stations[walker.nearSt].id : -1;
     if (!use) return;

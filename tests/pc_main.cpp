@@ -2249,9 +2249,10 @@ int main(int argc, char** argv) {
         int s0 = sound::playedCount("step");
         { Pad z{}; for (int i = 0; i < 60; i++) g.frame(1.0f / 30, z); }
         check(sound::playedCount("step") == s0, "standing still: no footsteps");
-        int a = sound::playedCount("stepsoft_");
+        int a = sound::playedCount("stepsoft_"), e0 = g.walker.echoesPlayed;
         g.walker.place(-2.0f, -2.0f, 0.0f);
         { Pad q{}; q.stickY = -1; for (int i = 0; i < 90; i++) g.frame(1.0f / 30, q); }
+        check(g.walker.echoesPlayed == e0, "the carpeted lobby, away from the stairs: no echo");
         printf("footsteps: walker from (-2, -2) to (%.2f, %.2f), screen %d\n", g.walker.x, g.walker.y, (int)g.screen);
         int walked = sound::playedCount("stepsoft_") - a;
         printf("footsteps: walking 3 s: %d steps\n", walked);
@@ -2267,6 +2268,13 @@ int main(int argc, char** argv) {
             check(cfg.steps == 3, "the Footsteps level kept in settings.cfg");
             cfg = keep; cfg.save();
         }
+        {   // by the open stairwell its hard walls ring a little
+            g.walker.place(4.6f, -1.9f, 3.14159f); { Pad z{}; g.frame(1.0f / 30, z); }
+            float near = g.walker.echo;
+            g.walker.place(-2.0f, -2.0f, 0.0f); { Pad z{}; g.frame(1.0f / 30, z); }
+            printf("footsteps: lobby echo by the stairwell %.2f, away %.2f\n", near, g.walker.echo);
+            check(near > 0.1f && g.walker.echo == 0, "an echo by the stairwell only");
+        }
         // the stairs: into the stairwell, its run of steps
         int d0 = sound::playedCount("hq_stairs_down");
         g.walker.place(5.05f, -3.25f, 1.010f);
@@ -2274,13 +2282,30 @@ int main(int argc, char** argv) {
         check(g.screen == SCR_HALL && sound::playedCount("hq_stairs_down") == d0 + 1, "down the stairs: the steps going down");
         {   // the garage level is concrete: the hard steps
             { Pad z{}; g.frame(1.0f / 30, z); }
-            int h0 = sound::playedCount("step_"), s1 = sound::playedCount("stepsoft_");
+            int h0 = sound::playedCount("step_"), s1 = sound::playedCount("stepsoft_"), e1 = g.walker.echoesPlayed;
             Pad q{}; q.stickY = -1; for (int i = 0; i < 60; i++) g.frame(1.0f / 30, q);
-            check(sound::playedCount("step_") > h0 && sound::playedCount("stepsoft_") == s1, "the garage level: hard steps, not the office's");
+            { Pad z{}; for (int i = 0; i < 10; i++) g.frame(1.0f / 30, z); }   // (the last echo lands)
+            int echoes = g.walker.echoesPlayed - e1, all = sound::playedCount("step_") - h0;
+            printf("footsteps: the corridor: %d sounds, %d of them echoes\n", all, echoes);
+            check(all > echoes && sound::playedCount("stepsoft_") == s1, "the garage level: hard steps, not the office's");
+            check(echoes > 0 && echoes * 2 == all, "the bare corridor: an echo after each step");
         }
         int u0 = sound::playedCount("hq_stairs_up");
         press(g, &Pad::circle);
         check(g.screen == SCR_HQ && sound::playedCount("hq_stairs_up") == u0 + 1, "O: up the stairs, the steps going up");
+        {   // the R&D hall: big and bare, two echoes a step (the near walls, then the far one)
+            g.screen = SCR_RND; g.walker.scene = -1;
+            { Pad z{}; g.frame(1.0f / 30, z); }
+            g.walker.place(0.0f, 0.0f, 3.14159f * 0.5f);
+            int h0 = sound::playedCount("step_"), e1 = g.walker.echoesPlayed;
+            { Pad q{}; q.stickY = -1; for (int i = 0; i < 45; i++) g.frame(1.0f / 30, q); }
+            { Pad z{}; for (int i = 0; i < 15; i++) g.frame(1.0f / 30, z); }
+            int echoes = g.walker.echoesPlayed - e1, all = sound::playedCount("step_") - h0;
+            printf("footsteps: the R&D hall: %d sounds, %d of them echoes, walker at (%.1f, %.1f)\n", all, echoes, g.walker.x, g.walker.y);
+            check(echoes > 0 && echoes * 3 == all * 2, "the R&D hall: two echoes after each step");
+            g.screen = SCR_HQ; g.walker.scene = -1;
+            { Pad z{}; g.frame(1.0f / 30, z); }
+        }
         {   // a practice garage: concrete inside, the pit lane's tarmac out of the door
             g.set.track = 1; g.set.car = 0; g.set.opponents = 3; g.set.weekend = true; g.set.weather = WX_DRY;
             g.startSession(SES_PRACTICE);

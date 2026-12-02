@@ -8,10 +8,8 @@ on:
         description: publish a release with this version tag (e.g. v1.0); empty for a plain build
         default: ""
 
-# builds on main run one at a time, so each release gets the next version number
-concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: false
+# (no concurrency block: an older run on main still finishes when a newer one is pushed, and its
+# release would be "the next number" twice, the two racing each other)
 
 jobs:
   # the version this build would be released as: the latest release plus one (v1.0 -> v1.1), or the

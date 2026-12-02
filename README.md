@@ -62,7 +62,8 @@ endurance racing of the original EMR put back. Not for distribution.
   every metre, a pale stone floor, a full-height glass wall on the circuit and nothing hung on the walls
   but a slim clock. The team computer stands in the middle of the room: it opens the real Settings screen
   (the same one as the main menu, so settings live in one place) and nothing else -- your class comes from
-  the garage you walk into below. Stairs are cut into the floor on the right, behind a low parapet and a steel rail: step in at the
+  the garage you walk into below. Stairs are cut into the floor on the right (an orange arrow on the floor
+  points to the way in; walk into the glass and a line says where it is), behind a low parapet and a steel rail: step in at the
   top and you are down on the garage level -- a small landing under the room, then a corridor left and right,
   Hypercars one way, LMGT3 the other, each with its own garage at the end. Upstairs is the second floor; a
   flight climbs out of the landing back into it, so the two floors are built as they are needed.
@@ -121,6 +122,11 @@ endurance racing of the original EMR put back. Not for distribution.
   telemetry strip starts hidden, the gaps panel shows on the Vita.) The old HUD-mode button (a tap on the
   screen / H) is gone; settings files from earlier versions still load, their light / telemetry HUD
   carried over as hidden / shown elements.
+* **Photo album** (main menu > PHOTOS, or TRIANGLE in photo mode): the pictures photo mode saved, the newest
+  first; LEFT / RIGHT (or L / R) for the next one, O back.
+* **Captions** (Settings > Sound > Captions): every voice line's words at the bottom of the screen -- the team
+  principal's lines, and the race engineer's calls (his message when the HUD's race-control messages are
+  hidden; a short description in brackets for calls without one).
 * **Sound**: the endurance engines (V6 / V8 / V12 hybrids, flat-6, I6, V8 GTs), made with ElevenLabs
   sound effects (`tools/engine_sounds.py`): loud, the Hypercars with a high hybrid whine throughout, the
   LMGT3s with a muffled rumble under them and a high straight-cut gear whine on every shift, the race engineer

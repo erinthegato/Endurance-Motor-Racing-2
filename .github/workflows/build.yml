@@ -70,6 +70,7 @@ jobs:
         if: steps.build.outputs.vita-build-failed != '0'
         run: |
           echo "::error title=vita build::$(grep -E "error:|CMake Error" /tmp/build.log | head -8 | tr '\n' ' ')"
+          echo "::error title=vita link::$(grep -E "undefined reference" /tmp/build.log | sed -E 's/.*undefined reference to //' | sort -u | head -12 | tr '\n' ' ')"
           grep -E "error:|CMake Error" /tmp/build.log | head -25
           exit 1
       - uses: actions/upload-artifact@v6

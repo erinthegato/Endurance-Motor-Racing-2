@@ -1691,6 +1691,7 @@ void shutdown() {}
 bool running() { return runningFlag; }
 void quit() { runningFlag = false; }
 int memUsedKB() { struct mallinfo mi = mallinfo(); return (int)(mi.uordblks / 1024); }
+int memLimitKB() { return _newlib_heap_size_user / 1024; }
 double timeSec() { return sceKernelGetProcessTimeWide() / 1000000.0; }
 long filesRead = 0, bytesRead = 0;
 // (EMR HD) the data pack in the app (app0:data.epk, tools/make_vpk.py --pack): opened once, its index kept

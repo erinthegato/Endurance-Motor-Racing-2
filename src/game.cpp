@@ -334,6 +334,7 @@ static const char* screenName(int s) {
 
 void Game::perfFrame(float dt, double updMs, double drawMs) {
     int mem = sys::memUsedKB();
+    if (mem > scenePeak) scenePeak = mem;
     if (mem > memPeak) {
         // the heap's high-water mark, in the log each time it climbs another 2 MB (the Vita's heap is fixed:
         // running out aborts with std::bad_alloc)
@@ -366,15 +367,31 @@ void Game::perfFrame(float dt, double updMs, double drawMs) {
 void Game::benchUpdate(float dt) {
     struct Scene { const char* what; float secs; };
     static const Scene S[] = {
-        {"menus", 10}, {"ardennes chase", 40}, {"ardennes cockpit", 25}, {"sablons night", 35},
-        {"kagami storm", 35}, {"santerno pitwall", 25}, {"full grid", 40}, {"livery", 8}, {"end", 0}};
+        {"menus", 10}, {"spa chase", 40}, {"spa cockpit", 25}, {"le mans night", 35},
+        {"fuji storm", 35}, {"imola pitwall", 25}, {"full grid", 40}, {"livery", 8}, {"end", 0}};
     const int N = sizeof S / sizeof S[0];
     benchT += dt; idle = 0;
     if (benchStep >= 0 && benchT < S[benchStep].secs) return;
-    if (benchStep >= 0) { FILE* f = fopen("perf.log", "a"); if (f) { fprintf(f, "---- end of %s\n", S[benchStep].what); fclose(f); } }
-    benchStep++; benchT = 0;
+    // the memory check (bench.txt in the game's folder): each scene's own heap peak, and at the end the
+    // whole run's against the heap the Vita has (80 MB: running out aborts the game) -- "full grid" is the
+    // heaviest real case, all 40 cars at Le Mans
+    int lim = sys::memLimitKB();
+    if (benchStep >= 0) {
+        FILE* f = fopen("perf.log", "a");
+        if (f) {
+            if (lim > 0) fprintf(f, "---- end of %s  heap peak %.1f MB of %.0f MB (%.1f MB spare)\n", S[benchStep].what, scenePeak / 1024.0, lim / 1024.0, (lim - scenePeak) / 1024.0);
+            else fprintf(f, "---- end of %s  heap peak %.1f MB\n", S[benchStep].what, scenePeak / 1024.0);
+            fclose(f);
+        }
+    }
+    benchStep++; benchT = 0; scenePeak = sys::memUsedKB();
     if (benchStep >= N - 1) {
-        FILE* f = fopen("perf.log", "a"); if (f) { fprintf(f, "==== benchmark done, heap peak %d KB\n", memPeak); fclose(f); }
+        FILE* f = fopen("perf.log", "a");
+        if (f) {
+            if (lim > 0) fprintf(f, "==== benchmark done, heap peak %d KB of %d KB (%d KB spare)%s\n", memPeak, lim, lim - memPeak, lim - memPeak < 8 * 1024 ? "  ** LOW **" : "");
+            else fprintf(f, "==== benchmark done, heap peak %d KB\n", memPeak);
+            fclose(f);
+        }
         cfg.apply(); autoAllowed = true;
         if (raceLoaded) leaveRace();
         benchDone = true;
@@ -398,21 +415,21 @@ void Game::benchUpdate(float dt) {
         screen = SCR_LIVERY; sel = 0; t = 0;
         return;
     }
-    if (!strcmp(w, "ardennes cockpit")) { cam = CAM_COCKPIT; R.camInit = false; return; }   // same race, inside the car
+    if (!strcmp(w, "spa cockpit")) { cam = CAM_COCKPIT; R.camInit = false; return; }   // same race, inside the car
     if (raceLoaded) leaveRace();
     RaceSettings s; s.car = 1; s.opponents = 11; s.raceMin = 30; s.weekend = false; s.difficulty = 1;
-    if (!strcmp(w, "ardennes chase")) { s.track = track("spa"); s.weather = WX_DRY; }
-    if (!strcmp(w, "sablons night")) { s.track = track("lemans"); s.weather = WX_DRY; s.startType = START_ROLLING; s.eventHours = 24; }
-    if (!strcmp(w, "kagami storm")) { s.track = track("fuji"); s.weather = WX_STORM; s.car = 12; }
-    if (!strcmp(w, "santerno pitwall")) { s.track = track("imola"); s.weather = WX_DRY; }
+    if (!strcmp(w, "spa chase")) { s.track = track("spa"); s.weather = WX_DRY; }
+    if (!strcmp(w, "le mans night")) { s.track = track("lemans"); s.weather = WX_DRY; s.startType = START_ROLLING; s.eventHours = 24; }
+    if (!strcmp(w, "fuji storm")) { s.track = track("fuji"); s.weather = WX_STORM; s.car = 12; }
+    if (!strcmp(w, "imola pitwall")) { s.track = track("imola"); s.weather = WX_DRY; }
     // the heaviest real case: the whole 40-car WEC grid (both classes) at Le Mans, rolling start
     if (!strcmp(w, "full grid")) { s.track = track("lemans"); s.weather = WX_DRY; s.opponents = 39; s.startType = START_ROLLING; s.eventHours = 24; }
     set = s; champMode = false; careerMode = false;
-    aiDrivesPlayer = strcmp(w, "santerno pitwall") != 0;
+    aiDrivesPlayer = strcmp(w, "imola pitwall") != 0;
     cam = CAM_CHASE;
     { bool a = asyncLoad; asyncLoad = false; startRace(); asyncLoad = a; }   // (the benchmark: at once, its scenes go on from here)
-    if (!strcmp(w, "sablons night")) race.startHour = 22.5f;                      // the sun is down
-    if (!strcmp(w, "santerno pitwall")) { race.player().plan.aiDrives = true; wallView = true; }   // a team-mate drives, we watch from the pit wall
+    if (!strcmp(w, "le mans night")) race.startHour = 22.5f;                      // the sun is down
+    if (!strcmp(w, "imola pitwall")) { race.player().plan.aiDrives = true; wallView = true; }   // a team-mate drives, we watch from the pit wall
     if (!aiDrivesPlayer) {}
 }
 

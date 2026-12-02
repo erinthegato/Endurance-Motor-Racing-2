@@ -348,6 +348,7 @@ void shutdown() {}
 bool running() { return true; }
 void quit() {}
 int memUsedKB() { struct mallinfo2 mi = mallinfo2(); return (int)(mi.uordblks / 1024); }
+int memLimitKB() { return 0; }
 double timeSec() { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); }
 long filesRead = 0, bytesRead = 0;
 void* loadFile(const char* path, int* size) {

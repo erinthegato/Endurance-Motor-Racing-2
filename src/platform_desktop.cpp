@@ -1629,6 +1629,7 @@ int memUsedKB() {
     return 0;
 #endif
 }
+int memLimitKB() { return 0; }
 double timeSec() { return (double)(SDL_GetPerformanceCounter() - t0) / (double)SDL_GetPerformanceFrequency(); }
 static size_t blockSize(void* p) {
 #ifdef _WIN32

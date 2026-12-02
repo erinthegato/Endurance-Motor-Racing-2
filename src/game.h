@@ -70,7 +70,7 @@ struct Game {
     // performance: with "Show FPS" on (or in the benchmark) a line every 2 s goes to perf.log
     // benchmark: if bench.txt is in the game folder, the game plays a fixed set of scenes and quits
     bool bench = false, benchDone = false; int benchStep = -1; float benchT = 0;
-    double perfUpd = 0, perfDraw = 0, perfGpu = 0, perfWait = 0; float perfWorst = 0, perfT = 0; int perfN = 0, memPeak = 0;
+    double perfUpd = 0, perfDraw = 0, perfGpu = 0, perfWait = 0; float perfWorst = 0, perfT = 0; int perfN = 0, memPeak = 0, scenePeak = 0;   // (scenePeak: the benchmark scene's own high-water mark)
     int menuCarShown = -1;              // the one car the menu garage holds (-1 none)
     void perfFrame(float dt, double updMs, double drawMs);
     // automatic quality: in a race, if the frame rate stays low the detail steps down (effects, scenery,

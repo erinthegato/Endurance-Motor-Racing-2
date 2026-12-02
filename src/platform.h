@@ -185,4 +185,5 @@ void freeFile(void* p);
 void log(const char* fmt, ...);
 void quit();                 // leave the game (the benchmark ends this way)
 int memUsedKB();             // heap in use (malloc), for the performance log
+int memLimitKB();            // the heap's fixed size (the Vita: _newlib_heap_size_user); 0 = no fixed limit (the PC)
 }

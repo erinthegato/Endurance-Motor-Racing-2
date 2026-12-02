@@ -98,11 +98,18 @@ holds the authoritative list of what CI runs. The modes you will actually need:
 | A race, replays, photos | `race <track> <car> <laps> <opps> <outdir>`, `replay lemans …`, `podium` |
 | Performance and memory | `potato`, `memcycle`, `boottime`, `perf`, `bench` (writes `perf.log` with each scene's heap peak) |
 | Save backups | `careerbak` |
+| Captions, the photo album, HUD layouts + Settings reset | `captions`, `photoalbum`, `layouts` |
+| The R&D simulator's quali run, pit stop practice | `simrun`, `pitpractice` |
+| What each scene on foot costs to draw (before / after a speed-up) | `walkperf [outdir]` (not a pass / fail test) |
 | Data files intact | `swapcheck DATA HD PC` |
 
 Run tests **from the repo folder, one at a time**: they share `settings.cfg` and the career saves there, and
-`careerdebt` / `careerhist` read fixture files by relative path. Not in CI yet (they pass; add them if you
-touch their areas): `hqmenu`, `hqvoice`, `walk`, `garage`, `menuhud`, `hudsessions`, `hudedit`, `podium`, `perf`.
+`careerdebt` / `careerhist` read fixture files by relative path. (A test you need to run while another is
+going: run it from a scratch folder with `DATA`, `HD` and `PC` linked in -- everything but those two passes
+there.) Every mode above is in CI. **CI's check is the test's last line, exactly `<mode>: ok`**: a new mode
+that ends on anything else ("ok (0 bad)") fails the build even when it passed. The quickest whole check
+before a push: pull each `run:` of the `pc-test` job out of `.github/workflows/build.yml` into one script
+and run it against `make -f Makefile.pc asan` (about 45 minutes).
 
 **Screenshots** come out as `.ppm` at 1280×720 in the `outdir` (`pc::saveShot` silently writes
 nothing if the directory does not exist — `mkdir -p` first). Convert them with this script (there is no
@@ -211,6 +218,7 @@ Both are handled in `src/platform_vita.cpp` (`saveDir`, `packRoot`).
 | v3.15 | The stairs work from **both** ends (walking at them from the lobby goes down; from the landing it goes up, not just O) |
 | v3.16 | `src/stairwell.h` created; room and triggers share those numbers; the dead lift code removed |
 | v3.17 | The glass parapet is **solid** (only the open end of the flight lets you down); the team computer opens **Settings only** — the class now comes from walking into a garage |
+| 2 Dec (later) | The R&D simulator is a quali run with gates; pit stop practice; HUD layouts; Settings reset; full-size PC photos and deleting them in the album; the R&D strip; the practice garage much cheaper to draw; the welcome line re-recorded; nine more test modes in CI; the PC's shadow-map size checked |
 | 2 Dec | PC photo mode saves the whole picture (it read a corner of the window); the PC picture fills 16:9 screens; save backups; HARVEST / OVR / photo-mode lines kept inside their boxes; the HQ computer's small lines readable; the benchmark logs each scene's heap peak and the Vita's spare heap; `Makefile.headless` links again; docs fixed (save folder is `EMRHD`) |
 
 The class is *not* picked at the computer any more, and `hqMenuSel` is gone with the class rows. If you
@@ -231,10 +239,12 @@ Judgement, not orders: the user may want something else entirely. Sizes are a ro
 |---|---|---|---|---|
 | 1 | ~~Photo mode saves a picture~~ | **Done, in v3.18** (see below) | — | — |
 | 2 | ~~Save backups before every write~~ | **Done** (2 Dec 2026, `src/savebak.h`, test `careerbak`) | — | — |
-| 3 | The lobby shows where the stairs are | People still walk into the glass | S | low |
-| 4 | Captions for the voice lines | Half the game talks; not everyone can hear it | M | low |
-| 5 | Measure, then fix, the walk scenes' frame rate | Garages were ~38 fps on hardware | M | medium |
-| 6 | R&D page: one strip that says what is running | The page is dense; projects get forgotten | S–M | low |
+| 3 | ~~The lobby shows where the stairs are~~ | **Done** (v3.20: an arrow on the floor, a line at the glass) | — | — |
+| 4 | ~~Captions for the voice lines~~ | **Done** (v3.20, Settings > Sound) | — | — |
+| 5 | ~~Measure, then fix, the walk scenes' frame rate~~ | **Done for the practice garage** (2 Dec: `walkperf`; 319 -> 228 calls, 220k -> 86k vertices). Measure on the Vita next | — | — |
+| 6 | ~~R&D page: one strip~~ | **Done** (2 Dec). Still open: a warning on the season-end screen when a project would be lost | S | low |
+| 7 | The season-end warning above | A project lost at the year's end is a surprise | S | low |
+| 8 | Ask the user for a Vita frame-rate number in the practice garage | The draw cut is measured here, the fps is not | — | — |
 
 ### 7.1 Photo mode saves a picture — done
 
@@ -310,12 +320,29 @@ Offer these only if they ask; they were floated and left to them:
 
 - A startup card showing which class the game thinks you picked.
 - A floor plan of the headquarters drawn on the team computer's screen (instead of Settings only).
-- A "Reset to defaults" row in Settings.
 - A settings shortcut line in the HUD prompts.
 - A soft tap sound + line when you bump the parapet (needs a generated voice clip).
 
-Quick wins if you want a tiny commit: the HUD has no named presets; stairs have no footstep sound; the PC
-window title still says "EMR HD".
+Quick wins if you want a tiny commit: stairs have no footstep sound; the PC window title still says "EMR HD".
+
+### 7.8 Built on 2 Dec (after v3.20) -- the shape of each
+
+- **The R&D simulator is a quali run** (`walk.cpp`: `startSimRun`, `simBegin`, `simUpdate`, `simEnd`): a time
+  trial underneath (`ttMode` + `simRun`), the next round's circuit, straight onto a flying lap; 12 gates on the
+  racing line (`Race::simGates`, drawn by `Renderer::drawSimGates`), 5 % a gate, 50 % cap (`career.h`
+  `SIM_GATE_BOOST`, `SIM_BOOST_MAX`). `Career::runTest(RDT_SIM, boost)`: the test day, then that share of the
+  races left. The simulator helps the project with the most races to go (`rdTestDept`). Leaving early calls it
+  off (`leaveRace` restores the game's own settings). The result screen is `SCR_SIMRES`.
+- **Pit stop practice** (`game.cpp`: `startPitPractice` .. `ppQuit`): a race session with no one else, the car put
+  in its box (`ppNext`) and `Race::pitStopManual` doing the prompts. `pitbest.txt` keeps the best.
+- **HUD layouts** (`settings.h`: `hudSlot`, `saveSlot`, `loadSlot`; the picker in `hud.cpp`): optional `hudslot`
+  lines in settings.cfg. **Settings > Reset to defaults** keeps the HUD layout and the slots.
+- **Photos**: `gfx::photoSize` (the PC saves at the window's picture size); the album shrinks big ones; SQUARE
+  deletes; `PHOTO_CAP` 200.
+- **Walk speed-up**: `Renderer::walkInGarage` / `hiddenInGarage` -- the other garages' parked cars, their
+  crews and shadows are skipped while you stand 2 m inside your own. Each garage now has both side walls.
+- **The welcome line** says "the stairs are on your right" (re-recorded in the same ElevenLabs voice;
+  `tools/radio/make_hq_voice.py`).
 
 ---
 

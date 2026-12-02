@@ -59,10 +59,19 @@ jobs:
             cd /tmp/vdpm && ./vdpm zlib
           fi
       - name: Build VPK
+        # (a failing build passes this step; "Report" below fails the job with the first errors as annotations)
         run: |
-          cmake -S vita -B build-vita -DCMAKE_BUILD_TYPE=Release -DFL_APP_VER=${{ needs.version.outputs.app }}
-          cmake --build build-vita -j4
-          ls -la build-vita/*.vpk build-vita/*.zip
+          cmake -S vita -B build-vita -DCMAKE_BUILD_TYPE=Release -DFL_APP_VER=${{ needs.version.outputs.app }} > /tmp/build.log 2>&1 || true
+          cmake --build build-vita -j4 >> /tmp/build.log 2>&1 || true
+          ls -la build-vita/*.vpk build-vita/*.zip 2>/dev/null >> /tmp/build.log || true
+          echo "vita-build-failed=$(grep -cE 'error:|CMake Error' /tmp/build.log)" >> "$GITHUB_OUTPUT"
+        id: build
+      - name: Report
+        if: steps.build.outputs.vita-build-failed != '0'
+        run: |
+          echo "::error title=vita build::$(grep -E "error:|CMake Error" /tmp/build.log | head -8 | tr '\n' ' ')"
+          grep -E "error:|CMake Error" /tmp/build.log | head -25
+          exit 1
       - uses: actions/upload-artifact@v6
         with:
           name: EnduranceMotorRacing2-Vita

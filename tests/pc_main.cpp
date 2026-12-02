@@ -2246,23 +2246,23 @@ int main(int argc, char** argv) {
         g.walkMenus = true; g.screen = SCR_HQ; g.hqChosen = true; g.hqMenu = false; g.walker.scene = -1;
         { Pad z{}; for (int i = 0; i < 10; i++) g.frame(1.0f / 30, z); }
         g.walker.place(0.0f, 0.0f, 0.0f);
-        int s0 = sound::playedCount("step_");
+        int s0 = sound::playedCount("step");
         { Pad z{}; for (int i = 0; i < 60; i++) g.frame(1.0f / 30, z); }
-        check(sound::playedCount("step_") == s0, "standing still: no footsteps");
-        int a = sound::playedCount("step_");
+        check(sound::playedCount("step") == s0, "standing still: no footsteps");
+        int a = sound::playedCount("stepsoft_");
         g.walker.place(-2.0f, -2.0f, 0.0f);
         { Pad q{}; q.stickY = -1; for (int i = 0; i < 90; i++) g.frame(1.0f / 30, q); }
         printf("footsteps: walker from (-2, -2) to (%.2f, %.2f), screen %d\n", g.walker.x, g.walker.y, (int)g.screen);
-        int walked = sound::playedCount("step_") - a;
+        int walked = sound::playedCount("stepsoft_") - a;
         printf("footsteps: walking 3 s: %d steps\n", walked);
-        check(walked >= 3 && walked <= 12, "walking 3 s: a footstep as each foot lands");
+        check(walked >= 3 && walked <= 12, "walking 3 s in the lobby: a soft footstep as each foot lands");
         // Settings > Sound > Footsteps at 0: none; kept in settings.cfg
         {
             Config keep = cfg;
-            cfg.steps = 0; a = sound::playedCount("step_");
+            cfg.steps = 0; a = sound::playedCount("step");
             g.walker.place(-2.0f, -2.0f, 0.0f);
             { Pad q{}; q.stickY = -1; for (int i = 0; i < 60; i++) g.frame(1.0f / 30, q); }
-            check(sound::playedCount("step_") == a, "Footsteps at 0: no footsteps");
+            check(sound::playedCount("step") == a, "Footsteps at 0: no footsteps");
             cfg.steps = 3; cfg.save(); cfg.steps = 9; cfg.load();
             check(cfg.steps == 3, "the Footsteps level kept in settings.cfg");
             cfg = keep; cfg.save();
@@ -2272,9 +2272,28 @@ int main(int argc, char** argv) {
         g.walker.place(5.05f, -3.25f, 1.010f);
         { Pad q{}; q.stickY = -1; for (int i = 0; i < 60 && g.screen == SCR_HQ; i++) g.frame(1.0f / 30, q); }
         check(g.screen == SCR_HALL && sound::playedCount("hq_stairs_down") == d0 + 1, "down the stairs: the steps going down");
+        {   // the garage level is concrete: the hard steps
+            { Pad z{}; g.frame(1.0f / 30, z); }
+            int h0 = sound::playedCount("step_"), s1 = sound::playedCount("stepsoft_");
+            Pad q{}; q.stickY = -1; for (int i = 0; i < 60; i++) g.frame(1.0f / 30, q);
+            check(sound::playedCount("step_") > h0 && sound::playedCount("stepsoft_") == s1, "the garage level: hard steps, not the office's");
+        }
         int u0 = sound::playedCount("hq_stairs_up");
         press(g, &Pad::circle);
         check(g.screen == SCR_HQ && sound::playedCount("hq_stairs_up") == u0 + 1, "O: up the stairs, the steps going up");
+        {   // a practice garage: concrete inside, the pit lane's tarmac out of the door
+            g.set.track = 1; g.set.car = 0; g.set.opponents = 3; g.set.weekend = true; g.set.weather = WX_DRY;
+            g.startSession(SES_PRACTICE);
+            { Pad z{}; for (int i = 0; i < 20; i++) g.frame(1.0f / 30, z); }
+            check(g.screen == SCR_WALK, "a practice session: on foot in the garage");
+            g.walker.floorKind = -1;
+            { Pad z{}; g.frame(1.0f / 30, z); }
+            bool inside = g.walker.floorKind == FLOOR_HARD;
+            g.walker.place(g.walker.x, g.race.boxD + 1.0f, g.walker.camYaw);   // (out in the pit lane)
+            { Pad z{}; g.frame(1.0f / 30, z); }
+            check(inside && g.walker.floorKind == FLOOR_TARMAC, "concrete in the garage, tarmac in the pit lane");
+            g.leaveRace();
+        }
         if (bad) printf("footsteps: FAIL (%d bad)\n", bad); else printf("footsteps: ok\n");
         return bad ? 1 : 0;
     }
@@ -2456,6 +2475,11 @@ int main(int argc, char** argv) {
             check(k3.rd[RD_ENGINE].left == 6, "25 %: 8 left, 2 off (6)");
         }
         remove("simbest.txt");
+        char simGhost[64], ttGhost[64];
+        { RaceSettings r0 = c.champ.roundSettings();
+          snprintf(simGhost, sizeof simGhost, "sim_%s_%s.gst", TRACKS[r0.track].id, CARS[c.carIndex()].id);
+          snprintf(ttGhost, sizeof ttGhost, "tt_%s_%s.gst", TRACKS[r0.track].id, CARS[c.carIndex()].id); }
+        remove(simGhost); remove(ttGhost);
         // into the R&D hall, to the simulator, X
         g.screen = SCR_RND; g.walker.scene = -1;
         { Pad z{}; g.frame(1.0f / 30, z); }
@@ -2500,12 +2524,20 @@ int main(int argc, char** argv) {
         press(g, &Pad::circle);
         { Pad z{}; g.frame(1.0f / 30, z); }
         check(g.screen == SCR_RND && fabsf(g.walker.x - 8.6f) < 0.5f, "O: back in the R&D hall, at the simulator");
+        float firstLap = g.simLap;
         // called off from the pause menu: End time trial
         c.rdAdvance();
         int before = c.rd[RD_ENGINE].left;
         g.walker.place(8.6f, 3.4f, 3.14159f * 0.5f);
         press(g, &Pad::cross);
         check(g.simRun && g.screen == SCR_RACE, "a second run (a race later)");
+        {   // the first run's lap is this run's ghost; the time trial's ghost and records untouched
+            FILE* sg = fopen(simGhost, "rb"); FILE* tg = fopen(ttGhost, "rb");
+            check(sg && !tg && g.race.ghostLap > 0 && fabsf(g.race.ghostLap - firstLap) < 0.05f,
+                  "the best simulator lap drives as a ghost (its own file, not the time trial's)");
+            printf("simrun: ghost lap %.3f (the first run was %.3f)\n", g.race.ghostLap, firstLap);
+            if (sg) fclose(sg); if (tg) fclose(tg);
+        }
         { Pad z{}; for (int f = 0; f < 30; f++) g.frame(1.0f / 30, z); }
         g.race.endSession();
         { Pad z{}; for (int f = 0; f < 5 && g.screen != SCR_RESULTS; f++) g.frame(1.0f / 30, z); }
@@ -2513,7 +2545,7 @@ int main(int argc, char** argv) {
         { Pad z{}; g.frame(1.0f / 30, z); }
         check(!g.simRun && g.screen == SCR_RND && c.rd[RD_ENGINE].left == before && c.canTest(RDT_SIM), "ended early: called off, nothing changed, the rig still free");
         check(!g.simNewBest, "a called-off run is no best");
-        remove("simbest.txt");
+        remove("simbest.txt"); remove(simGhost); remove(ttGhost);
         if (bad) printf("simrun: FAIL (%d bad)\n", bad); else printf("simrun: ok\n");
         return bad ? 1 : 0;
     }

@@ -83,7 +83,8 @@ endurance racing of the original EMR put back. Not for distribution.
   it brings that department's project a race forward, so a level can even be finished at the rigs. The
   office desk opens the project page; O there puts you back on the floor.
 * **Footsteps** on foot everywhere (headquarters, the garage level, the R&D building, the pit garage): one as
-  each foot lands, three takes so it doesn't repeat, a little louder running; the stairs have a run of steps
+  each foot lands, three takes so it doesn't repeat, a little louder running; they sound like the floor
+  (soft in the headquarters' office, concrete in the garages and the R&D building, tarmac out in the pit lane); the stairs have a run of steps
   going down or up as you change floor. Made in code: `tools/sfx/make_ui_sfx.py`. Their level is
   Settings > Sound > Footsteps (0 turns them off).
 * **The simulator's quali run**: X at the simulator puts you on a timed lap of the next round's circuit, in
@@ -93,7 +94,8 @@ endurance racing of the original EMR put back. Not for distribution.
   (rounded). Ending the run early calls it off, and the simulator stays free to try again. A chime for each
   gate driven through, a low buzz for one missed; the best simulator lap at each circuit is kept
   (`simbest.txt`) and shown on the result screen; SQUARE there (or RECORDS, UP/DOWN to Simulator) lists the
-  best simulator lap and its gates at every circuit.
+  best simulator lap and its gates at every circuit. Your best simulator lap at a circuit drives with you
+  as a ghost (`sim_<circuit>_<car>.gst`, its own file: the time trial's ghost and records are not touched).
 * **Race lengths**: laps, the real distance, timed races (10 min to 6 h standing for the event's real
   length), or **Full length (real time)**: the real 6 / 8 / 24 hours (Qatar's 1812 km in up to 10 h),
   in the championship too (save and resume).

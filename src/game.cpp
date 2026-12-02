@@ -91,7 +91,9 @@ void Game::afterLoadEnd() {
 }
 
 // time trial ghost / record file for this circuit and car, next to the game
-void Game::ghostPath(char* out, int n) const { snprintf(out, n, "tt_%s_%s.gst", TRACKS[set.track].id, CARS[set.car].id); }
+// (the R&D simulator's run keeps its own ghost -- the best simulator lap at that circuit -- so the time
+// trial's record and its ghost are left alone)
+void Game::ghostPath(char* out, int n) const { snprintf(out, n, "%s_%s_%s.gst", simRun ? "sim" : "tt", TRACKS[set.track].id, CARS[set.car].id); }
 
 void Game::startSession(Session ses) {
     if (asyncLoad) {
@@ -140,7 +142,7 @@ void Game::sessionFinish(Session ses) {
     if (ttMode) {
         char gp[64]; ghostPath(gp, sizeof gp);
         // a ghost from before the records table: its lap goes in as the time trial record
-        if (race.loadGhost(gp) && race.ghostLap > 0 && !records::best(TRACKS[set.track].id, CARS[set.car].id, REC_TT)) {
+        if (race.loadGhost(gp) && race.ghostLap > 0 && !simRun && !records::best(TRACKS[set.track].id, CARS[set.car].id, REC_TT)) {
             const Car& me = race.player(); char dn[24]; Race::driverName(me, me.driver, dn, sizeof dn, true);
             records::submit(TRACKS[set.track].id, CARS[set.car].id, CARS[set.car].cls, REC_TT, false, race.ghostLap, dn);
         }
@@ -841,7 +843,7 @@ void Game::updateRace(float dt, const Pad& p) {
     while (accum >= STEP && guard++ < 40) {
         race.spinsOn = cfg.help() < 2;            // steering help Strong: no slides or spins at all
         race.update(STEP, steer, thr, brk, shift, aiDrivesPlayer);
-        if (race.newRecord) { race.newRecord = false; char gp[64]; ghostPath(gp, sizeof gp); race.saveGhost(gp); if (race.set.timeTrial) trophies.award(TR_TT_RECORD); }
+        if (race.newRecord) { race.newRecord = false; char gp[64]; ghostPath(gp, sizeof gp); race.saveGhost(gp); if (race.set.timeTrial && !simRun) trophies.award(TR_TT_RECORD); }
         checkLapRecord();
         events.insert(events.end(), race.sfxEvents.begin(), race.sfxEvents.end());
         shift = 0; accum -= STEP;
@@ -877,7 +879,7 @@ void Game::updateRace(float dt, const Pad& p) {
 // records: a new best lap of the player's (not the AI's driving) in the race, qualifying or a time
 // trial goes in the table; a personal best or a class record gets a message
 void Game::checkLapRecord() {
-    if (!raceLoaded || race.cars.empty() || aiDrivesPlayer) return;
+    if (!raceLoaded || race.cars.empty() || aiDrivesPlayer || simRun) return;   // (the simulator keeps its own best: simbest.txt)
     const Car& me = race.player();
     if (me.bestLap <= 0 || me.bestLap == recSeen || !race.track.def) return;
     recSeen = me.bestLap;

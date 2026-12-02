@@ -131,7 +131,14 @@ endurance racing of the original EMR put back. Not for distribution.
   the drop -- timed from the first prompt to the drop; a card after each shows the time, your best and how
   many jobs were perfect, good or fumbled. X another stop, O back. The best ever is kept in `pitbest.txt`.
 * **Photo album** (main menu > PHOTOS, or TRIANGLE in photo mode): the pictures photo mode saved, the newest
-  first; LEFT / RIGHT (or L / R) for the next one, O back.
+  first; LEFT / RIGHT (or L / R) for the next one, SQUARE deletes one (it asks first), O back. It holds 200;
+  photo mode says when it is full. On the PC, pictures are saved at the size they are drawn in the window
+  (1920 x 1080 on a 1080p screen); on the Vita at 480 x 272.
+* **HUD layouts** (Customise HUD > LAYOUTS, or SELECT there): Default, Race, Endurance and Minimal. X puts
+  one on; SQUARE saves the layout you have now into it. Minimal starts lean (position, speed, map, flags,
+  messages, the spotter and the mirror) until you save over it.
+* **Settings > Reset to defaults**: every setting as it came (it asks first); your HUD layout and the named
+  layouts are kept.
 * **Captions** (Settings > Sound > Captions): every voice line's words at the bottom of the screen -- the team
   principal's lines, and the race engineer's calls (his message when the HUD's race-control messages are
   hidden; a short description in brackets for calls without one).

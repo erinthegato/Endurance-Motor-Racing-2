@@ -17,8 +17,8 @@ struct Panel;
 // title menu: item ids (0 quick race .. 5 credits, 6 time trial) in the order they are shown
 enum { CR_HELP = 100, CR_PADSTEER, CR_TILT, CR_TILTDIR, CR_RESET, CR_BACK };   // Controls page rows (0..ACT_COUNT-1: buttons)
 // settings categories
-enum { OC_SOUND = 0, OC_DISPLAY, OC_CAMERA, OC_CONTROLS, OC_REALISM, OC_BACK, OPT_CATS };
-static const char* const OPT_CAT_NAME[OPT_CATS] = {"Sound", "Display and performance", "Camera and cockpit", "Controls", "Car realism", "Back"};
+enum { OC_SOUND = 0, OC_DISPLAY, OC_CAMERA, OC_CONTROLS, OC_REALISM, OC_RESET, OC_BACK, OPT_CATS };
+static const char* const OPT_CAT_NAME[OPT_CATS] = {"Sound", "Display and performance", "Camera and cockpit", "Controls", "Car realism", "Reset to defaults", "Back"};
 //   // Controls page rows (0..ACT_COUNT-1: buttons)
 // the main menu (after the era is picked at headquarters): ids 8 showroom, 9 back to headquarters
 static const int TITLE_N = 13;
@@ -206,6 +206,8 @@ struct Game {
     int saveSlot = 0;
     char note[64] = "";           // short confirmation shown on the team / load screens
     float noteT = 0;
+    bool resetAsk = false;        // Settings > Reset to defaults: "are you sure?" up
+    bool hudSlotsOpen = false; int hudSlotSel = 1;   // Customise HUD > LAYOUTS: the picker (0 Default, 1.. the named ones)
     char captionText[96] = ""; float captionT = 0;   // Settings > Sound > Captions: the voice line being said (caption())
     void caption(const char* words);
     void principal(const char* clip);   // the team principal's own lines (hq_welcome...), with their captions

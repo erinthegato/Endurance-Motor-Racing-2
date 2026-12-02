@@ -102,6 +102,12 @@ void Config::save() const {
     for (const HudElem& e : hud) fprintf(f, " %d %d %d %d", e.on, e.dx, e.dy, e.pct);
     fprintf(f, "\nhudgrid %d\nmusicoff %s\n", (int)hudGrid, sound::musicOffList());
     fprintf(f, "captions %d\n", (int)captions);
+    for (int k = 0; k < HUD_SLOTS; k++) {
+        if (!slotSaved[k]) continue;
+        fprintf(f, "hudslot %d %d %d", k, slotMirror[k], HUD_COUNT);
+        for (const HudElem& e : hudSlot[k]) fprintf(f, " %d %d %d %d", e.on, e.dx, e.dy, e.pct);
+        fprintf(f, "\n");
+    }
     fclose(f);
 }
 
@@ -194,6 +200,23 @@ bool Config::loadFile(const char* path) {
     }
     int cap = 0;
     if (ok && fscanf(f, "\ncaptions %d", &cap) == 1) c.captions = cap != 0;   // (optional line: off in older files)
+    // the named HUD layouts that have been saved (optional lines, one each)
+    for (int tries = 0; ok && tries < HUD_SLOTS; tries++) {
+        int k = -1, mir = 1, n = 0;
+        if (fscanf(f, "\nhudslot %d %d %d", &k, &mir, &n) != 3) break;
+        HudElem tmp[64]; int got = 0;
+        for (; got < n && got < 64; got++) if (fscanf(f, " %d %d %d %d", &tmp[got].on, &tmp[got].dx, &tmp[got].dy, &tmp[got].pct) != 4) break;
+        if (k < 0 || k >= HUD_SLOTS || got < n) continue;
+        for (int i = 0; i < HUD_COUNT; i++) {
+            HudElem e = i < got ? tmp[i] : HudElem();
+            e.on = e.on < 0 ? -1 : (e.on ? 1 : 0);
+            e.pct = e.pct < HUD_MIN_PCT ? HUD_MIN_PCT : (e.pct > HUD_MAX_PCT ? HUD_MAX_PCT : e.pct);
+            e.dx = e.dx < -SCREEN_W ? -SCREEN_W : (e.dx > SCREEN_W ? SCREEN_W : e.dx);
+            e.dy = e.dy < -SCREEN_H ? -SCREEN_H : (e.dy > SCREEN_H ? SCREEN_H : e.dy);
+            c.hudSlot[k][i] = e;
+        }
+        c.slotMirror[k] = mir != 0; c.slotSaved[k] = true;
+    }
 
     fclose(f);
     if (!ok) return false;
@@ -212,3 +235,14 @@ bool Config::loadFile(const char* path) {
 }
 
 int Config::help() const { return steerHelp >= 0 ? steerHelp : 2; }   // strong by default (a saved choice is kept)
+
+// a named HUD layout put on: the one saved into it, or (none yet) its starting layout
+void Config::loadSlot(int k) {
+    if (k < 0 || k >= HUD_SLOTS) return;
+    if (slotSaved[k]) { for (int i = 0; i < HUD_COUNT; i++) hud[i] = hudSlot[k][i]; mirror = slotMirror[k] != 0; return; }
+    resetHud();
+    if (k == 2) {   // Minimal: what the driving needs, nothing more
+        static const int HIDE[] = {HUD_TIMING, HUD_CLOCK, HUD_STATUS, HUD_NOTICES, HUD_GAPS, HUD_TELEMETRY};
+        for (int id : HIDE) hud[id].on = 0;
+    }
+}

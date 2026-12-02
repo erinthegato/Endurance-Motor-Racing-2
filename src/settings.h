@@ -44,6 +44,15 @@ struct Config {
     bool captions = false;   // Settings > Sound: every voice line's words on the screen (Game::caption)
     bool hudOn(int id) const { return id == HUD_MIRROR ? mirror : (hud[id].on < 0 ? hudDefaultOn(id) : hud[id].on != 0); }
     void resetHud() { for (HudElem& e : hud) e = HudElem(); mirror = true; }
+    // named HUD layouts (Customise HUD > LAYOUTS): the layout saved into one, put back from it. Not saved yet:
+    // Race and Endurance are the default layout, Minimal a lean one (position, speed, map, flags, messages,
+    // the spotter and the mirror). Kept in settings.cfg as optional "hudslot" lines
+    static const int HUD_SLOTS = 3;
+    HudElem hudSlot[HUD_SLOTS][HUD_COUNT];
+    int slotMirror[HUD_SLOTS] = {1, 1, 1};
+    bool slotSaved[HUD_SLOTS] = {false, false, false};
+    void saveSlot(int k) { if (k < 0 || k >= HUD_SLOTS) return; for (int i = 0; i < HUD_COUNT; i++) hudSlot[k][i] = hud[i]; slotMirror[k] = mirror; slotSaved[k] = true; }
+    void loadSlot(int k);
     // steering help: 0 off, 1 light, 2 strong (no slides or spins; the default: -1 = not set yet)
     int steerHelp = -1;
     // button (d-pad) steering: 0 quick, 1 smooth, 2 extra smooth (the wheel winds on and back more gently)

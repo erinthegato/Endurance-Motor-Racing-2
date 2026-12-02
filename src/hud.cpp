@@ -51,7 +51,12 @@ void Renderer::hudEnd() { gfx::set2DTransform(0, 0, 1); }
 // two fingers pinch the picked element bigger or smaller; the toolbar's buttons. Buttons: L / R pick,
 // the d-pad / left stick move, Square / X smaller / bigger, Triangle show / hide, SELECT reset, O done.
 static const float BAR_X = 70, BAR_W = 340, BAR_H = 66;
-enum { HB_PREV, HB_NEXT, HB_SHOW, HB_SMALLER, HB_BIGGER, HB_GRID, HB_RESET, HB_DONE, HB_COUNT };
+enum { HB_PREV, HB_NEXT, HB_SHOW, HB_SMALLER, HB_BIGGER, HB_GRID, HB_RESET, HB_DONE, HB_COUNT };   // (HB_RESET: LAYOUTS)
+// the LAYOUTS picker: Default, then the named layouts, each row with its SAVE box (not Default's)
+static const char* const SLOT_ROWS[1 + Config::HUD_SLOTS] = {"Default", "Race", "Endurance", "Minimal"};
+static const float PK_X = 150, PK_Y = 70, PK_W = 180, PK_ROW = 22;
+static HudBox pickRow(int i) { return {PK_X + 6, PK_Y + 22 + i * PK_ROW, PK_W - 70, PK_ROW - 3}; }
+static HudBox pickSave(int i) { return {PK_X + PK_W - 60, PK_Y + 22 + i * PK_ROW, 54, PK_ROW - 3}; }
 static const int GRID = 8;   // grid snap step, screen units
 static HudBox barButton(int b, float y) {
     switch (b) {
@@ -127,6 +132,37 @@ void Game::updateHudEdit(float dt, const Pad& p) {
     };
     auto stepSize = [&](int d) { float cx, cy; centre(hudSel, cx, cy); hudResize(*this, hudSel, cfg.hud[hudSel].pct + d, cx, cy); };
     bool done = false;
+    // ---- the LAYOUTS picker, while it is open: UP / DOWN pick, X puts that layout on, SQUARE saves the
+    // layout as it is now into it (not Default), O closes; or a tap on a row / its SAVE box
+    if (hudSlotsOpen) {
+        const int N = 1 + Config::HUD_SLOTS;
+        auto put = [&](int i) {
+            if (i == 0) cfg.resetHud(); else cfg.loadSlot(i - 1);
+            snprintf(note, sizeof note, "HUD layout: %s", SLOT_ROWS[i]); noteT = 2;
+            hudSlotsOpen = false; cfg.save();
+        };
+        auto keep = [&](int i) {
+            if (i <= 0) return;
+            cfg.saveSlot(i - 1); cfg.save();
+            snprintf(note, sizeof note, "This layout saved as %s", SLOT_ROWS[i]); noteT = 2;
+        };
+        if (pressed(p, &Pad::up)) hudSlotSel = (hudSlotSel + N - 1) % N;
+        if (pressed(p, &Pad::down)) hudSlotSel = (hudSlotSel + 1) % N;
+        if (pressed(p, &Pad::cross)) put(hudSlotSel);
+        else if (pressed(p, &Pad::square)) keep(hudSlotSel);
+        else if (pressed(p, &Pad::circle) || pressed(p, &Pad::select) || pressed(p, &Pad::start)) hudSlotsOpen = false;
+        if (p.touches > 0 && prev.touches == 0) {
+            float x = p.tx[0], y = p.ty[0];
+            bool hit = false;
+            for (int i = 0; i < N; i++) {
+                if (i > 0 && inBox(pickSave(i), x, y)) { hudSlotSel = i; keep(i); hit = true; break; }
+                if (inBox(pickRow(i), x, y)) { hudSlotSel = i; put(i); hit = true; break; }
+            }
+            if (!hit && !inBox(HudBox{PK_X, PK_Y, PK_W, 22 + N * PK_ROW + 18}, x, y)) hudSlotsOpen = false;   // (a tap outside: closed)
+        }
+        hudDrag = -2;
+        return;
+    }
     // ---- touch
     int n = p.touches;
     if (n == 0) { hudDrag = -1; hudPinch = false; }
@@ -150,7 +186,7 @@ void Game::updateHudEdit(float dt, const Pad& p) {
                 if (b == HB_SMALLER) stepSize(-10);
                 if (b == HB_BIGGER) stepSize(10);
                 if (b == HB_GRID) { cfg.hudGrid = !cfg.hudGrid; hudSnap(hudSel); }
-                if (b == HB_RESET) cfg.resetHud();
+                if (b == HB_RESET) { hudSlotsOpen = true; hudDrag = -2; return; }
                 if (b == HB_DONE) done = true;
             }
         } else {
@@ -179,7 +215,7 @@ void Game::updateHudEdit(float dt, const Pad& p) {
     if (pressed(p, &Pad::triangle)) toggle(hudSel);
     if (pressed(p, &Pad::square)) stepSize(-10);
     if (pressed(p, &Pad::cross)) stepSize(10);
-    if (pressed(p, &Pad::select)) cfg.resetHud();
+    if (pressed(p, &Pad::select)) { hudSlotsOpen = true; return; }   // (the layouts: Default is the old reset)
     if (pressed(p, &Pad::circle) || pressed(p, &Pad::start)) done = true;
     // the d-pad or the left stick moves the picked element, 120 units a second
     float mx = (p.right ? 1.0f : 0.0f) - (p.left ? 1.0f : 0.0f), my = (p.down ? 1.0f : 0.0f) - (p.up ? 1.0f : 0.0f);
@@ -267,7 +303,7 @@ void Game::drawHudEdit() {
     bool on = cfg.hudOn(hudSel);
     snprintf(b, sizeof b, "%s  %d%%%s", HUD_NAME[hudSel], cfg.hud[hudSel].pct, on ? "" : "  (hidden)");
     R.font.drawCentre(BAR_X + BAR_W / 2, by + 6, b, on ? WHITE_ : RGBA(255, 120, 100), 0.7f);
-    static const char* LABEL[HB_COUNT] = {"<", ">", "", "-", "+", "", "RESET", "DONE"};
+    static const char* LABEL[HB_COUNT] = {"<", ">", "", "-", "+", "", "LAYOUTS", "DONE"};
     for (int k = 0; k < HB_COUNT; k++) {
         HudBox q = barButton(k, by);
         u32 fill = k == HB_DONE ? RGBA(255, 150, 40, 230) : RGBA(40, 48, 64, 230);
@@ -275,7 +311,29 @@ void Game::drawHudEdit() {
         const char* l = k == HB_SHOW ? (on ? "HIDE" : "SHOW") : (k == HB_GRID ? (cfg.hudGrid ? "GRID ON" : "GRID OFF") : LABEL[k]);
         R.font.drawCentre(q.x + q.w / 2, q.y + 3, l, k == HB_DONE ? RGBA(20, 20, 20) : WHITE_, 0.66f);
     }
-    R.font.drawCentre(BAR_X + BAR_W / 2, by + 52, input::hasTouch() ? "Drag: move   Pinch: size   L / R: pick   Triangle: show / hide   O: done"
-                                                                     : "Drag / D-pad: move   Square / X: size   L / R: pick   Triangle: show / hide", DIM_, 0.5f);
+    R.font.drawCentre(BAR_X + BAR_W / 2, by + 52, input::hasTouch() ? "Drag: move   Pinch: size   L / R: pick   Triangle: show / hide   SELECT: layouts"
+                                                                     : "D-pad: move   Square / X: size   L / R: pick   Triangle: show / hide   SELECT: layouts", DIM_, 0.5f);
+    if (hudSlotsOpen) {
+        const int N = 1 + Config::HUD_SLOTS;
+        float h = 22 + N * PK_ROW + 18;
+        gfx::drawFill2D(0, 0, SCREEN_W, SCREEN_H, RGBA(0, 0, 0, 165));      // (the editor dimmed behind it)
+        gfx::drawFill2D(PK_X, PK_Y, PK_W, h, RGBA(10, 14, 22, 250));
+        frame(HudBox{PK_X, PK_Y, PK_W, h}, 1, ORANGE);
+        R.font.drawCentre(PK_X + PK_W / 2, PK_Y + 5, "HUD LAYOUTS", ORANGE, 0.66f);
+        for (int i = 0; i < N; i++) {
+            HudBox r = pickRow(i), s = pickSave(i);
+            bool on = i == hudSlotSel;
+            gfx::drawFill2D(r.x, r.y, r.w, r.h, on ? RGBA(255, 150, 40, 230) : RGBA(40, 48, 64, 230));
+            char nm[40];
+            snprintf(nm, sizeof nm, "%s%s", SLOT_ROWS[i], i > 0 && !cfg.slotSaved[i - 1] ? " *" : "");
+            R.font.draw(r.x + 5, r.y + 4, nm, on ? RGBA(20, 20, 20) : WHITE_, 0.62f);
+            if (i > 0) {
+                gfx::drawFill2D(s.x, s.y, s.w, s.h, RGBA(30, 70, 40, 230));
+                R.font.drawCentre(s.x + s.w / 2, s.y + 4, "SAVE", WHITE_, 0.58f);
+            }
+        }
+        R.font.drawCentre(PK_X + PK_W / 2, PK_Y + 22 + N * PK_ROW + 2, "X use   SQUARE save here   O close", DIM_, 0.48f);
+        R.font.drawCentre(PK_X + PK_W / 2, PK_Y + 22 + N * PK_ROW + 10, "* not saved yet: its starting layout", DIM_, 0.42f);
+    }
     gfx::setBlend(false); gfx::setDepthTest(true);
 }

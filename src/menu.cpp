@@ -1369,15 +1369,23 @@ void Game::screenOptions(Panel& P) {
         // the categories
         static const char* SUB[OPT_CATS] = {"Volumes, music, the engineer on a bad day, captions",
             "Optimisation, frame rate, draw distance, scenery, effects", "Menus, cameras, look to apex, rumble, HUD, spotter, mirror",
-            "Buttons, steering help, tilt steering", "Temperatures, slipstream, damage, mechanical problems", ""};
-        for (int i = 0; i < OPT_CATS; i++) {
-            float y = 46 + i * 33;
+            "Buttons, steering help, tilt steering", "Temperatures, slipstream, damage, mechanical problems",
+            "Every setting as it came (your HUD layout is kept)", ""};
+        for (int i = 0; i < OPT_CATS && !resetAsk; i++) {      // (the question alone while it is up: text draws over boxes)
+            float y = 44 + i * 29;
             bool on = i == sel;
-            P.fill(40, y - 3, 400, 29, on ? RGBA(255, 150, 40, 230) : RGBA(0, 0, 0, 120));
-            P.text(52, y, OPT_CAT_NAME[i], on ? INK : WHITE, 0.9f);
-            if (SUB[i][0]) P.text(52, y + 14, SUB[i], on ? INK : DIM, 0.6f);
+            P.fill(40, y - 3, 400, 26, on ? RGBA(255, 150, 40, 230) : RGBA(0, 0, 0, 120));
+            P.text(52, y, OPT_CAT_NAME[i], on ? INK : WHITE, 0.86f);
+            if (SUB[i][0]) P.text(52, y + 13, SUB[i], on ? INK : DIM, 0.58f);
         }
-        P.textC(240, 255, "X open     O back", DIM, 0.7f);
+        if (resetAsk) {
+            P.fill(90, 96, 300, 64, RGBA(40, 12, 10, 245));
+            P.text(52, 44, "Reset to defaults", ACC, 0.86f);
+            P.textC(240, 104, "Reset every setting to its default?", WHITE, 0.82f);
+            P.textC(240, 122, "Sound, display, camera, controls and realism", DIM, 0.6f);
+            P.textC(240, 140, "X  reset       O  keep my settings", RGBA(255, 180, 150), 0.68f);
+        }
+        P.textC(240, 255, resetAsk ? "" : "X open     O back", DIM, 0.7f);
         return;
     }
     int ids[12]; int n = optRows(ids);
@@ -1964,14 +1972,6 @@ void Game::screenCareer(Panel& P) {
     } else if (careerPage == 3) {
         // the R&D department (F1 My Team style): a level of the car per department, built over races
         P.text(20, 46, "R&D DEPARTMENT", ACC, 0.6f);
-        for (int i = 0; i < RD_DEPTS + 3; i++) {
-            float yy = 62 + i * 24;
-            bool on = i == sel;
-            if (on) P.fill(12, yy - 2, 192, 21, RGBA(255, 150, 40, 230));
-            if (i < RD_DEPTS) {
-                int lv = c.rdLevel(i);
-                const RdProj& p = c.rd[i];
-                snprintf(b, sizeof b, "%s  %d/%d", RD_DEPT_NAMES[i], lv, UP_MAX);
         {
             // the strip beside it, what is going on at a glance: the projects running and the next one done,
             // the test rigs still free before the next race, the races left in the season
@@ -1990,6 +1990,14 @@ void Game::screenCareer(Panel& P) {
             P.text(108, 44, s1, soon >= 0 ? RGBA(120, 230, 120) : RGBA(255, 170, 90), fit(s1));
             P.text(108, 52, s2, DIM, fit(s2));
         }
+        for (int i = 0; i < RD_DEPTS + 3; i++) {
+            float yy = 62 + i * 24;
+            bool on = i == sel;
+            if (on) P.fill(12, yy - 2, 192, 21, RGBA(255, 150, 40, 230));
+            if (i < RD_DEPTS) {
+                int lv = c.rdLevel(i);
+                const RdProj& p = c.rd[i];
+                snprintf(b, sizeof b, "%s  %d/%d", RD_DEPT_NAMES[i], lv, UP_MAX);
                 P.text(18, yy, b, on ? INK : WHITE, 0.64f);
                 for (int k = 0; k < UP_MAX; k++)
                     P.fill(140 + k * 12, yy + 3, 9, 7, k < lv ? RGBA(20, 110, 30) : (on ? RGBA(120, 90, 50) : RGBA(60, 64, 74)));

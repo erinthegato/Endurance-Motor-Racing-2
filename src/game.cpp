@@ -1844,8 +1844,27 @@ void Game::updateOptions(const Pad& p, int dx, int dy, bool ok, bool back) {
         return;
     }
     if (optCat < 0) {
+        // Reset to defaults asked: X puts every setting back as it came (the HUD layout, which has its own
+        // reset, and the music left out of the trackside list are kept), O leaves them
+        if (resetAsk) {
+            if (ok) {
+                Config keep = cfg;
+                cfg = Config();
+                for (int i = 0; i < HUD_COUNT; i++) cfg.hud[i] = keep.hud[i];
+                cfg.hudGrid = keep.hudGrid; cfg.mirror = keep.mirror;   // (the mirror is one of the HUD's elements)
+                for (int k = 0; k < Config::HUD_SLOTS; k++) {        // (the named layouts are HUD layouts too)
+                    for (int i = 0; i < HUD_COUNT; i++) cfg.hudSlot[k][i] = keep.hudSlot[k][i];
+                    cfg.slotMirror[k] = keep.slotMirror[k]; cfg.slotSaved[k] = keep.slotSaved[k];
+                }
+                cfg.apply(); cfg.save();
+                resetAsk = false;
+                snprintf(note, sizeof note, "Settings back to their defaults"); noteT = 2.5f;
+            } else if (back) resetAsk = false;
+            return;
+        }
         // the list of categories
         sel = (sel + dy + OPT_CATS) % OPT_CATS;
+        if (ok && sel == OC_RESET) { resetAsk = true; return; }
         if (ok && sel == OC_CONTROLS) { screen = SCR_CONTROLS; sel = 0; rebinding = -1; return; }
         if (ok && sel == OC_REALISM) { screen = SCR_REALISM; mechPage = false; sel = 0; return; }
         if (ok && sel < OC_CONTROLS) { optCat = sel; sel = 0; return; }
@@ -2409,6 +2428,12 @@ std::vector<int> Game::photoNumbers() {
         while (fscanf(f, "%d", &n) == 1) if (n > 0 && n < 100000 && std::find(v.begin(), v.end(), n) == v.end()) v.push_back(n);
         fclose(f);
     }
+    std::sort(v.begin(), v.end());
+    return v;
+}
+
+void Game::photosOpen(Screen from) {
+    pvFrom = from; pvList.clear(); pvShown = -1; pvOk = false; pvAskDelete = false;
     std::vector<int> have;
     for (int n : photoNumbers()) {
         char path[48]; snprintf(path, sizeof path, "photos/photo_%03d.png", n);
@@ -2427,12 +2452,6 @@ bool Game::photosShow(int idx) {
     char path[48]; snprintf(path, sizeof path, "photos/photo_%03d.png", pvList[idx]);
     std::vector<uint8_t> file, rgba; int w = 0, h = 0;
     if (FILE* f = fopen(path, "rb")) {
-    std::sort(v.begin(), v.end());
-    return v;
-}
-
-void Game::photosOpen(Screen from) {
-    pvFrom = from; pvList.clear(); pvShown = -1; pvOk = false; pvAskDelete = false;
         fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
         if (n > 0 && n < 8 * 1024 * 1024) { file.resize((size_t)n); if (fread(file.data(), 1, (size_t)n, f) != (size_t)n) file.clear(); }
         fclose(f);

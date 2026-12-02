@@ -2238,6 +2238,106 @@ int main(int argc, char** argv) {
         printf("%s: %s\n", tag, bad ? "FAIL" : "ok");
         return bad ? 1 : 0;
     }
+    if (mode == "layouts") {
+        // layouts <outdir|x>: Customise HUD > LAYOUTS (SELECT): save the layout into Race, change it, put Race
+        // back; Minimal before it is saved is the lean one; the slots kept in settings.cfg. Then Settings >
+        // Reset to defaults: O keeps everything, X puts the settings back as they came but keeps the HUD layout
+        // and the named layouts.
+        std::string out = argv[2]; bool shots = out != "x";
+        int bad = 0;
+        auto check = [&](bool okc, const char* what) { printf("layouts: %s %s\n", okc ? "ok  " : "FAIL", what); if (!okc) bad++; };
+        Config keepCfg = cfg;
+        cfg = Config(); cfg.save();
+        g.screen = SCR_OPTIONS; g.optCat = -1; g.optionsFrom = SCR_TITLE; g.hudFromMenu = true;
+        g.hudEditBegin();
+        // a layout of our own: the map moved and bigger, the gaps hidden
+        cfg.hud[HUD_MAP].dx = 40; cfg.hud[HUD_MAP].pct = 140; cfg.hud[HUD_GAPS].on = 0;
+        press(g, &Pad::select);
+        check(g.hudSlotsOpen, "SELECT: the layouts");
+        if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/layouts_picker.ppm"); }
+        g.hudSlotSel = 1; press(g, &Pad::square);
+        check(cfg.slotSaved[0] && cfg.hudSlot[0][HUD_MAP].dx == 40 && cfg.hudSlot[0][HUD_GAPS].on == 0, "SQUARE on Race: this layout saved as Race");
+        // Minimal, never saved: the lean layout
+        g.hudSlotSel = 3; press(g, &Pad::cross);
+        check(!g.hudSlotsOpen && !cfg.hudOn(HUD_TIMING) && !cfg.hudOn(HUD_GAPS) && cfg.hudOn(HUD_SPEED) && cfg.hudOn(HUD_MAP) && cfg.hud[HUD_MAP].dx == 0,
+              "X on Minimal: the lean layout (speed, map; no timing, no gaps)");
+        // Default, then Race back
+        press(g, &Pad::select); g.hudSlotSel = 0; press(g, &Pad::cross);
+        check(cfg.hudOn(HUD_TIMING) && cfg.hud[HUD_MAP].dx == 0 && cfg.hud[HUD_MAP].pct == 100, "X on Default: the default layout");
+        press(g, &Pad::select); g.hudSlotSel = 1; press(g, &Pad::cross);
+        check(cfg.hud[HUD_MAP].dx == 40 && cfg.hud[HUD_MAP].pct == 140 && !cfg.hudOn(HUD_GAPS), "X on Race: our layout back");
+        // kept in settings.cfg
+        { Config c2; c2.load(); check(c2.slotSaved[0] && !c2.slotSaved[1] && c2.hudSlot[0][HUD_MAP].pct == 140, "the saved layout kept in settings.cfg"); }
+        press(g, &Pad::select); press(g, &Pad::circle);
+        check(!g.hudSlotsOpen && g.hudEdit, "O: the picker closed, still editing");
+        press(g, &Pad::circle);
+        check(!g.hudEdit, "O again: done");
+        // Settings > Reset to defaults
+        cfg.master = 3; cfg.captions = true; cfg.swearing = true; cfg.save();
+        g.screen = SCR_OPTIONS; g.optCat = -1; g.sel = OC_RESET;
+        press(g, &Pad::cross);
+        check(g.resetAsk, "Reset to defaults: asks first");
+        if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/layouts_reset_ask.ppm"); }
+        press(g, &Pad::circle);
+        check(!g.resetAsk && cfg.master == 3 && cfg.captions, "O: nothing changed");
+        press(g, &Pad::cross); press(g, &Pad::cross);
+        Config def;
+        check(!g.resetAsk && cfg.master == def.master && cfg.captions == def.captions && cfg.swearing == def.swearing, "X: the settings as they came");
+        check(cfg.hud[HUD_MAP].pct == 140 && cfg.slotSaved[0], "... the HUD layout and the named layouts kept");
+        { Config c3; c3.load(); check(c3.master == def.master && c3.slotSaved[0], "... and saved");
+        }
+        cfg = keepCfg; cfg.save();
+        if (bad) printf("layouts: FAIL (%d bad)\n", bad); else printf("layouts: ok\n");
+        return bad ? 1 : 0;
+    }
+    if (mode == "walkperf") {
+        // walkperf [outdir]: what each scene on foot costs to draw, so a speed-up can be measured before and after.
+        // Each scene is looked round from where you come in (four ways, 90 degrees apart) and its draw calls,
+        // vertices and triangles averaged; the draw ms is the test build's software renderer (a guide only, the
+        // Vita's GPU is not it), the calls and vertices are what the Vita is sent.
+        std::string out = argc > 2 ? argv[2] : "x"; bool shots = out != "x";
+        g.walkMenus = true;
+        auto measure = [&](const char* name) {
+            double calls = 0, verts = 0, tris = 0, ms = 0, worstCalls = 0, worstVerts = 0; int n = 0;
+            float yaw0 = g.walker.camYaw;
+            for (int k = 0; k < 4; k++) {
+                g.walker.camYaw = yaw0 + k * 1.5708f;
+                for (int f = 0; f < 24; f++) {
+                    Pad z{}; g.frame(1.0f / 30, z);
+                    if (f < 4) continue;
+                    calls += pc::drawCalls; verts += pc::vertsSent; tris += pc::trisDrawn; ms += g.lastDrawMs; n++;
+                    worstCalls = std::max(worstCalls, (double)pc::drawCalls); worstVerts = std::max(worstVerts, (double)pc::vertsSent);
+                }
+                if (shots) shot(g, out + "/walkperf_" + name + "_" + std::to_string(k) + ".ppm");
+            }
+            g.walker.camYaw = yaw0;
+            fprintf(stderr, "walkperf %-10s calls %6.0f (worst %5.0f)  verts %8.0f (worst %8.0f)  tris %8.0f  draw %6.2f ms\n",
+                    name, calls / n, worstCalls, verts / n, worstVerts, tris / n, ms / n);
+        };
+        // the lobby
+        g.screen = SCR_HQ; g.hqChosen = true; g.hqMenu = false; g.walker.scene = -1;
+        { Pad z{}; for (int i = 0; i < 10; i++) g.frame(1.0f / 30, z); }
+        measure("lobby");
+        // the garage level (spawned at the foot of the stairs)
+        g.screen = SCR_HALL; g.walker.scene = -1;
+        { Pad z{}; for (int i = 0; i < 10; i++) g.frame(1.0f / 30, z); }
+        measure("hall");
+        // the R&D building
+        g.career.begin(0, ERA_HYPER, 1, 5); g.careerMode = true; g.career.apply();
+        g.screen = SCR_RND; g.walker.scene = -1;
+        { Pad z{}; for (int i = 0; i < 10; i++) g.frame(1.0f / 30, z); }
+        measure("rnd");
+        g.careerMode = false; g.career.active = false;
+        // the practice garage: a full 40-car weekend at Imola, on foot in our garage
+        g.set.track = 1; g.set.car = 0; g.set.opponents = 39; g.set.weekend = true; g.set.weather = WX_DRY;
+        g.startSession(SES_PRACTICE);
+        { Pad z{}; for (int i = 0; i < 30; i++) g.frame(1.0f / 30, z); }
+        fprintf(stderr, "walkperf: practice garage screen %d (walk %d)\n", (int)g.screen, (int)SCR_WALK);
+        if (g.screen == SCR_WALK) measure("garage");
+        g.leaveRace();
+        printf("walkperf: ok\n");
+        return 0;
+    }
     if (mode == "pitpractice") {
         // pitpractice <outdir|x>: main menu > PIT PRACTICE. The car in its box, alone; a stop of prompts (fuel,
         // the jack, four wheels, the drop). One stop every prompt hit in its perfect band, one with none
@@ -2375,12 +2475,12 @@ int main(int argc, char** argv) {
         auto check = [&](bool okc, const char* what) { printf("photoalbum: %s %s\n", okc ? "ok  " : "FAIL", what); if (!okc) bad++; };
         system("rm -rf photos");
         gfx::makeFolder("photos");
-        auto make = [&](int n, int r, int gg, int b) {
-            std::vector<unsigned char> rgb((size_t)SCREEN_W * SCREEN_H * 3);
-            for (int i = 0; i < SCREEN_W * SCREEN_H; i++) { rgb[i * 3] = (unsigned char)r; rgb[i * 3 + 1] = (unsigned char)gg; rgb[i * 3 + 2] = (unsigned char)b; }
-            for (int y = 100; y < 140; y++) for (int x = 200; x < 280; x++) { unsigned char* p = &rgb[((size_t)y * SCREEN_W + x) * 3]; p[0] = p[1] = p[2] = 255; }   // (a white block)
+        auto make = [&](int n, int r, int gg, int b, int W = SCREEN_W, int H = SCREEN_H) {
+            std::vector<unsigned char> rgb((size_t)W * H * 3);
+            for (int i = 0; i < W * H; i++) { rgb[i * 3] = (unsigned char)r; rgb[i * 3 + 1] = (unsigned char)gg; rgb[i * 3 + 2] = (unsigned char)b; }
+            for (int y = H * 100 / 272; y < H * 140 / 272; y++) for (int x = W * 200 / 480; x < W * 280 / 480; x++) { unsigned char* p = &rgb[((size_t)y * W + x) * 3]; p[0] = p[1] = p[2] = 255; }   // (a white block)
             char path[48]; snprintf(path, sizeof path, "photos/photo_%03d.png", n);
-            png::encode(path, rgb.data(), SCREEN_W, SCREEN_H);
+            png::encode(path, rgb.data(), W, H);
             if (FILE* l = fopen("photos/list.txt", "ab")) { fprintf(l, "%d\n", n); fclose(l); }
         };
         make(1, 220, 30, 30); make(2, 30, 60, 220);
@@ -2399,6 +2499,35 @@ int main(int argc, char** argv) {
         check(g.pvIdx == 0 && g.pvOk && (c & 255) > 150 && ((c >> 16) & 255) < 90, "LEFT: the one before (red)");
         u32 w = g.pvOk ? texel(240, 120) : 0;
         check((w & 255) > 200 && ((w >> 8) & 255) > 200 && ((w >> 16) & 255) > 200, "its white block in the right place");
+        // SQUARE asks; O keeps it; SQUARE, X deletes it (the file and its number in the list)
+        make(3, 30, 200, 60);
+        g.photosOpen(SCR_TITLE);
+        check(g.pvList.size() == 3 && g.pvList[g.pvIdx] == 3, "a third picture, shown first");
+        press(g, &Pad::square);
+        check(g.pvAskDelete, "SQUARE: 'Delete photo 3?'");
+        if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/photoalbum_delete.ppm"); }
+        press(g, &Pad::circle);
+        check(!g.pvAskDelete && g.screen == SCR_PHOTOS && g.pvList.size() == 3, "O: kept, still in the album");
+        press(g, &Pad::square); press(g, &Pad::cross);
+        { FILE* t = fopen("photos/photo_003.png", "rb"); bool gone = !t; if (t) fclose(t);
+          std::vector<int> nums = g.photoNumbers();
+          check(gone && g.pvList.size() == 2 && nums.size() == 2 && std::find(nums.begin(), nums.end(), 3) == nums.end() && g.pvOk,
+                "X: photo 3 deleted (file and list), the album shows the next"); }
+        // a PC picture at the window's size (1920 x 1080): shrunk to fit, the white block where it should be
+        make(4, 200, 40, 200, 1920, 1080);
+        g.photosOpen(SCR_TITLE);
+        check(g.pvList[g.pvIdx] == 4 && g.pvOk && g.pvW == 480 && g.pvH == 270, "a 1920 x 1080 picture: shrunk to 480 x 270 for the album");
+        { u32 wb = g.pvOk ? texel(240, 119) : 0; check((wb & 255) > 200 && ((wb >> 8) & 255) > 200, "its white block in the right place"); }
+        if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/photoalbum_big.ppm"); }
+        press(g, &Pad::square); press(g, &Pad::cross);
+        // the cap: a full album (list says PHOTO_CAP) and photo mode says so instead of saving
+        {
+            FILE* l = fopen("photos/list.txt", "wb");
+            for (int n = 1; n <= Game::PHOTO_CAP; n++) fprintf(l, "%d\n", n);
+            fclose(l);
+            check(g.photoNumbers().size() == (size_t)Game::PHOTO_CAP, "a full list");
+            l = fopen("photos/list.txt", "wb"); fprintf(l, "1\n2\n"); fclose(l);
+        }
         press(g, &Pad::circle);
         check(g.screen == SCR_TITLE && g.sel == 11 && g.pvPix.empty(), "O: back to the menu on PHOTOS, the picture's memory given back");
         remove("photos/photo_002.png");
@@ -2426,6 +2555,17 @@ int main(int argc, char** argv) {
         { Pad take{}; take.select = true; g.frame(1.0f / 30, take); Pad z{}; for (int f = 0; f < 3; f++) g.frame(1.0f / 30, z); }
         press(g, &Pad::triangle);
         check(g.screen == SCR_PHOTOS && g.pvList.size() == 1 && g.pvOk, "a picture just taken is in the album");
+        press(g, &Pad::circle);
+        {   // the album full: SELECT says so and saves nothing
+            FILE* l = fopen("photos/list.txt", "wb");
+            for (int n = 1; n <= Game::PHOTO_CAP; n++) fprintf(l, "%d\n", n);
+            fclose(l);
+            Pad take{}; take.select = true; g.frame(1.0f / 30, take); Pad z{}; for (int f = 0; f < 3; f++) g.frame(1.0f / 30, z);
+            FILE* t = fopen("photos/photo_201.png", "rb"); bool none = !t; if (t) fclose(t);
+            check(none && strstr(g.phSaved, "album is full"), "the album full: photo mode says so, nothing saved");
+            l = fopen("photos/list.txt", "wb"); fprintf(l, "1\n"); fclose(l);
+        }
+        press(g, &Pad::triangle);
         if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/photoalbum_real.ppm"); }
         press(g, &Pad::circle);
         system("rm -rf photos");

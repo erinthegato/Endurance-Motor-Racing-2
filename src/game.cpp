@@ -536,7 +536,9 @@ void Game::raceAudio() {
         }
     }
     // rain on the car (quieter inside the cockpit)
-    float rv = race.rain * (cam == CAM_COCKPIT ? 0.4f : 0.65f);
+    // (managing: you are on the pit wall or watching TV, not sat in the car)
+    const bool earInCar = cam == CAM_COCKPIT && !(race.player().plan.aiDrives && !aiDrivesPlayer);
+    float rv = race.rain * (earInCar ? 0.4f : 0.65f);
     sound::loop(0, rv > 0.02f && screen != SCR_PAUSE ? "weather_rain" : nullptr, rv);
     // the crowd in the grandstands and bleachers: louder the nearer the stand (muffled in the cockpit)
     {
@@ -548,7 +550,7 @@ void Game::raceAudio() {
         float dmin = 1e9f;
         for (const V3& s : stands) { float d = len(s - me.pos); if (d < dmin) dmin = d; }
         float cv = dmin < 260 ? 0.42f / (1 + dmin / 30.0f) * (1 - dmin / 260.0f) : 0;
-        if (cam == CAM_COCKPIT) cv *= 0.6f;
+        if (earInCar) cv *= 0.6f;
         sound::loop(1, cv > 0.01f && screen != SCR_PAUSE ? "crowd_stands" : nullptr, cv);
     }
 }
@@ -652,7 +654,7 @@ void Game::raceEvents() {
 // (the sound mixer's PA taps), so passing one is a smooth swell, never a switch
 void Game::trackSpeakers() {
     const Car& me = race.player();
-    bool inside = cam == CAM_COCKPIT && screen != SCR_REPLAY;
+    bool inside = cam == CAM_COCKPIT && screen != SCR_REPLAY && !(me.plan.aiDrives && !aiDrivesPlayer);   // managing: not in the car
     V3 ear = inside ? me.pos + V3(0, 0, 1) : R.camPos;
     // left / right as the listener faces: the car in the cockpit, the camera otherwise
     V3 right = me.left * -1.0f;
@@ -1429,7 +1431,7 @@ void Game::drawRaceView() {
     }
     if (screen == SCR_REPLAY || screen == SCR_PHOTO) { c = viewCam; mode = viewMode; cine = false; wall = false; dash = false; }
     bool cockpit = mode == CAM_COCKPIT;
-    if (dash) R.drawDashcam(race, watch, c);
+    if (dash) { R.mirrorsLive = false; R.drawDashcam(race, watch, c); }   // (no stale mirror pictures from the last drive)
     else {
     // (the PC) the side mirrors' pictures first, from the car's cockpit or behind it
     if (mode == CAM_COCKPIT || mode == CAM_CHASE || mode == CAM_FAR) R.drawSideMirrors(race, me, c, cockpit);
@@ -1743,7 +1745,7 @@ void Game::draw() {
         bool dashNow = manage && mgrCam == 2;
         if (screen == SCR_RACE) {
             if (dashNow) { int w = race.teamCar(mgrSel); drawDashOverlay(w >= 0 ? w : race.playerIdx); }
-            else if (!wallNow) { R.hudManage = manage; R.drawHUD(race, manage ? CAM_TV : (cineNow ? CAM_COCKPIT : this->cam)); R.hudManage = false; }   // the pit wall has its own screens
+            else if (!wallNow) { R.hudManage = manage; R.hudCar = manage ? race.teamCar(mgrSel) : -1; R.drawHUD(race, manage ? CAM_TV : (cineNow ? CAM_COCKPIT : this->cam)); R.hudManage = false; R.hudCar = -1; }   // the pit wall has its own screens
             if (radioOpen && !manage) drawPitRadio();
             if (manage) drawManage(wallNow || dashNow);
             if (cfg.showFps) drawFps();

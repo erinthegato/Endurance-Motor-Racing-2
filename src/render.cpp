@@ -2052,7 +2052,8 @@ void Renderer::drawSpeedBox(const Car& c) {
 }
 
 void Renderer::drawHUD(const Race& r, int mode) {
-    const Car& c = r.cars[r.playerIdx];
+    const Car& c = r.cars[hudCarIdx(r)];      // managing: the team car being watched, not always ours
+    hudShown = hudCarIdx(r);
     if (r.set.timeTrial) drawTimeTrialHud(r);
     // Formula Legends: the open cockpit keeps the timing HUD; gear and speed are on the steering wheel
     if (mode == CAM_COCKPIT) drawCockpitHud(r);
@@ -2167,7 +2168,8 @@ void Renderer::drawHUD(const Race& r, int mode) {
     if (c.finished) {
         gfx::drawFill2D(SCREEN_W / 2 - 110, 100, 220, 50, RGBA(0, 0, 0, 170));
         font.drawCentre(SCREEN_W / 2, 104, r.session == SES_RACE ? "FINISH" : "SESSION OVER", RGBA(255, 255, 255), 1.6f);
-        snprintf(b, sizeof b, "You finished P%d", c.position);
+        if (hudManage) snprintf(b, sizeof b, "#%d finished P%d", c.number, c.position);
+        else snprintf(b, sizeof b, "You finished P%d", c.position);
         font.drawCentre(SCREEN_W / 2, 130, b, RGBA(255, 220, 60), 0.9f);
     }
     drawRaceInfo(r);
@@ -2175,8 +2177,7 @@ void Renderer::drawHUD(const Race& r, int mode) {
     // the spotter: while driving (not when a team-mate drives and you watch, not in the garage)
     if (cfg.proximity && cfg.hudOn(HUD_SPOTTER) && !hudManage && c.pit != PIT_STOP && !c.finished && !r.set.timeTrial)
         drawProximity(r, cfg.hudOn(HUD_TELEMETRY) && !lean);
-    drawQte(r);
-    drawLaunch(r);
+    if (!hudManage) { drawQte(r); drawLaunch(r); }   // the driver's own prompts: not on the manager's TV
     gfx::setBlend(true); gfx::setDepthTest(false);
     if (c.offTrack && r.countdown <= 0 && !c.finished) font.drawCentre(SCREEN_W / 2, SCREEN_H - 30, "OFF TRACK", RGBA(255, 160, 60), 1.0f);
     gfx::setBlend(false);

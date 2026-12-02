@@ -893,7 +893,7 @@ float Renderer::fitMessage(const char* text, char* out, int n, float& scale, flo
 }
 
 void Renderer::drawRaceInfo(const Race& r) {
-    const Car& c = r.player();
+    const Car& c = r.cars[hudCarIdx(r)];
     gfx::setDepthTest(false); gfx::setBlend(true);
     char b[64];
     u32 white = RGBA(255, 255, 255), dim = RGBA(190, 200, 215), panel = RGBA(0, 0, 0, 120);

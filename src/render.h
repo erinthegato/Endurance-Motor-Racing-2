@@ -45,6 +45,9 @@ struct Renderer {
     bool hudBegin(const Race& r, int id);
     void hudEnd();
     bool hudManage = false;                          // drawHUD: managing (the team panel and the controls take the bottom)
+    int hudCar = -1;                                 // drawHUD while managing: the team car on screen (-1: ours)
+    int hudShown = -1;                               // (the tests) the car the last drawHUD was about
+    int hudCarIdx(const Race& r) const { return hudManage && hudCar >= 0 && hudCar < (int)r.cars.size() ? hudCar : r.playerIdx; }
     int hideCar = -1;                                // drawScene: leave this car out (the manager's dashcam is inside it)
     bool sceneLite = false;                          // drawScene: road and cars only (the mirror)
     Model carModel[48];

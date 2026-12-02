@@ -4140,6 +4140,50 @@ int main(int argc, char** argv) {
         printf("teamswap: %s\n", bad ? "FAILED" : "ok");
         return bad ? 1 : 0;
     }
+    if (mode == "mgrhud") {
+        // mgrhud <outdir|x>: we drive (cockpit view), stop, hand the car to a team-mate: then every manager view
+        // (pit wall, TV, the dash) must show the manager's screens only -- nothing of the driving HUD left
+        std::string out = argv[2]; bool shots = out != "x";
+        int bad = 0;
+        auto check = [&](bool okc, const char* what) { printf("mgrhud: %s %s\n", okc ? "ok  " : "FAIL", what); if (!okc) bad++; };
+        g.set.car = argc > 3 ? atoi(argv[3]) : 4; for (int t = 0; t < TRACK_COUNT; t++) if (!strcmp(TRACKS[t].id, "imola")) g.set.track = t; g.set.opponents = 7; g.set.raceMin = 8; g.set.weather = WX_DRY;
+        g.mgrMode = false; g.aiDrivesPlayer = true;
+        g.startRace();
+        if (!getenv("MGR_CHASE")) { g.cam = CAM_COCKPIT; g.R.camInit = false; }
+        for (float simT = 0; simT < 25; simT += 1.0f / 30) { Pad z{}; g.step(1.0f / 30, z); }
+        if (shots) shot(g, out + "/mgrhud_0_driving.ppm");
+        g.race.player().wantPit = true;
+        for (int i = 0; i < 30 * 400 && g.screen != SCR_TEAM; i++) {
+            if (g.race.player().pit != PIT_NONE) g.aiDrivesPlayer = false;
+            Pad z{}; g.step(1.0f / 30, z);
+        }
+        printf("mgrhud: screen %d pit %d phase %d time %.0f\n", (int)g.screen, (int)g.race.player().pit, g.race.player().pitPhase, g.race.time);
+        check(g.screen == SCR_TEAM, "in the box: the team screen");
+        g.sel = 3; press(g, &Pad::right);
+        g.sel = 5; press(g, &Pad::cross);
+        for (int i = 0; i < 30 * 60 && g.race.player().pit != PIT_NONE; i++) { Pad z{}; g.step(1.0f / 30, z); }
+        for (int i = 0; i < 60; i++) { Pad z{}; g.step(1.0f / 30, z); }
+        check(g.race.managing(), "a team-mate drives: managing");
+        for (int v = 0; v < 3; v++) {
+            g.mgrCam = v;
+            for (int i = 0; i < 10; i++) { Pad z{}; g.frame(1.0f / 30, z); }
+            if (shots) shot(g, out + "/mgrhud_" + std::to_string(v + 1) + "_cam" + std::to_string(v) + ".ppm");
+            if (v == 1) check(g.R.hudShown == g.race.playerIdx, "TV: the HUD is about our car");
+            if (v == 2) check(!g.R.mirrorsLive, "dashcam: no mirror pictures left from the drive");
+        }
+        int mate = g.race.teamCar(1);
+        printf("mgrhud: team-mate car %d (ours %d)\n", mate, g.race.playerIdx);
+        if (mate >= 0) {
+            g.mgrCam = 1; g.mgrSel = 1; g.mgrFocus = 2; g.R.tvInit = false;
+            g.R.hudShown = -1;
+            for (int i = 0; i < 10; i++) { Pad z{}; g.frame(1.0f / 30, z); }
+            if (shots) shot(g, out + "/mgrhud_4_tv_mate.ppm");
+            check(g.R.hudShown == mate, "TV on the other team car: its HUD, not ours");
+            g.mgrSel = 0; g.mgrFocus = 1;
+        }
+        if (bad) printf("mgrhud: FAIL (%d bad)\n", bad); else printf("mgrhud: ok\n");
+        return bad ? 1 : 0;
+    }
     if (mode == "careerlen") {
         // careerlen <outdir>: a career at the real length; then the hub's NEXT row changes a running career's length
         std::string out = argv[2];

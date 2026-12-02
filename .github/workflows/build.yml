@@ -277,12 +277,14 @@ jobs:
             ./emr_test_asan $t > t.log 2>&1 || { echo "$t failed"; grep -v "^car \|^track " t.log | tail -40; exit 1; }
             grep -E "^overdrive|^dpadlap" t.log
           done
-      - name: Pit stop hand-over to a team-mate, career race lengths
+      - name: Pit stop hand-over to a team-mate, the manager HUD, career race lengths
         env:
           ASAN_OPTIONS: detect_leaks=0
         run: |
           set -o pipefail
           EMR_WX=1 ./emr_test_asan teamswap imola 4 shots 2>&1 | grep -E "^teamswap"
+          EMR_WX=1 ./emr_test_asan mgrhud x > mgrhud.log 2>&1 || { grep "^mgrhud" mgrhud.log; exit 1; }
+          grep "^mgrhud: ok$" mgrhud.log
           ./emr_test_asan careerlen shots 2>&1 | grep -E "^careerlen"
       - name: Physics (air / track temperature by the clock, each tyre's wear, saves, low ride bottoming)
         env:

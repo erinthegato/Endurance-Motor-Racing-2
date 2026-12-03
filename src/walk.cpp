@@ -1471,7 +1471,8 @@ void Game::updateWalkPit(float dt, const Pad& p, bool onFoot) {
         walker.obbs.push_back({rx, c.d, a, c.def->lengthM * 0.5f, 1.0f});
     }
     walker.floorKind = walker.y < race.boxD + 3.6f ? FLOOR_TARMAC : FLOOR_HARD;   // (out of the garage: the pit lane's tarmac)
-    walker.echo = 0;
+    // inside the garage the concrete walls and roof answer each step; out in the pit lane, open air
+    walker.echo = walker.floorKind == FLOOR_HARD ? 0.6f : 0; walker.echoGap = 0.05f; walker.echoTaps = 1;
     bool use = walker.update(dt, p, prev);
     int id = walker.nearSt >= 0 ? walker.stations[walker.nearSt].id : -1;
     if (!use) return;

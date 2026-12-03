@@ -18,6 +18,10 @@ void setVoice(int voice, const CarDef* car, float rpm, float volume, float pan, 
               float doppler = 1, float dull = -1);
 void silence();
 void setMaster(float v);
+// the room the engines are heard in: 0 the open air .. 1 a bare concrete box. The pit garage (sat in the car
+// or on foot in it) answers the engines back with a few short reflections; the pit lane a little
+void setRoom(float wet);
+float roomLevel();             // (tests) the level asked for
 void setVolumes(float music, float engine, float sfx, float radio);   // each 0..1
 // Menu music: the tracks in DATA/music (listed in playlist.txt) in shuffled order.
 void musicEnable(bool on);     // fades in / out; a new random track starts each time it comes back on

@@ -172,6 +172,7 @@ void Game::sessionFinish(Session ses) {
 }
 
 void Game::leaveRace() {
+    sound::setRoom(0);
     menuCamInit = false;
     // a simulator run left any other way (quit from the pause menu): called off, the game's own settings back
     if (simRun && !simFinished) { simRun = false; ttMode = false; set = simSavedSet; careerMode = simSavedCareer; race.simGates.clear(); }
@@ -510,8 +511,16 @@ void Game::benchUpdate(float dt) {
 }
 
 void Game::raceAudio() {
-    if (!raceLoaded) return;
+    if (!raceLoaded) { sound::setRoom(0); return; }
     const Car& me = race.player();
+    {   // the room the engines are heard in: the garage's concrete (on foot inside it, sat in the car in it, or
+        // the car stopped in the box with the garage open behind it), the pit lane between the garages and the
+        // wall a little, the open circuit none
+        bool onFootIn = screen == SCR_WALK && walker.floorKind == FLOOR_HARD;
+        bool carIn = screen != SCR_WALK && (race.inGarage() || (me.pit == PIT_STOP && cam != CAM_TV && !(me.plan.aiDrives && !aiDrivesPlayer)));
+        float room = onFootIn || carIn ? 0.42f : (screen == SCR_WALK || me.pit != PIT_NONE ? 0.14f : 0.0f);   // (on foot: where you stand)
+        sound::setRoom(room);
+    }
     bool quiet = screen == SCR_PAUSE || screen == SCR_TEAM || screen == SCR_REEL;
     bool manage = me.plan.aiDrives && !aiDrivesPlayer;
     float vol = 0.45f + 0.45f * me.throttle;

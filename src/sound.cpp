@@ -250,6 +250,12 @@ int clipFor(const char* name) {
 const float DUCK_LEVEL = 0.35f;
 float duckG = 1;
 
+// the engines' room (setRoom): three short reflections off the garage's walls and roof, fed back a little,
+// left and right crossed so it opens out round you. Smoothed, so walking out of the garage fades it
+volatile float roomWant = 0;
+float roomCur = 0;
+const int ECHO_N = 8192;                 // (more than the longest tap)
+float echoL[ECHO_N], echoR[ECHO_N]; int echoW = 0;
 void mix(int16_t* out, int frames) {
     static float buf[2048 * 2], rbuf[2048 * 2];
     if (frames > 2048) frames = 2048;
@@ -311,6 +317,25 @@ void mix(int16_t* out, int frames) {
             v.pos += rate;
             if (v.pos >= c.len) v.pos -= c.len;
         }
+    }
+    // the engines' room (setRoom): taps at ~31, ~53 and ~77 ms, the echo fed back at 0.5
+    {
+        float want = roomWant;
+        if (want > 0.001f || roomCur > 0.001f) {
+            const int D1 = 1367, D2 = 2337, D3 = 3396;   // samples at 44100 Hz
+            for (int i = 0; i < frames; i++) {
+                roomCur += (want - roomCur) * 0.0002f;
+                int w = echoW;
+                float eL = echoL[(w - D1 + ECHO_N) % ECHO_N] * 0.60f + echoR[(w - D2 + ECHO_N) % ECHO_N] * 0.42f + echoL[(w - D3 + ECHO_N) % ECHO_N] * 0.30f;
+                float eR = echoR[(w - D1 + ECHO_N) % ECHO_N] * 0.60f + echoL[(w - D2 + ECHO_N) % ECHO_N] * 0.42f + echoR[(w - D3 + ECHO_N) % ECHO_N] * 0.30f;
+                float inL = buf[i * 2], inR = buf[i * 2 + 1];
+                echoL[w] = inL + eL * 0.50f; echoR[w] = inR + eR * 0.50f;
+                echoW = (w + 1) % ECHO_N;
+                // (the dry engine a touch quieter in the room, so the echo adds body rather than just level)
+                float dry = 1.0f - 0.18f * roomCur;
+                buf[i * 2] = inL * dry + eL * roomCur; buf[i * 2 + 1] = inR * dry + eR * roomCur;
+            }
+        } else if (roomCur != 0) { roomCur = 0; memset(echoL, 0, sizeof echoL); memset(echoR, 0, sizeof echoR); }
     }
     // one-shots and loops (DATA/sfx: ADP1 files, packed in memory -- radio 11025 Hz, the rest 22050 Hz)
     mixBusy = 1;
@@ -547,6 +572,8 @@ void paddockSpeakers() {
     setSpeaker(2, 0.28f, 0.1f, 95.0f / 343, 0.45f);
     setSpeaker(3, 0.14f, -0.3f, 190.0f / 343, 0.7f);
 }
+void setRoom(float wet) { roomWant = wet < 0 ? 0 : (wet > 1 ? 1 : wet); }
+float roomLevel() { return roomWant; }
 void setMaster(float m) { master = m; }
 void setVolumes(float music, float engine, float sfx, float radio) { volMusic = music; volEngine = engine; volSfx = sfx; volRadio = radio; }
 

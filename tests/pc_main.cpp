@@ -382,6 +382,39 @@ int main(int argc, char** argv) {
         fprintf(stderr, "hqmenu: %s (%d bad)\n", bad ? "FAIL" : "ok", bad);
         return bad ? 1 : 0;
     }
+    if (mode == "garageroom") {
+        // garageroom: an engine at steady revs, heard in the open (room 0) and in the garage (setRoom 0.42):
+        // the room adds its echo (louder, and a sound that goes on after the engine stops), then fades out
+        int bad = 0;
+        auto check = [&](bool okc, const char* what) { printf("garageroom: %s %s\n", okc ? "ok  " : "FAIL", what); if (!okc) bad++; };
+        sound::musicFile(nullptr); sound::musicCut();
+        std::vector<int16_t> b(735 * 2);
+        auto level = [&](int frames60) {
+            double e = 0; int n = 0;
+            for (int f = 0; f < frames60; f++) { pc::mixFn(b.data(), 735); for (int16_t v : b) { e += (double)v * v; n++; } }
+            return sqrt(e / n);
+        };
+        auto tailAfterStop = [&]() {   // the engine off at once: what is still heard 30-60 ms later is the room
+            sound::setVoice(0, nullptr, 0, 0, 0, false, 1);
+            level(2); return level(2);
+        };
+        sound::setRoom(0);
+        sound::setVoice(0, &CARS[eraFirstCar(ERA_HYPER)], 9000, 0.6f, 0, false, 1);
+        level(60); double open = level(60);
+        double openTail = tailAfterStop();
+        sound::setRoom(0.42f);
+        sound::setVoice(0, &CARS[eraFirstCar(ERA_HYPER)], 9000, 0.6f, 0, false, 1);
+        level(120); double garage = level(60);
+        double tail = tailAfterStop();
+        printf("garageroom: open air %.0f (after it stops %.0f), in the garage %.0f (after it stops %.0f)\n", open, openTail, garage, tail);
+        check(tail > openTail * 3 && tail > garage * 0.05, "in the garage the engine rings on for a moment after it stops (the echo)");
+        sound::setRoom(0); level(200);
+        double quiet = level(30);
+        check(quiet < 5, "out of the garage, the echo dies away");
+        sound::silence();
+        if (bad) printf("garageroom: FAIL (%d bad)\n", bad); else printf("garageroom: ok\n");
+        return bad ? 1 : 0;
+    }
     if (mode == "duck") {
         // duck: an engine at steady revs, then a radio call; the engine's level before, during and after
         sound::musicFile(nullptr);
@@ -2265,10 +2298,16 @@ int main(int argc, char** argv) {
             g.walker.floorKind = -1;
             { Pad z{}; g.frame(1.0f / 30, z); }
             bool inside = g.walker.floorKind == FLOOR_HARD;
+            { Pad z{}; g.frame(1.0f / 30, z); }          // (the room follows the floor a frame later)
+            float echoIn = g.walker.echo, roomIn = sound::roomLevel();
             g.walker.place(g.walker.x, g.race.boxD + 1.0f, g.walker.camYaw);   // (out in the pit lane)
-            { Pad z{}; g.frame(1.0f / 30, z); }
+            { Pad z{}; g.frame(1.0f / 30, z); g.frame(1.0f / 30, z); }
             check(inside && g.walker.floorKind == FLOOR_TARMAC, "concrete in the garage, tarmac in the pit lane");
+            printf("footsteps: garage echo %.2f, engines' room %.2f; pit lane echo %.2f, room %.2f\n", echoIn, roomIn, g.walker.echo, sound::roomLevel());
+            check(echoIn > 0.3f && g.walker.echo == 0, "the garage's walls echo the steps; the pit lane doesn't");
+            check(roomIn > 0.3f && sound::roomLevel() > 0 && sound::roomLevel() < roomIn, "the engines echo in the garage, a little in the pit lane");
             g.leaveRace();
+            check(sound::roomLevel() == 0, "leaving the circuit: no room");
         }
         if (bad) printf("footsteps: FAIL (%d bad)\n", bad); else printf("footsteps: ok\n");
         return bad ? 1 : 0;

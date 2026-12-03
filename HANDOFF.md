@@ -377,6 +377,14 @@ Quick wins if you want a tiny commit: stairs have no footstep sound; the PC wind
   pit wall STINT row (menu.cpp) and the TV panel (`drawManage`).
 - **R&D carry-over**: projects were never lost at season end; `Career::rdCarryRound()` feeds the R&D page and
   the hub's season-over line. Test `rdcarry`.
+- **3 Dec, night**: the Vita freeze's cause was `drawWalkHall` never calling `finishFrame`; `Game::frame` now
+  ends any frame a screen left open (`gfx::frameOpen()`, `framesRescued`, logged). Test `frameends`.
+  **Pit glow**: `Renderer::drawPitGlow` (called from `drawBeam`, so every view): two puff pools per garage at
+  night. **PC sky bug**: desktop `drawWorld` keeps a VBO per vertex pointer; anything rebuilt in place must call
+  `gfx::flushCache` first -- the sky dome and the horizon did not, so the sky stayed day-blue. Test `pitglow`
+  (run it on `emr_gl` too: only there does the sky check bite). **Pace on the radio**: `mgrRadio(c, 0)` queues
+  `16_pace_push/save/normal` (group `pace` in make_radio.py; the clips need the user's ElevenLabs mp3).
+  **Season review** has two tabs (`reviewTab`, LEFT/RIGHT): the season (standings, rival) then R&D.
 - **The welcome line** says "the stairs are on your right" (re-recorded in the same ElevenLabs voice;
   `tools/radio/make_hq_voice.py`).
 

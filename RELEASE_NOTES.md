@@ -14,6 +14,15 @@ Your saves, settings and photos are in `uma0:data/EMRHD/` (or `ux0:data/EMRHD/` 
 On the PC edition they are in `%APPDATA%\CODE4\EMRHD\`.
 
 ### In this version
+- Fixed: the PS Vita could freeze when a screen never finished its frame (it was the old stairs); every
+  screen is now checked each frame and finished for it if needed, and the debug log notes which one
+- Night pit stops: each garage's lights spill a warm pool over its floor and the pit box in front
+  (PC and Vita)
+- Fixed (PC edition): the sky stayed daytime blue at night; it now darkens with the clock
+- Team manager: the engineer says the pace order on the radio too (push / save fuel / normal pace)
+  once the voice clips are added
+- Career: the season review opens on the season (the class's final standings with you and your rival
+  marked, your wins, podiums and poles, and the rival's result and head to head); LEFT/RIGHT for R&D
 - Fixed: a car could stop just short of its pit box and sit there at 0 km/h for the rest of the race
   (any car, AI ones too)
 - Pit garage echo: footsteps echo inside the garage, and the engines ring with a concrete-room echo in the

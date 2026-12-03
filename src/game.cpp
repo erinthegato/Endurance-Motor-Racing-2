@@ -1961,7 +1961,7 @@ void Game::updateOptions(const Pad& p, int dx, int dy, bool ok, bool back) {
         }
         return;
     }
-    int ids[16]; int nRows = optRows(ids);
+    int ids[24]; int nRows = optRows(ids);
     sel = (sel + dy + nRows) % nRows;
     int id = ids[sel];
     if (back || (ok && id == 16)) { cfg.save(); sel = optCat; optCat = -1; return; }
@@ -1979,6 +1979,12 @@ void Game::updateOptions(const Pad& p, int dx, int dy, bool ok, bool back) {
     if ((dx || ok) && id == 23) { cfg.rumble = !cfg.rumble; cfg.save(); return; }
     if ((dx || ok) && id == 24) { cfg.proximity = !cfg.proximity; cfg.save(); return; }
     if (ok && !dx && id == 30) { cfg.lamps = !cfg.lamps; cfg.apply(autoLevel); cfg.save(); return; }
+    if ((dx || ok) && id >= 33 && id <= 36) {     // shadows, side mirrors, ground detail, lit scenery
+        bool* b = id == 33 ? &cfg.shadows : id == 34 ? &cfg.sideMirrors : id == 35 ? &cfg.groundDetail : &cfg.litScenery;
+        *b = !*b;
+        if (cfg.preset == 4 && *b) { snprintf(note, sizeof note, "Potato keeps it off: choose another Optimisation level"); noteT = 2.5f; }
+        cfg.apply(autoLevel); cfg.save(); return;
+    }
     if (ok && !dx && id == 32) { cfg.debugLog = !cfg.debugLog; dlog::note("debug log %s", cfg.debugLog ? "on" : "off"); cfg.save(); return; }
     if (dx) {
         auto step = [&](int& v, int lo, int hi) { v += dx; if (v < lo) v = lo; if (v > hi) v = hi; };
@@ -2036,7 +2042,7 @@ void Game::updateMusic(const Pad& p, int dy, bool ok, bool back) {
     int n = sound::musicCount();
     if (back || pressed(p, &Pad::start)) {
         cfg.save(); screen = SCR_OPTIONS;
-        int ids[16]; int nr = optRows(ids); for (int k = 0; k < nr; k++) if (ids[k] == 27) sel = k;
+        int ids[24]; int nr = optRows(ids); for (int k = 0; k < nr; k++) if (ids[k] == 27) sel = k;
         return;
     }
     if (n <= 0) return;
@@ -2059,7 +2065,12 @@ void Game::updateMusic(const Pad& p, int dy, bool ok, bool back) {
 int Game::optRows(int* ids) const {
     int n = 0;
     if (optCat == OC_SOUND) { for (int i = 0; i <= 4; i++) ids[n++] = i; ids[n++] = 29; ids[n++] = 27; ids[n++] = 25; ids[n++] = 20; ids[n++] = 28; }
-    if (optCat == OC_DISPLAY) { for (int i = 5; i <= 12; i++) ids[n++] = i; ids[n++] = 30; ids[n++] = 31; ids[n++] = 32; }
+    if (optCat == OC_DISPLAY) {
+        for (int i = 5; i <= 12; i++) ids[n++] = i;
+        ids[n++] = 30;
+        if (gfx::pcGlass()) for (int i = 33; i <= 36; i++) ids[n++] = i;   // shadows, side mirrors, ground, lit scenery (the PC, the PS3)
+        ids[n++] = 31; ids[n++] = 32;
+    }
     if (optCat == OC_CAMERA) { ids[n++] = 13; ids[n++] = 14; ids[n++] = 22; ids[n++] = 23; ids[n++] = 26; ids[n++] = 21; ids[n++] = 24; ids[n++] = 17; ids[n++] = 18; if (gfx::highDetail()) ids[n++] = 19; }
     ids[n++] = 16;   // Back
     return n;

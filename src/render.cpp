@@ -736,6 +736,7 @@ static gfx::Lighting sceneLight(const Race& r) {
         }
         L.ambientKeep = keep;
     }
+    L.litModels = perf.litScenery;              // (Settings > Display > Lit scenery)
     return L;
 }
 
@@ -1044,7 +1045,7 @@ void Renderer::drawGlassQueue() {
 void Renderer::drawSideMirrors(const Race& r, const Car& me, const Camera& view, bool cockpit) {
     mirrorsLive = false;
     int idx = (int)(me.def - CARS);
-    if (!gfx::pcGlass() || !carLoaded[idx] || perf.potato) return;
+    if (!gfx::pcGlass() || !carLoaded[idx] || perf.potato || !perf.sideMirrors) return;
     const Model& m = carModel[idx];
     if (!m.mirrorCount) return;
     V3 head = cockpit ? view.eye : me.pos + me.up * 1.0f + me.fwd * m.cabX;
@@ -1126,7 +1127,8 @@ void Renderer::drawScene(const Race& r, const Camera& cam, bool hidePlayer) {
     gfx::setLighting(glassLight);
     gfx::setEye(cam.eye);
     pickShownCars(r, cam);                       // (Settings > Cars shown: before the shadows, which skip the hidden ones too)
-    if (!sceneLite && !sceneSide && !perf.potato) drawShadows(r, cam);      // (the mirrors use the main view's; potato: none)
+    if (!sceneLite && !sceneSide && !perf.potato && perf.shadows) drawShadows(r, cam);      // (the mirrors use the main view's; potato / Shadows off: none)
+    else if (!sceneLite && !sceneSide) shadowsLive = false;                              // (switched off: none from an earlier frame)
     glassQueue.clear();
     gfx::setLit(true);
     gfx::setMaterial(0.08f, 12);
@@ -1152,7 +1154,7 @@ void Renderer::drawScene(const Race& r, const Camera& cam, bool hidePlayer) {
         int m = ORDER[oi];
         if (sceneLite && (m == MAT_TERRAIN || m == MAT_GRAVEL || m == MAT_LINE)) continue;
         // (the PC) the ground's fine grain and the road's sheen: drier asphalt is satin, wet is a mirror
-        gfx::setSurface(m == MAT_ROAD ? gfx::SURF_ROAD : (m == MAT_GRASS || m == MAT_TERRAIN) ? gfx::SURF_GRASS :
+        if (!perf.ground) gfx::setSurface(gfx::SURF_NONE); else gfx::setSurface(m == MAT_ROAD ? gfx::SURF_ROAD : (m == MAT_GRASS || m == MAT_TERRAIN) ? gfx::SURF_GRASS :
                         m == MAT_GRAVEL ? (t.desert ? gfx::SURF_GRASS : gfx::SURF_GRAVEL) : m == MAT_KERB ? gfx::SURF_KERB : gfx::SURF_NONE);
         if (m == MAT_ROAD) gfx::setMaterial(0.10f + r.rain * 0.8f, 24 + r.rain * 160);
         else gfx::setMaterial(0.08f, 12);
@@ -2284,6 +2286,7 @@ void Renderer::drawCarShowroom(int idx, float angle, float x0, float y0, float w
     L.ground[0] = L.ground[1] = L.ground[2] = 0.18f;
     L.zenith[0] = 0.92f; L.zenith[1] = 0.93f; L.zenith[2] = 0.96f;
     L.shadows = false;
+    L.litModels = perf.litScenery;
     gfx::setEye(V3(0, 0, 0));
     gfx::setLighting(L); glassLight = L;
     gfx::setLit(true);

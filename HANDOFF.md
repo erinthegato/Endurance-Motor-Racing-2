@@ -231,6 +231,10 @@ Both are handled in `src/platform_vita.cpp` (`saveDir`, `packRoot`).
   sheen -- wet from the road's material). Noise from a 64 x 64 tiling picture (`noiseTex`), not maths.
 - The PC set's models with normals (`attachNormals`, 'EMN1') are drawn lit by the cars' programs
   (`drawLitModel` / `litSetup`), the baked sun taken out of their colours (the PC's `litVboFor`).
+- Settings > Display (PC and PS3, rows 33-36 when `gfx::pcGlass()`): Shadows, Side mirrors, Ground detail,
+  Lit scenery -> `perf.shadows / sideMirrors / ground / litScenery` (all off with Potato); lit scenery
+  reaches the platforms as `Lighting::litModels`. Saved as settings.cfg's last line `gfx a b c d`
+  (test `gfxsettings`). Settings lists past 12 rows scroll. The cars' shadows: 5 taps (`sunVis5`).
 - Remote Play: `PARAM.SFO` `ATTRIBUTE` 128 (Vita, 852 x 480), set in `ps3/Makefile` (`REMOTE_PLAY`).
 - Controls: L1 / R1 brake / throttle (as on the Vita); L2 / R2 analogue brake / throttle (pressure).
 - **Not run on a PS3 or in RPCS3 yet.** Build locally: ps3toolchain tarball (see the CI job) + `libCg.so`

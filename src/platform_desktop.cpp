@@ -1059,7 +1059,7 @@ void setDepthWrite(bool on) { depthWriteWanted = on; glDepthMask(on ? GL_TRUE : 
 void drawModel(const ModelVertex* v, int count, const M4& model) {
     if (count <= 0) return;
     enter3D();
-    if (const int8_t* n = normalsFor(v, count))
+    if (const int8_t* n = light.litModels ? normalsFor(v, count) : nullptr)     // (Settings > Display > Lit scenery)
         if (useLit(true))
             if (GLuint id = litVboFor(v, count, n)) { setModel(model); drawLitVbo(id, count); static int c = 0; if (getenv("EMR_LITLOG") && c++ % 200 == 0) sys::log("lit draw %d (%d verts)\n", c, count); return; }
     useLit(false);

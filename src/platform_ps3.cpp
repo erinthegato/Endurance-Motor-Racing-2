@@ -11,7 +11,8 @@
 //    pixel on the world and the cars. The beam's frame is worked out here once per lamp (lampFrame);
 //  * the sun's shadows (world_sh, mesh_sh; the PC's): what stands up near the camera is drawn as seen from
 //    the sun into a 2048 x 2048 depth picture (beginShadow / endShadow); the RSX compares against it
-//    itself when the world and the cars are drawn, blending four texels (soft edges);
+//    itself when the world and the cars are drawn, blending four texels (soft edges; the cars and the
+//    lit models take five such looks, as the PC does);
 //  * the ground's detail (world_gnd, world_road; the PC's look): big soft patches, fine grain up close,
 //    dry patches in the grass, the road's sheen (satin dry, a blurred mirror wet) -- from a small tiling
 //    noise picture read at several sizes (setSurface says which ground is being drawn);
@@ -254,7 +255,7 @@ bool mirrorPass = false;
 float mSaved[4];
 // the lighting (the Vita's numbers): the time of day on the baked circuit, the grade, the sun and sky
 float litTint[4] = {1, 1, 1, 1};
-bool litOn = false, lampsWanted = true;
+bool litOn = false, lampsWanted = true, litModelsOn = true;
 const float GRADE[4] = {0.32f, 1.14f, 0, 0}, NO_GRADE[4] = {0, 1, 0, 0}, NO_TINT[4] = {1, 1, 1, 1};
 float litSun[4] = {0.45f, 0.35f, 0.82f, 0}, litSunCol[4] = {0.6f, 0.58f, 0.52f, 0}, litSky[4] = {0.66f, 0.72f, 0.82f, 0};
 float litGround[4] = {0.40f, 0.40f, 0.38f, 0}, litZenith[4] = {0.47f, 0.67f, 0.90f, 0}, litMat[4] = {0.08f, 12, 0, 0};
@@ -1044,6 +1045,7 @@ void setLighting(const Lighting& l) {
         shadeTint[i] = ta * keep;
     }
     lightShadows = l.shadows;
+    litModelsOn = l.litModels;
     lampsN = l.lamps < 2 ? l.lamps : 2;
     for (int i = 0; i < 2; i++)
         for (int j = 0; j < 3; j++) {
@@ -1281,7 +1283,10 @@ static bool litSetup(const M4& model, const GpuTex* gt, u32 off, u32 loc) {
         for (int i = 0; i < 2; i++) lampFrame(lampW[i][0], lampW[i][1], i < lampsN ? lampW[i][1][3] : 0, up, L[i]);
         memcpy(v[7], L[0], 64); memcpy(v[11], L[1], 64);
         ok = useFp(fMeshLamp, v, tx);
-    } else ok = useFp(sh ? fMeshSh : fMesh, v, tx);
+    } else {
+        v[7][0] = 1.0f / SHADOW_N; v[7][1] = v[7][2] = v[7][3] = 0;     // (mesh_sh: one texel, its five taps)
+        ok = useFp(sh ? fMeshSh : fMesh, v, tx);
+    }
     if (!ok) return false;
     const u32 S = sizeof(PsMeshVertex);
     rsxBindVertexArrayAttrib(ctx, GCM_VERTEX_ATTRIB_POS, 0, off + offsetof(PsMeshVertex, x), S, 3, GCM_VERTEX_DATA_TYPE_F32, loc);
@@ -1302,7 +1307,7 @@ void drawMesh(int mesh, int tex, int first, int count, const M4& model) {
 // a PC-set model with its normals, lit (the PC: the lit program when the model has normals, and either
 // not blended or the see-through glass). Static models only (frame memory has no normals attached)
 static bool drawLitModel(const ModelVertex* v, int count, const M4& model) {
-    if (!litOn || in2D || shadowPass || (blendOn && !glassOn) || inArena(v)) return false;
+    if (!litOn || !litModelsOn || in2D || shadowPass || (blendOn && !glassOn) || inArena(v)) return false;
     const int8_t* n = normalsFor(v, count);
     if (!n) return false;
     u32 off;
@@ -1458,7 +1463,7 @@ bool init() {
     glassProgs = loadFp(fMeshGlass, mesh_glass_fpo, "mesh_glass", {"fog", "sun", "sunCol", "sky", "ground", "zenith", "mat"});
     shadowProgs = loadFp(fShadow, shadow_fpo, "shadow", {}) &&
                   loadFp(fWorldSh, world_sh_fpo, "world_sh", {"fog", "grade", "tint", "shade"}) &&
-                  loadFp(fMeshSh, mesh_sh_fpo, "mesh_sh", {"fog", "sun", "sunCol", "sky", "ground", "zenith", "mat"}) &&
+                  loadFp(fMeshSh, mesh_sh_fpo, "mesh_sh", {"fog", "sun", "sunCol", "sky", "ground", "zenith", "mat", "shTex"}) &&
                   fWorldSh.shadowUnit >= 0 && fMeshSh.shadowUnit >= 0 && vWorld.shm && vMesh.shm;
     fpRing = (u8*)vramAlloc(2 * FP_RING_HALF, 64, "program ring");
     if (!fpRing) return false;

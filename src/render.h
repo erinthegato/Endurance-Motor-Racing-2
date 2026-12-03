@@ -11,7 +11,8 @@ enum CamMode { CAM_CHASE = 0, CAM_FAR, CAM_COCKPIT, CAM_COUNT, CAM_TV = 10 };
 // performance options (settings menu)
 // potato: the lowest of everything (Settings > Optimisation > Potato) -- the other cars at their plainest
 // level, no shadows, no smoke or sparks, no mirror, a plain sky, a short view and only the near scenery
-struct Perf { float distance = 1; float lodBias = 1; bool scenery = true; bool effects = true; bool potato = false; };
+struct Perf { float distance = 1; float lodBias = 1; bool scenery = true; bool effects = true; bool potato = false;
+              bool shadows = true, sideMirrors = true, ground = true, litScenery = true; };   // (Settings > Display; off with Potato)
 extern Perf perf;
 
 struct Camera { V3 eye, fwd, up; float fov = 60; };

@@ -33,6 +33,7 @@ float4 main
 #ifdef MESH_SHADOW
 	float3 vS   : TEXCOORD3,
 	uniform sampler2D shadowMap,
+	uniform float4 shTex,           // x: one texel of the shadow map
 #endif
 	uniform sampler2D tex,
 	uniform float4 fog,
@@ -55,7 +56,7 @@ float4 main
 	float3 amb = lerp(ground.rgb, sky.rgb, N.z * 0.5f + 0.5f);
 	float d = max(dot(N, sun.xyz), 0.0f);
 #ifdef MESH_SHADOW
-	d *= sunVis(shadowMap, vS);
+	d *= sunVis5(shadowMap, vS, shTex.x);      // (five taps: soft edges on the paint)
 #endif
 	float3 H = normalize(sun.xyz + V);
 	float s = d > 0.0f ? pow(max(dot(N, H), 0.0001f), mat.y) * mat.x * (mat.y + 8.0f) / 40.0f : 0.0f;

@@ -51,6 +51,11 @@ struct Config {
     int carsShown = 10;
 #endif
     bool debugLog = false;   // Settings > Display > Debug log: log.txt notes the frame rate, the lighting and each session
+    // Settings > Display (the PC and the PS3, where the GPU does them; Potato turns them all off):
+    bool shadows = true;     // the sun's shadows
+    bool sideMirrors = true; // the side mirrors' live pictures
+    bool groundDetail = true;// the ground's patches and grain, the road's sheen (wet in the rain)
+    bool litScenery = true;  // the PC set's models with normals lit by the sun and the headlights (off: their baked look)
     int steps = 7;           // Settings > Sound > Footsteps: the footsteps on foot and the stairs' steps, 0..10 (7: as made)
     bool hudOn(int id) const { return id == HUD_MIRROR ? mirror : (hud[id].on < 0 ? hudDefaultOn(id) : hud[id].on != 0); }
     void resetHud() { for (HudElem& e : hud) e = HudElem(); mirror = true; }

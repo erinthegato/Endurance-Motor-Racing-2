@@ -165,6 +165,32 @@ static int dxtCheck(const char* outdir) {
     return bad || !checked ? 1 : 0;
 }
 
+// gfxsettings: Settings > Display's shadows / side mirrors / ground detail / lit scenery are saved and read
+// back (settings.cfg's last, optional line), reach the renderer's flags, and Potato turns them all off.
+// (settings.cfg is put back as it was)
+static int gfxSettingsCheck() {
+    std::string keep;
+    { FILE* f = fopen("settings.cfg", "rb"); if (f) { char b[4096]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) keep.append(b, n); fclose(f); } }
+    int bad = 0;
+    Config a;
+    a.shadows = false; a.sideMirrors = true; a.groundDetail = false; a.litScenery = true;
+    a.save();
+    Config b; b.shadows = b.groundDetail = true; b.sideMirrors = b.litScenery = false;
+    b.load();
+    if (b.shadows || !b.sideMirrors || b.groundDetail || !b.litScenery) { printf("gfxsettings: read back wrong (%d %d %d %d)\n", b.shadows, b.sideMirrors, b.groundDetail, b.litScenery); bad++; }
+    b.setPreset(0); b.apply(0);
+    if (perf.shadows || !perf.sideMirrors || perf.ground || !perf.litScenery) { printf("gfxsettings: flags wrong\n"); bad++; }
+    b.shadows = b.sideMirrors = b.groundDetail = b.litScenery = true;
+    b.setPreset(4); b.apply(0);
+    if (perf.shadows || perf.sideMirrors || perf.ground || perf.litScenery) { printf("gfxsettings: Potato left one on\n"); bad++; }
+    b.setPreset(0); b.apply(0);
+    if (!perf.shadows || !perf.sideMirrors || !perf.ground || !perf.litScenery) { printf("gfxsettings: Quality left one off\n"); bad++; }
+    if (keep.empty()) remove("settings.cfg");
+    else { FILE* f = fopen("settings.cfg", "wb"); if (f) { fwrite(keep.data(), 1, keep.size(), f); fclose(f); } }
+    printf("gfxsettings: %s\n", bad ? "FAILED" : "ok");
+    return bad ? 1 : 0;
+}
+
 int main(int argc, char** argv) {
     if (argc < 3) { fprintf(stderr, "usage: see source\n"); return 1; }
     sys::init();
@@ -176,6 +202,7 @@ int main(int argc, char** argv) {
     g.asyncLoad = mode == "loading";   // (the tests load a session at once; "loading" tries the slideshow)
     double bootInit = sys::timeSec() - bootT0; long bootFiles = sys::filesRead - bootF0, bootBytes = sys::bytesRead - bootB0;
     if (mode == "swapcheck") return swapCheck(argc, argv);
+    if (mode == "gfxsettings") return gfxSettingsCheck();
     if (mode == "dxtcheck") { mkdir(argv[2], 0755); return dxtCheck(argv[2]); }
     if (mode == "boottime") {
         // boottime: power-on to the menu as the game does it -- the start-up (fonts, sounds, common models),

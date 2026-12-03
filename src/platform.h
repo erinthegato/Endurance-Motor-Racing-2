@@ -108,6 +108,7 @@ struct Lighting {
     float worldB[3] = {0, 0, 0};                 //   + this where the sun reaches (its part)
     float zenith[3] = {0.47f, 0.67f, 0.90f};     // the sky overhead (what shiny things reflect)
     bool shadows = true;                         // use the sun's shadow map (not in the showroom)
+    bool litModels = true;                       // light the models that brought normals (Settings > Display > Lit scenery)
     // headlights (realLight() only): up to LAMPS lamps lighting what is in front of them. Positions are
     // relative to the camera (as the scene is drawn), directions unit vectors, k how bright (0: off)
     float ambientKeep = 1;                       // the share of the sky's light the night leaves (1 by day)

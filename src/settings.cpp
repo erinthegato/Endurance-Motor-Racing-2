@@ -71,6 +71,8 @@ void Config::apply(int autoLevel) const {
     perf.potato = preset == 4;
     CarMesh::smallTex = perf.potato;   // (takes effect as the cars next load)
     if (perf.potato) { perf.distance = POTATO_DIST; perf.lodBias = 0.5f; perf.scenery = false; perf.effects = false; }
+    perf.shadows = shadows && !perf.potato; perf.sideMirrors = sideMirrors && !perf.potato;
+    perf.ground = groundDetail && !perf.potato; perf.litScenery = litScenery && !perf.potato;
     gfx::setSync(vsync, fps == 1 ? 2 : 1);
     // the terrain mesh (built when a circuit loads): coarser with the near draw distance (Performance)
 #ifdef PLATFORM_DESKTOP
@@ -115,6 +117,7 @@ void Config::save() const {
         for (const HudElem& e : hudSlot[k]) fprintf(f, " %d %d %d %d", e.on, e.dx, e.dy, e.pct);
         fprintf(f, "\n");
     }
+    fprintf(f, "gfx %d %d %d %d\n", (int)shadows, (int)sideMirrors, (int)groundDetail, (int)litScenery);   // (optional, last)
     fclose(f);
 }
 
@@ -231,6 +234,10 @@ bool Config::loadFile(const char* path) {
             c.hudSlot[k][i] = e;
         }
         c.slotMirror[k] = mir != 0; c.slotSaved[k] = true;
+    }
+    {   // (optional line, last) shadows, side mirrors, ground detail, lit scenery: on in older files
+        int a = 1, b = 1, g = 1, l = 1;
+        if (ok && fscanf(f, "\ngfx %d %d %d %d", &a, &b, &g, &l) == 4) { c.shadows = a != 0; c.sideMirrors = b != 0; c.groundDetail = g != 0; c.litScenery = l != 0; }
     }
 
     fclose(f);

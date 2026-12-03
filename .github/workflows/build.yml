@@ -237,6 +237,10 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=0
         run: ./emr_test_asan dxtcheck shots 2>/dev/null | tail -4
+      - name: Settings > Display's shadows, side mirrors, ground detail and lit scenery (saved, read back, Potato)
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+        run: ./emr_test_asan gfxsettings x 2>/dev/null | tail -3
       - name: Menus
         env:
           ASAN_OPTIONS: detect_leaks=0

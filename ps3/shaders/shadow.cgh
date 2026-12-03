@@ -8,3 +8,17 @@ float sunVis(sampler2D sm, float3 s)
 	float v = tex2Dproj(sm, float4(s.xy, s.z, 1.0f)).x;
 	return (edge >= 1.0f || s.z >= 1.0f) ? 1.0f : lerp(v, 1.0f, smoothstep(0.8f, 1.0f, edge));
 }
+// the same, softer (the PC's five taps on the cars and the lit models): the middle counted twice and four
+// round it, 1.5 texels out on the diagonals (t: one texel, 1 / the map's size). Each tap is the RSX's
+// own four-texel blend, so the edge is ~5 texels (~22 cm) of smooth fall-off
+float sunVis5(sampler2D sm, float3 s, float t)
+{
+	float edge = max(abs(s.x - 0.5f), abs(s.y - 0.5f)) * 2.0f;
+	float o = t * 1.5f;
+	float v = tex2Dproj(sm, float4(s.xy, s.z, 1.0f)).x * 2.0f;
+	v += tex2Dproj(sm, float4(s.x - o, s.y - o, s.z, 1.0f)).x;
+	v += tex2Dproj(sm, float4(s.x + o, s.y - o, s.z, 1.0f)).x;
+	v += tex2Dproj(sm, float4(s.x - o, s.y + o, s.z, 1.0f)).x;
+	v += tex2Dproj(sm, float4(s.x + o, s.y + o, s.z, 1.0f)).x;
+	return (edge >= 1.0f || s.z >= 1.0f) ? 1.0f : lerp(v / 6.0f, 1.0f, smoothstep(0.8f, 1.0f, edge));
+}

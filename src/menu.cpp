@@ -1355,7 +1355,7 @@ void Game::screenOptions(Panel& P) {
     header(P, "SETTINGS");
     static const char* PRESET[5] = {"Quality", "Balanced", "Performance", "Custom", "Potato"};
     static const char* DISTN[3] = {"Far", "Medium", "Near"};
-    char v[33][56];
+    char v[37][56];
     auto vol = [](char* o, const char* name, int x) {
         char bar[12]; for (int i = 0; i < 10; i++) bar[i] = i < x ? '|' : '.'; bar[10] = 0;
         snprintf(o, 56, "%-9s < %s >  %d", name, bar, x);
@@ -1394,6 +1394,11 @@ void Game::screenOptions(Panel& P) {
     if (cfg.carsShown > 0) snprintf(v[31], 56, "Cars shown:  < Nearest %d >", cfg.carsShown);
     else snprintf(v[31], 56, "Cars shown:  < All >");
     snprintf(v[32], 56, "Debug log:  < %s >", cfg.debugLog ? "On" : "Off");
+    {   const bool pot = cfg.preset == 4;           // (Potato turns these off whatever they say)
+        snprintf(v[33], 56, "Shadows:  < %s >", pot ? "Off (Potato)" : cfg.shadows ? "On" : "Off");
+        snprintf(v[34], 56, "Side mirrors:  < %s >", pot ? "Off (Potato)" : cfg.sideMirrors ? "Live" : "Off");
+        snprintf(v[35], 56, "Ground detail:  < %s >", pot ? "Off (Potato)" : cfg.groundDetail ? "On" : "Off");
+        snprintf(v[36], 56, "Lit scenery:  < %s >", pot ? "Off (Potato)" : cfg.litScenery ? "On" : "Off"); }
     if (optCat < 0) {
         // the categories
         static const char* SUB[OPT_CATS] = {"Volumes, music, the engineer on a bad day, captions",
@@ -1417,14 +1422,20 @@ void Game::screenOptions(Panel& P) {
         P.textC(240, 255, resetAsk ? "" : "X open     O back", DIM, 0.7f);
         return;
     }
-    int ids[16]; int n = optRows(ids);
+    int ids[24]; int n = optRows(ids);
     P.text(20, 40, OPT_CAT_NAME[optCat], ACC, 0.7f);
-    // (a long list -- Display has twelve rows -- sits a little tighter so the tip line stays clear)
+    // (a long list -- Display has twelve rows -- sits a little tighter so the tip line stays clear;
+    // past twelve it scrolls, the chosen row kept in view, arrows where there is more)
     const bool tight = n > 9;
     const float y0 = tight ? 50 : 56, step = tight ? 15.5f : 19, rs = tight ? 0.74f : 0.82f;
-    for (int k = 0; k < n; k++) {
+    const int VIS = 12;
+    int top = 0;
+    if (n > VIS) { top = sel - VIS / 2; if (top < 0) top = 0; if (top > n - VIS) top = n - VIS; }
+    if (top > 0) P.text(446, y0, "^", DIM, 0.7f);
+    if (n > VIS && top + VIS < n) P.text(446, y0 + (VIS - 1) * step, "v", DIM, 0.7f);
+    for (int k = top; k < n && k < top + VIS; k++) {
         int i = ids[k];
-        float y = y0 + k * step + (i == 16 ? 6 : 0);
+        float y = y0 + (k - top) * step + (i == 16 ? 6 : 0);
         if (k == sel) P.fill(40, y - 2, 400, step - 2, RGBA(255, 150, 40, 230));
         P.text(52, y, v[i], k == sel ? INK : ((i == 18 && cfg.hideWheel) ? DIM : WHITE), rs);
     }
@@ -1444,6 +1455,12 @@ void Game::screenOptions(Panel& P) {
         P.textC(240, tipY, "Real light: dark nights, headlights light the road. Classic: the old night", DIM, 0.6f);
     if (n > 0 && sel >= 0 && sel < n && ids[sel] == 31)
         P.textC(240, tipY, "Fewer cars drawn, more frames: the others appear as they come near", DIM, 0.6f);
+    {   static const char* GTIP[4] = {"The sun's shadows: cars, walls, trees and buildings. Off: more frames",
+            "The side mirrors show what is behind, live. Off: more frames",
+            "The ground's patches and grain, the road's sheen (a mirror in the rain)",
+            "Buildings and props lit by the sun and your headlights. Off: their painted-on light"};
+        if (n > 0 && sel >= 0 && sel < n && ids[sel] >= 33 && ids[sel] <= 36)
+            P.textC(240, tipY, noteT > 0 ? note : GTIP[ids[sel] - 33], noteT > 0 ? GOLD : DIM, 0.6f); }
     if (n > 0 && sel >= 0 && sel < n && ids[sel] == 32)
         P.textC(240, tipY, "Writes log.txt (frame rate, lighting, each session) to send if something goes wrong", DIM, 0.6f);
     P.textC(240, 255, "LEFT/RIGHT change     X select     O back", DIM, 0.75f);

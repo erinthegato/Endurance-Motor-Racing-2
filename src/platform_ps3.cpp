@@ -12,6 +12,11 @@
 //  * the sun's shadows (world_sh, mesh_sh; the PC's): what stands up near the camera is drawn as seen from
 //    the sun into a 2048 x 2048 depth picture (beginShadow / endShadow); the RSX compares against it
 //    itself when the world and the cars are drawn, blending four texels (soft edges);
+//  * the ground's detail (world_gnd, world_road; the PC's look): big soft patches, fine grain up close,
+//    dry patches in the grass, the road's sheen (satin dry, a blurred mirror wet) -- from a small tiling
+//    noise picture read at several sizes (setSurface says which ground is being drawn);
+//  * the PC set's models with normals ('EMN1', attachNormals) are lit like the Blender cars (the sun, the
+//    sky, the shadows, the headlights), the sun baked into their colours taken back out first;
 //  * the side mirrors and the glass (the PC's): each mirror's view is drawn into its own picture
 //    (beginMirrorView) and put on the mirror's glass; the Blender cars' glass is see-through (mesh_glass),
 //    the cabin drawn inside;
@@ -41,6 +46,7 @@
 #include <unistd.h>
 #include <vector>
 #include <unordered_map>
+#include <map>
 #include <string>
 #include <zlib.h>
 
@@ -71,6 +77,11 @@
 #include "mesh_sh_fpo.h"
 #include "mesh_glass_fpo.h"
 #include "shadow_fpo.h"
+#include "world_gnd_fpo.h"
+#include "world_gnd_sh_fpo.h"
+#include "world_gnd_lamp_fpo.h"
+#include "world_road_fpo.h"
+#include "world_road_sh_fpo.h"
 
 SYS_PROCESS_PARAM(1001, 0x100000);
 
@@ -158,19 +169,23 @@ void* vramAlloc(u32 bytes, u32 align, const char* what) {
 // ---- the programs
 struct VProg {
     rsxVertexProgram* vp = nullptr; void* ucode = nullptr;
-    rsxProgramConst *mvp = nullptr, *mv = nullptr, *model = nullptr, *prm = nullptr, *shm = nullptr;
+    rsxProgramConst *mvp = nullptr, *mv = nullptr, *model = nullptr, *prm = nullptr, *shm = nullptr, *eyeOff = nullptr;
 };
 // a fragment program and the names of its float4 constants, in the order draw() passes their values
 const int FP_MAX_CONST = 20;
 struct FProg {
     const char* name = "";
     rsxFragmentProgram* fp = nullptr; void* ucode = nullptr; u32 size = 0;
-    int texUnit = 0, shadowUnit = -1;   // (-1: no shadow map)
-    int nConst = 0; rsxProgramConst* c[FP_MAX_CONST] = {};
+    int texUnit = 0, shadowUnit = -1, noiseUnit = -1;   // (-1: not read)
+    int nConst = 0; rsxProgramConst* c[FP_MAX_CONST] = {}; const char* cn[FP_MAX_CONST] = {};
 };
+// the PS3's vertex layout for lit things (the Blender cars, the PC set's models with normals): 36 bytes
+// (the RSX has no signed-byte attribute for the normal)
+struct PsMeshVertex { float x, y, z; float nx, ny, nz; u8 r, g, b, a; float u, v; };
 VProg vWorld, vMesh;
 FProg fWorld, fWorldLamp, fMesh, fMeshLamp, fWorldSh, fMeshSh, fMeshGlass, fShadow;
-bool shadowProgs = false, glassProgs = false;
+FProg fGnd, fGndSh, fGndLamp, fRoad, fRoadSh;      // the ground's detail
+bool shadowProgs = false, glassProgs = false, groundProgs = false;
 const VProg* curVp = nullptr;
 bool lampsReady = false;          // the lamp programs are there (they always are on the PS3: built offline)
 
@@ -221,6 +236,7 @@ float vpX = 0, vpY = 0, vpW = 0, vpH = 0;       // the 3D viewport in screen pix
 float t2x = 0, t2y = 0, t2s = 1;                // set2DTransform
 u32 surfW = 1280, surfH = 720;                  // the picture being drawn into (the screen, a mirror, the shadow map)
 bool glassOn = false;                           // setGlass
+int surfKind = 0;                               // setSurface: 0 none, 1 road, 2 grass / earth, 3 gravel, 4 kerb
 // ---- the sun's shadows
 const u32 SHADOW_N = 2048;                      // ~9 cm a texel over the PC's 180 m square
 void* shadowBuf = nullptr; u32 shadowOff = 0;
@@ -258,7 +274,7 @@ const float LAMP_WORLD_K = 0.7f;   // (the world's colours are lit as they are, 
 
 // ---- textures
 struct GpuTex { void* mem = nullptr; gcmTexture t; int levels = 1; int kb = 0; bool opaque = true; bool low = false; };
-GpuTex whiteTex;
+GpuTex whiteTex, noiseTex;
 // RSX copies of the game's palette textures, found by (pixels, palette, size)
 struct PalTex { const u8* pix; const u32* pal; int w, h; GpuTex g; };
 std::unordered_map<uint64_t, PalTex*> texIndex;
@@ -423,11 +439,60 @@ void forget(const void* p, int n) {
 struct Vbo { const u8* ptr; int bytes; void* mem; u32 off; int kb; };
 std::unordered_map<uint64_t, Vbo> vbos;
 inline uint64_t vkey(const void* p, int count, bool model) { return ((uint64_t)(uintptr_t)p << 1) ^ ((uint64_t)count << 40) ^ (model ? 1 : 0); }
+// the normals the PC set's models brought ('EMN1': per vertex int8 x y z, uint8 the sun baked into the
+// colour), by the vertex memory they belong to (the renderer draws parts of a model too)
+struct NormRange { const ModelVertex* v; int count; const int8_t* n; };
+std::map<uintptr_t, NormRange> normRanges;
+const int8_t* normalsFor(const ModelVertex* v, int count) {
+    auto it = normRanges.upper_bound((uintptr_t)v);
+    if (it == normRanges.begin()) return nullptr;
+    --it;
+    const NormRange& r = it->second;
+    if (v < r.v || v + count > r.v + r.count) return nullptr;
+    return r.n + (v - r.v) * 4;
+}
+std::unordered_map<uint64_t, Vbo> litVbos;        // their lit copies in video memory (PsMeshVertex)
 void forgetVbos(const void* p, int n) {
-    for (auto it = vbos.begin(); it != vbos.end();) {
-        if (overlaps(p, n, it->second.ptr, it->second.bytes)) { freeLater(it->second.mem, it->second.kb); it = vbos.erase(it); }
+    for (auto* m : {&vbos, &litVbos})
+        for (auto it = m->begin(); it != m->end();) {
+            if (overlaps(p, n, it->second.ptr, it->second.bytes)) { freeLater(it->second.mem, it->second.kb); it = m->erase(it); }
+            else ++it;
+        }
+    for (auto it = normRanges.begin(); it != normRanges.end();) {
+        const NormRange& r = it->second;
+        if (overlaps(p, n, r.v, r.count * (int)sizeof(ModelVertex)) || overlaps(p, n, r.n, r.count * 4)) it = normRanges.erase(it);
         else ++it;
     }
+}
+// the lit copy of a model's vertices (the PC's litVboFor): the baked sun taken back out of the colour
+bool litVboFor(const ModelVertex* v, int count, const int8_t* n, u32& off) {
+    uint64_t k = vkey(v, count, true) ^ 0x5bd1e995ull;
+    auto it = litVbos.find(k);
+    if (it == litVbos.end()) {
+        u32 bytes = (u32)count * sizeof(PsMeshVertex);
+        void* mem = vramAlloc(bytes, 128, "lit model");
+        if (!mem) return false;
+        std::vector<PsMeshVertex> tmp((size_t)count);
+        const float kk = 1.0f / 32768.0f;
+        for (int i = 0; i < count; i++) {
+            const u8* nb = (const u8*)n + i * 4;
+            float baked = nb[3] * (1.5f / 255.0f), inv = baked > 0.05f ? 1.0f / baked : 1.0f;
+            u32 c = v[i].color;
+            PsMeshVertex& o = tmp[i];
+            o.x = v[i].x * kk; o.y = v[i].y * kk; o.z = v[i].z * kk;
+            o.nx = (int8_t)nb[0] / 127.0f; o.ny = (int8_t)nb[1] / 127.0f; o.nz = (int8_t)nb[2] / 127.0f;
+            o.r = (u8)fminf((c & 255) * inv, 255); o.g = (u8)fminf(((c >> 8) & 255) * inv, 255);
+            o.b = (u8)fminf(((c >> 16) & 255) * inv, 255); o.a = (u8)(c >> 24);
+            o.u = v[i].u * kk; o.v = v[i].v * kk;
+        }
+        memcpy(mem, tmp.data(), bytes);
+        Vbo b{(const u8*)v, count * (int)sizeof(ModelVertex), mem, 0, (int)(bytes / 1024)};
+        rsxAddressToOffset(mem, &b.off);
+        it = litVbos.emplace(k, b).first;
+        tsNow.vbos++; tsNow.vboBytes += bytes;
+    }
+    off = it->second.off;
+    return true;
 }
 inline void toWorld(WorldVertex* w, const ModelVertex* v, int count) {
     const float k = 1.0f / 32768.0f;
@@ -510,7 +575,19 @@ bool useFp(const FProg& f, const float (*val)[4], const GpuTex* tex) {
     rsxLoadFragmentProgramLocation(ctx, f.fp, off, GCM_LOCATION_RSX);
     bindTex(f.texUnit, tex ? tex : &whiteTex);
     if (f.shadowUnit >= 0) bindShadowTex(f.shadowUnit);
+    if (f.noiseUnit >= 0) bindTex(f.noiseUnit, &noiseTex);
     return true;
+}
+// the same with the values given by name (in any order; a name the program lacks is ignored, a constant
+// not given is 0)
+struct FV { const char* n; const float* v; };
+bool useFpN(const FProg& f, std::initializer_list<FV> vals, const GpuTex* tex) {
+    float val[FP_MAX_CONST][4];
+    memset(val, 0, sizeof val);
+    for (const FV& x : vals)
+        for (int i = 0; i < f.nConst; i++)
+            if (!strcmp(f.cn[i], x.n)) { memcpy(val[i], x.v, 16); break; }
+    return useFp(f, val, tex);
 }
 
 // the headlights into eye space for the world's program (the view turns the camera-centred world, where
@@ -571,8 +648,34 @@ void drawFrom(u32 off, u32 loc, int count, u32 type, const M4& model, bool plain
     const bool sh = lit && shadowsOn() && !blendOn;
     if (sh) { float shm[16]; rows(shadowMatrix(model, 0.0004f), shm); rsxSetVertexProgramParameter(ctx, vWorld.vp, vWorld.shm, shm); }
     const GpuTex* tx = texOver ? texOver : (plain ? &whiteTex : curGpu);
+    const bool gnd = groundProgs && lit && surfKind > 0 && !blendOn && !shadowPass;
+    if (gnd) {
+        float mdl[16]; rows(model, mdl);
+        float eo[4] = {fmodf(sceneEye.x, 256.0f), fmodf(sceneEye.y, 256.0f), 0, 0};
+        rsxSetVertexProgramParameter(ctx, vWorld.vp, vWorld.model, mdl);
+        rsxSetVertexProgramParameter(ctx, vWorld.vp, vWorld.eyeOff, eo);
+    }
     bool ok;
-    if (shadowPass) {                       // (into the shadow map: only the depth, and the alpha test)
+    if (gnd) {
+        // the PC's numbers for each ground: the patches, the grain, the grass's dry patches, the road's sheen
+        static const float MK[5] = {0, 0.10f, 0.30f, 0.18f, 0.06f}, GK[5] = {0, 0.10f, 0.22f, 0.20f, 0.06f};
+        int k = surfKind < 5 ? surfKind : 4;
+        bool road = k == 1;
+        float sf[4] = {MK[k], GK[k], k == 2 ? 0.45f : 0.0f, road ? fminf(litMat[0] * 1.2f, 1.0f) : 0.0f};
+        float sfB[4] = {1.0f - fminf(fmaxf(litMat[1] / 300.0f, 0.0f), 1.0f), 0, 0, 0};
+        float tn[4] = {litTint[0], litTint[1], litTint[2], 1};
+        if (lampsOn()) {
+            float L[2][4][4], up[4];
+            lampsEye(L, up);
+            ok = useFpN(fGndLamp, {{"fog", fogCol}, {"grade", GRADE}, {"tint", tn}, {"surf", sf}, {"up", up},
+                                   {"lp0", L[0][0]}, {"ld0", L[0][1]}, {"ls0", L[0][2]}, {"lu0", L[0][3]},
+                                   {"lp1", L[1][0]}, {"ld1", L[1][1]}, {"ls1", L[1][2]}, {"lu1", L[1][3]}}, tx);
+        } else {
+            const FProg& f = road ? (sh ? fRoadSh : fRoad) : (sh ? fGndSh : fGnd);
+            ok = useFpN(f, {{"fog", fogCol}, {"grade", GRADE}, {"tint", tn}, {"shade", shadeTint}, {"surf", sf}, {"surfB", sfB},
+                            {"sun", litSun}, {"sunCol", litSunCol}, {"zenith", litZenith}, {"ground", litGround}}, tx);
+        }
+    } else if (shadowPass) {                       // (into the shadow map: only the depth, and the alpha test)
         float none[1][4] = {{0, 0, 0, 0}};
         ok = useFp(fShadow, none, tx);
     } else if (lit && lampsOn() && !blendOn) {
@@ -692,6 +795,7 @@ bool loadVp(VProg& v, const u8* blob, const char* name) {
     v.model = rsxVertexProgramGetConst(v.vp, "model");
     v.prm = rsxVertexProgramGetConst(v.vp, "prm");
     v.shm = rsxVertexProgramGetConst(v.vp, "shm");
+    v.eyeOff = rsxVertexProgramGetConst(v.vp, "eyeOff");
     if (!v.ucode || !v.mvp || !v.mv || !v.prm) { sys::log("rsx: vertex program %s is missing a constant\n", name); return false; }
     return true;
 }
@@ -703,9 +807,12 @@ bool loadFp(FProg& f, const u8* blob, const char* name, std::initializer_list<co
     f.texUnit = tu ? tu->index : 0;
     rsxProgramAttrib* su = rsxFragmentProgramGetAttrib(f.fp, "shadowMap");
     f.shadowUnit = su ? (int)su->index : -1;
+    rsxProgramAttrib* nu = rsxFragmentProgramGetAttrib(f.fp, "noise");
+    f.noiseUnit = nu ? (int)nu->index : -1;
     f.nConst = 0;
     for (const char* c : consts) {
         if (f.nConst >= FP_MAX_CONST) return false;
+        f.cn[f.nConst] = c;
         f.c[f.nConst++] = rsxFragmentProgramGetConst(f.fp, c);    // (null: compiled away, nothing to patch)
     }
     if (!f.ucode || !f.size) { sys::log("rsx: fragment program %s is empty\n", name); return false; }
@@ -828,9 +935,11 @@ void setBlend(bool on) { blendOn = on; rsxSetBlendEnable(ctx, on ? GCM_TRUE : GC
 void setDepthTest(bool on) { depthWanted = on; if (!in2D) rsxSetDepthTestEnable(ctx, on ? GCM_TRUE : GCM_FALSE); }
 void setDepthWrite(bool on) { depthWriteOn = on; rsxSetDepthWriteEnable(ctx, on ? GCM_TRUE : GCM_FALSE); }
 
+static bool drawLitModel(const ModelVertex* v, int count, const M4& model);
 void drawModel(const ModelVertex* v, int count, const M4& model) {
     if (count <= 0 || !inFrame) return;
     enter3D();
+    if (drawLitModel(v, count, model)) return;
     u32 off, loc;
     if (!vertexSource(v, count, true, off, loc)) return;
     drawFrom(off, loc, count, GCM_TYPE_TRIANGLES, model, false);
@@ -947,7 +1056,7 @@ void setLit(bool on) { litOn = on; }
 bool realLight() { return lampsReady && lampsWanted; }
 void setRealLight(bool want) { lampsWanted = want; }
 void setEye(const V3& e) { sceneEye = e; }
-void setSurface(int) {}
+void setSurface(int kind) { surfKind = kind; }
 // ---- the glass and the side mirrors (the PC's)
 bool pcGlass() { return glassProgs; }
 void setGlass(bool on) { glassOn = on; }
@@ -1082,11 +1191,9 @@ void endShadow() {
     shadowValid = true; shadowFrame = frameNo;
 }
 void setMaterial(float spec, float gloss) { litMat[0] = spec; litMat[1] = gloss; }
-void attachNormals(const ModelVertex*, const int8_t*, int) {}
+void attachNormals(const ModelVertex* v, const int8_t* n, int count) { if (v && n && count > 0) normRanges[(uintptr_t)v] = NormRange{v, count, n}; }
 
 // ---- the Blender cars (CarMesh): meshes and compressed full-colour textures in video memory
-// the PS3's own vertex layout (36 bytes): the RSX has no signed-byte attribute for the normal
-struct PsMeshVertex { float x, y, z; float nx, ny, nz; u8 r, g, b, a; float u, v; };
 struct GMesh { void* verts = nullptr; void* idx = nullptr; u32 vOff = 0, iOff = 0; int vc = 0, ic = 0, kb = 0; };
 static std::vector<GMesh> gMeshes;
 static std::vector<GpuTex*> gTexRGBA;              // (pointers: stable addresses)
@@ -1144,12 +1251,10 @@ void freeTextureRGBA(int tex) {
 int textureKB(int tex) { return tex > 0 && tex <= (int)gTexRGBA.size() && gTexRGBA[tex - 1] ? gTexRGBA[tex - 1]->kb : 0; }
 int loadCachedTexture(uint64_t) { return 0; }
 void saveCachedTexture(int, uint64_t) {}
-void drawMesh(int mesh, int tex, int first, int count, const M4& model) {
-    if (!inFrame || mesh <= 0 || mesh > (int)gMeshes.size() || count <= 0) return;
-    const GMesh& m = gMeshes[mesh - 1];
-    if (!m.verts || first < 0 || first + count > m.ic) return;
-    enter3D();
-    const GpuTex* gt = tex > 0 && tex <= (int)gTexRGBA.size() ? gTexRGBA[tex - 1] : nullptr;
+// the lit programs (the Blender cars, the PC set's models with normals): the matrices, the program for
+// what is being drawn (the shadow map, glass, the headlights, the sun's shadows, plain) and its values,
+// the vertex arrays (PsMeshVertex at `off` in `loc`)
+static bool litSetup(const M4& model, const GpuTex* gt, u32 off, u32 loc) {
     useVp(vMesh);
     float mvp[16], mv[16], mdl[16];
     M4 mvM = viewM * model;
@@ -1164,25 +1269,47 @@ void drawMesh(int mesh, int tex, int first, int count, const M4& model) {
     float v[15][4];
     memcpy(v[0], fogCol, 16); memcpy(v[1], litSun, 16); memcpy(v[2], litSunCol, 16); memcpy(v[3], litSky, 16);
     memcpy(v[4], litGround, 16); memcpy(v[5], litZenith, 16); memcpy(v[6], litMat, 16);
+    const GpuTex* tx = gt ? gt : &whiteTex;
     bool ok;
     if (shadowPass) {                 // (into the shadow map: only the depth)
         float none[1][4] = {{0, 0, 0, 0}};
-        ok = useFp(fShadow, none, gt ? gt : &whiteTex);
-    } else if (glassOn && blendOn && glassProgs) ok = useFp(fMeshGlass, v, gt ? gt : &whiteTex);
-    else if (lampsOn() && !blendOn) {      // the headlights on the cars (not the glass): the camera-centred world, z up
+        ok = useFp(fShadow, none, tx);
+    } else if (glassOn && blendOn && glassProgs) ok = useFp(fMeshGlass, v, tx);
+    else if (lampsOn() && !blendOn) {      // the headlights (not on the glass): the camera-centred world, z up
         const float up[3] = {0, 0, 1};
         float L[2][4][4];
         for (int i = 0; i < 2; i++) lampFrame(lampW[i][0], lampW[i][1], i < lampsN ? lampW[i][1][3] : 0, up, L[i]);
         memcpy(v[7], L[0], 64); memcpy(v[11], L[1], 64);
-        ok = useFp(fMeshLamp, v, gt ? gt : &whiteTex);
-    } else ok = useFp(sh ? fMeshSh : fMesh, v, gt ? gt : &whiteTex);
-    if (!ok) return;
+        ok = useFp(fMeshLamp, v, tx);
+    } else ok = useFp(sh ? fMeshSh : fMesh, v, tx);
+    if (!ok) return false;
     const u32 S = sizeof(PsMeshVertex);
-    rsxBindVertexArrayAttrib(ctx, GCM_VERTEX_ATTRIB_POS, 0, m.vOff + offsetof(PsMeshVertex, x), S, 3, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
-    rsxBindVertexArrayAttrib(ctx, GCM_VERTEX_ATTRIB_NORMAL, 0, m.vOff + offsetof(PsMeshVertex, nx), S, 3, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
-    rsxBindVertexArrayAttrib(ctx, GCM_VERTEX_ATTRIB_COLOR0, 0, m.vOff + offsetof(PsMeshVertex, r), S, 4, GCM_VERTEX_DATA_TYPE_U8, GCM_LOCATION_RSX);
-    rsxBindVertexArrayAttrib(ctx, GCM_VERTEX_ATTRIB_TEX0, 0, m.vOff + offsetof(PsMeshVertex, u), S, 2, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
+    rsxBindVertexArrayAttrib(ctx, GCM_VERTEX_ATTRIB_POS, 0, off + offsetof(PsMeshVertex, x), S, 3, GCM_VERTEX_DATA_TYPE_F32, loc);
+    rsxBindVertexArrayAttrib(ctx, GCM_VERTEX_ATTRIB_NORMAL, 0, off + offsetof(PsMeshVertex, nx), S, 3, GCM_VERTEX_DATA_TYPE_F32, loc);
+    rsxBindVertexArrayAttrib(ctx, GCM_VERTEX_ATTRIB_COLOR0, 0, off + offsetof(PsMeshVertex, r), S, 4, GCM_VERTEX_DATA_TYPE_U8, loc);
+    rsxBindVertexArrayAttrib(ctx, GCM_VERTEX_ATTRIB_TEX0, 0, off + offsetof(PsMeshVertex, u), S, 2, GCM_VERTEX_DATA_TYPE_F32, loc);
+    return true;
+}
+void drawMesh(int mesh, int tex, int first, int count, const M4& model) {
+    if (!inFrame || mesh <= 0 || mesh > (int)gMeshes.size() || count <= 0) return;
+    const GMesh& m = gMeshes[mesh - 1];
+    if (!m.verts || first < 0 || first + count > m.ic) return;
+    enter3D();
+    const GpuTex* gt = tex > 0 && tex <= (int)gTexRGBA.size() ? gTexRGBA[tex - 1] : nullptr;
+    if (!litSetup(model, gt, m.vOff, GCM_LOCATION_RSX)) return;
     rsxDrawIndexArray(ctx, GCM_TYPE_TRIANGLES, m.iOff + (u32)first * 4, (u32)count, GCM_INDEX_TYPE_32B, GCM_LOCATION_RSX);
+}
+// a PC-set model with its normals, lit (the PC: the lit program when the model has normals, and either
+// not blended or the see-through glass). Static models only (frame memory has no normals attached)
+static bool drawLitModel(const ModelVertex* v, int count, const M4& model) {
+    if (!litOn || in2D || shadowPass || (blendOn && !glassOn) || inArena(v)) return false;
+    const int8_t* n = normalsFor(v, count);
+    if (!n) return false;
+    u32 off;
+    if (!litVboFor(v, count, n, off)) return false;
+    if (!litSetup(model, curGpu, off, GCM_LOCATION_RSX)) return true;
+    rsxDrawVertexArray(ctx, GCM_TYPE_TRIANGLES, 0, (u32)count);
+    return true;
 }
 }
 
@@ -1336,6 +1463,34 @@ bool init() {
     fpRing = (u8*)vramAlloc(2 * FP_RING_HALF, 64, "program ring");
     if (!fpRing) return false;
     rsxAddressToOffset(fpRing, &fpRingOff);
+    // the ground's detail: its programs and the noise picture they read
+    groundProgs = vWorld.model && vWorld.eyeOff &&
+        loadFp(fGnd, world_gnd_fpo, "world_gnd", {"fog", "grade", "tint", "surf"}) &&
+        loadFp(fGndLamp, world_gnd_lamp_fpo, "world_gnd_lamp", {"fog", "grade", "tint", "surf", "up", "lp0", "ld0", "ls0", "lu0", "lp1", "ld1", "ls1", "lu1"}) &&
+        loadFp(fRoad, world_road_fpo, "world_road", {"fog", "grade", "tint", "surf", "surfB", "sun", "sunCol", "zenith", "ground"}) &&
+        loadFp(fGndSh, world_gnd_sh_fpo, "world_gnd_sh", {"fog", "grade", "tint", "shade", "surf"}) &&
+        loadFp(fRoadSh, world_road_sh_fpo, "world_road_sh", {"fog", "grade", "tint", "shade", "surf", "surfB", "sun", "sunCol", "zenith", "ground"}) &&
+        fGnd.noiseUnit >= 0 && fRoad.noiseUnit >= 0;
+    if (groundProgs) {
+        // 64 x 64, four independent smooth noises (r g b a), each 8 x 8 features and tiling: the ground's
+        // shader reads it at several sizes. Its mipmaps average the grain away with distance (no shimmer)
+        const int N = 64, CELL = 8, G = N / CELL;
+        std::vector<u8> px((size_t)N * N * 4);
+        for (int ch = 0; ch < 4; ch++) {
+            float lat[G][G];
+            uint32_t h = 0x9e3779b9u * (ch + 1);
+            for (int y = 0; y < G; y++) for (int x = 0; x < G; x++) { h ^= h << 13; h ^= h >> 17; h ^= h << 5; lat[y][x] = (h & 0xFFFF) / 65535.0f; }
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++) {
+                    int x0 = x / CELL, y0 = y / CELL, x1 = (x0 + 1) % G, y1 = (y0 + 1) % G;
+                    float fx = (x % CELL) / (float)CELL, fy = (y % CELL) / (float)CELL;
+                    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+                    float a = lat[y0][x0] + (lat[y0][x1] - lat[y0][x0]) * fx, b = lat[y1][x0] + (lat[y1][x1] - lat[y1][x0]) * fx;
+                    px[((size_t)y * N + x) * 4 + ch] = (u8)((a + (b - a) * fy) * 255.0f + 0.5f);
+                }
+        }
+        if (!buildTexture(px, N, N, true, false, noiseTex, "noise")) groundProgs = false;
+    }
     if (shadowProgs) {
         shadowBuf = vramAlloc(SHADOW_N * SHADOW_N * 4, 128, "shadow map");
         if (shadowBuf) rsxAddressToOffset(shadowBuf, &shadowOff); else shadowProgs = false;
@@ -1355,8 +1510,8 @@ bool init() {
     ioPadInit(7);
     sysUtilRegisterCallback(0, onSysutil, nullptr);
     mkdir(saveDir().c_str(), 0755);
-    log("Endurance Motor Racing 2.0 (PS3 edition): %ux%u, game folder %s, video memory %d KB used at start, lamps %s, shadows %s, glass and mirrors %s\n",
-        dispW, dispH, gameDir.c_str(), vramKB, lampsReady ? "on" : "OFF", shadowProgs ? "on" : "OFF", glassProgs ? "on" : "OFF");
+    log("Endurance Motor Racing 2.0 (PS3 edition): %ux%u, game folder %s, video memory %d KB used at start, lamps %s, shadows %s, glass and mirrors %s, ground detail %s\n",
+        dispW, dispH, gameDir.c_str(), vramKB, lampsReady ? "on" : "OFF", shadowProgs ? "on" : "OFF", glassProgs ? "on" : "OFF", groundProgs ? "on" : "OFF");
     return true;
 }
 void shutdown() {

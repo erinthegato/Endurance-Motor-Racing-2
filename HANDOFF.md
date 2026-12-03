@@ -227,6 +227,10 @@ Both are handled in `src/platform_vita.cpp` (`saveDir`, `packRoot`).
   (`beginShadow`; the RSX compares and blends 4 texels itself: `shadow.cgh`), received by `world_sh` and
   `mesh_sh`; each mirror drawn into its own picture (`beginMirrorView`), the glass `mesh_glass`. A shadow
   map older than the last frame is not used. The Potato preset turns shadows and mirrors off.
+- Ground detail (`setSurface`): `world_gnd*` / `world_road*` (the PC's patches, grain, dry grass, the road's
+  sheen -- wet from the road's material). Noise from a 64 x 64 tiling picture (`noiseTex`), not maths.
+- The PC set's models with normals (`attachNormals`, 'EMN1') are drawn lit by the cars' programs
+  (`drawLitModel` / `litSetup`), the baked sun taken out of their colours (the PC's `litVboFor`).
 - Remote Play: `PARAM.SFO` `ATTRIBUTE` 128 (Vita, 852 x 480), set in `ps3/Makefile` (`REMOTE_PLAY`).
 - Controls: L1 / R1 brake / throttle (as on the Vita); L2 / R2 analogue brake / throttle (pressure).
 - **Not run on a PS3 or in RPCS3 yet.** Build locally: ps3toolchain tarball (see the CI job) + `libCg.so`

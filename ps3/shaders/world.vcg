@@ -13,12 +13,16 @@ void main
 	uniform float4x4 mv,
 	uniform float4 prm,
 	uniform float4x4 shm,           // the model's points -> the sun's shadow map (0..1, the bias taken off)
+	uniform float4x4 model,         // the model's points -> the camera-centred world (the ground's detail)
+	uniform float4 eyeOff,          // xy: the camera's world x, y modulo 256 m (the ground's pattern repeats every 256 m)
 
 	out float4 oPos : POSITION,
 	out float4 oCol : COLOR0,
 	out float3 oTex : TEXCOORD0,    // uv, the share of the picture the fog leaves (1: none)
 	out float3 oP   : TEXCOORD1,    // eye-space position (the headlights)
-	out float3 oS   : TEXCOORD2     // the point in the shadow map (world_sh)
+	out float3 oS   : TEXCOORD2,    // the point in the shadow map (world_sh)
+	out float3 oW   : TEXCOORD3,    // the camera-centred world position (the ground: the view, the sheen)
+	out float2 oG   : TEXCOORD4     // the ground's own coordinates: world x, y in metres, modulo 256
 )
 {
 	float4 p = float4(aPos.xyz, 1.0f);
@@ -28,4 +32,6 @@ void main
 	oTex = float3(aUv, saturate((prm.z - abs(e.z)) * prm.w));
 	oP = e;
 	oS = mul(shm, p).xyz;
+	oW = mul(model, p).xyz;
+	oG = oW.xy + eyeOff.xy;
 }

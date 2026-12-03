@@ -1,0 +1,3 @@
+// the ground (the circuit): world.fcg with WORLD_GROUND
+#define WORLD_GROUND 1
+#include "world.fcg"

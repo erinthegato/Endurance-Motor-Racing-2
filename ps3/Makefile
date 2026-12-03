@@ -24,7 +24,7 @@ PKGFILES	:=	$(BUILD)/pkgfiles
 
 GAME		:=	data track race racecontrol launch reliability champ career settings menu sound render \
 				render_fx clip game intro trophies records setups setupeng walk loading hud interview platform_ps3
-SHADERS		:=	world.vpo mesh.vpo world.fpo world_lamp.fpo world_sh.fpo mesh.fpo mesh_lamp.fpo mesh_sh.fpo mesh_glass.fpo shadow.fpo
+SHADERS		:=	world.vpo mesh.vpo world.fpo world_lamp.fpo world_sh.fpo mesh.fpo mesh_lamp.fpo mesh_sh.fpo mesh_glass.fpo shadow.fpo world_gnd.fpo world_gnd_sh.fpo world_gnd_lamp.fpo world_road.fpo world_road_sh.fpo
 OFILES		:=	$(addprefix $(BUILD)/,$(addsuffix .o,$(SHADERS))) $(addprefix $(BUILD)/,$(addsuffix .o,$(GAME)))
 
 CXXFLAGS	:=	-O2 -std=gnu++17 -Wall -Wno-misleading-indentation -mcpu=cell $(MACHDEP) $(CXXFLAGS_INIT) \

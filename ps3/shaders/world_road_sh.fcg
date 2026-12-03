@@ -1,0 +1,5 @@
+// the road in the sun with the shadows
+#define WORLD_GROUND 1
+#define WORLD_SHEEN 1
+#define WORLD_SHADOW 1
+#include "world.fcg"

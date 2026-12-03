@@ -3,18 +3,53 @@
 //   grade: x the contrast S-curve's strength, y the saturation (0, 1 in 2D: the HUD as it is)
 //   tint: rgb the time of day where the sun reaches, w a share of the alpha (the see-through glass of the
 //   .emm cars; 1 everywhere else)
-// WORLD_SHADOW (world_sh.fcg): the sun's shadows -- shade: the time of day where the sun does not reach
+// Built several ways (the files that #define these and include this one):
+//   WORLD_SHADOW (world_sh...): the sun's shadows -- shade: the time of day where the sun does not reach
+//   WORLD_LAMPS (world_lamp...): the two headlights, per pixel, in eye space (lamp.cgh)
+//   WORLD_GROUND (world_gnd...): the circuit's ground (the PC's look): big soft patches so the picture's
+//     repeats don't show, fine grain up close, dry patches in the grass, and the road's sheen -- the sky
+//     shining off it at a glancing look and the sun glinting, satin when dry, a blurred mirror in the wet.
+//     The noise comes from a small tiling picture (noise, made in platform_ps3.cpp) read at several sizes:
+//     far cheaper on the RSX than the PC's maths, and its mipmaps fade the grain with distance.
+//       surf: x the patches' strength, y the grain's, z the dry patches' (grass), w the sheen's (the road)
+//   WORLD_SHEEN (world_road...): with WORLD_GROUND, the road's sheen (the rest of the ground has none)
+//       surfB: x the road's roughness (0 a mirror .. 1 matt)
 #ifdef WORLD_SHADOW
 #include "shadow.cgh"
+#endif
+#ifdef WORLD_LAMPS
+#include "lamp.cgh"
+#endif
+#ifdef WORLD_SHEEN
+float3 lin(float3 c) { return c * c; }
 #endif
 float4 main
 (
 	float4 vCol : COLOR0,
 	float3 vTex : TEXCOORD0,
+#ifdef WORLD_LAMPS
+	float3 vP   : TEXCOORD1,
+	uniform float4 lp0, uniform float4 ld0, uniform float4 ls0, uniform float4 lu0,
+	uniform float4 lp1, uniform float4 ld1, uniform float4 ls1, uniform float4 lu1,
+	uniform float4 up,
+#endif
 #ifdef WORLD_SHADOW
 	float3 vS   : TEXCOORD2,
 	uniform sampler2D shadowMap,
 	uniform float4 shade,
+#endif
+#ifdef WORLD_GROUND
+	float3 vW   : TEXCOORD3,
+	float2 vG   : TEXCOORD4,
+	uniform sampler2D noise,
+	uniform float4 surf,
+#endif
+#ifdef WORLD_SHEEN
+	uniform float4 surfB,
+	uniform float4 sun,
+	uniform float4 sunCol,
+	uniform float4 zenith,
+	uniform float4 ground,
 #endif
 	uniform sampler2D tex,
 	uniform float4 fog,
@@ -23,16 +58,51 @@ float4 main
 ) : COLOR
 {
 	float4 c = tex2D(tex, vTex.xy) * vCol;
-#ifdef WORLD_SHADOW
-	c.rgb *= lerp(shade.rgb, tint.rgb, sunVis(shadowMap, vS));
-#else
-	c.rgb *= tint.rgb;
+#ifdef WORLD_GROUND
+	float dist = length(vW);
+	{
+		// the noise picture: four independent noises (r g b a), each 8 features across
+		float macro = tex2D(noise, vG / 256.0f).r * 0.6f + tex2D(noise, vG / 64.0f).g * 0.4f;
+		float near = 1.0f - smoothstep(12.0f, 45.0f, dist);
+		float grain = (tex2D(noise, vG).b - 0.5f) * 0.6f + (tex2D(noise, vG * 4.0f).a - 0.5f) * 0.4f;
+		c.rgb *= 1.0f + (macro - 0.5f) * surf.x * 2.0f + grain * surf.y * near;
+		float dry = smoothstep(0.62f, 0.85f, tex2D(noise, vG / 128.0f + 0.37f).g) * surf.z;
+		c.rgb = lerp(c.rgb, c.rgb * float3(1.18f, 1.08f, 0.62f), dry);
+	}
 #endif
+	float3 light = tint.rgb;
+#ifdef WORLD_SHADOW
+	float sv = sunVis(shadowMap, vS);
+	light = lerp(shade.rgb, tint.rgb, sv);
+#else
+	float sv = 1.0f;
+#endif
+#ifdef WORLD_LAMPS
+	light += lampOne(vP, up.xyz, 0.8f, lp0, ld0, ls0, lu0) + lampOne(vP, up.xyz, 0.8f, lp1, ld1, ls1, lu1);
+#endif
+	c.rgb *= light;
 	c.a *= tint.w;
 	float3 g = saturate(c.rgb);
 	g = lerp(g, g * g * (3.0f - 2.0f * g), grade.x);
 	float l = dot(g, float3(0.299f, 0.587f, 0.114f));
 	c.rgb = saturate(lerp(float3(l, l, l), g, grade.y));
+#ifdef WORLD_SHEEN
+	{
+		// the road's sheen (camera-centred world, z up): a surface a little uneven (the noise), the Fresnel
+		// term, what it sees (the sky from the horizon's haze to the zenith, the ground below, the sun)
+		float3 V = vW / max(dist, 0.001f) * -1.0f;
+		float2 j = tex2D(noise, vG * 0.5f).rg - 0.5f;
+		float3 N = normalize(float3(j * 0.06f, 1.0f));
+		float Fr = (0.02f + 0.98f * pow(1.0f - max(dot(N, V), 0.0f), 5.0f)) * surf.w;
+		float3 R = reflect(-V, N);
+		float rough = surfB.x;
+		float w = lerp(0.012f, 0.45f, rough);
+		float3 skyR = lerp(lin(fog.rgb), lin(zenith.rgb), smoothstep(0.0f, 0.55f, R.z)) * 1.5f;
+		float3 e = lerp(ground.rgb * ground.rgb * 0.35f, skyR, smoothstep(-w, w * 0.4f, R.z));
+		e += lin(sunCol.rgb) * pow(max(dot(R, sun.xyz), 0.0001f), lerp(3000.0f, 40.0f, rough)) * lerp(60.0f, 1.5f, rough) * sv;
+		c.rgb = lerp(c.rgb, sqrt(saturate(e * 0.8f)), saturate(Fr));
+	}
+#endif
 	c.rgb = lerp(fog.rgb, c.rgb, vTex.z);
 	return c;
 }

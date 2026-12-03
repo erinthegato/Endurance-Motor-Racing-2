@@ -32,6 +32,7 @@ namespace perfstat { extern long calls, verts, arena, arenaMiss; }
 #else
 namespace perfstat { static long calls = 0, verts = 0, arena = 0, arenaMiss = 0; }
 #endif
+namespace pc { extern float rumbleLight, rumbleHeavy; }
 namespace pc { extern Pad pad; extern audio::MixFn mixFn; extern long trisDrawn, drawCalls, vertsSent; void saveShot(const char*); extern const char* logFile; extern long framesEnded; }
 
 extern long statVerts[6];
@@ -4127,6 +4128,42 @@ int main(int argc, char** argv) {
         }
         return 0;
     }
+#ifndef EMR_HEADLESS
+    if (mode == "haptics") {    // haptics: the controller's vibration while driving -- gear changes, the grass, a knock; still when paused, Off, or the AI drives
+        g.set.track = 0; g.set.car = 3; g.set.laps = 3; g.set.opponents = 0;
+        cfg.vibration = 2;
+        g.aiDrivesPlayer = true; g.startRace();
+        int bad = 0;
+        float aiMax = 0;
+        for (float t = 0; t < 10; t += 1.0f / 60) { Pad z{}; g.step(1.0f / 60, z); aiMax = fmaxf(aiMax, pc::rumbleHeavy + pc::rumbleLight); }
+        if (aiMax > 0) { printf("haptics: shook while the AI drove\n"); bad++; }
+        g.aiDrivesPlayer = false;
+        // flat out, then hard right off the road and into the barrier
+        float maxH = 0, maxL = 0, offH = 0; int pulses = 0; bool wasPulse = false, wentOff = false;
+        for (int f = 0; f < 60 * 8; f++) {
+            Pad pp{}; pp.r = true; if (f > 60) pp.stickX = 1.0f;
+            g.step(1.0f / 60, pp);
+            maxH = fmaxf(maxH, pc::rumbleHeavy); maxL = fmaxf(maxL, pc::rumbleLight);
+            if (g.race.tele.off) { wentOff = true; offH = fmaxf(offH, pc::rumbleHeavy); }
+            bool pulse = pc::rumbleHeavy >= 0.35f; if (pulse && !wasPulse) pulses++; wasPulse = pulse;
+        }
+        printf("haptics: driving  heavy max %.2f  light max %.2f  off the road %s (heavy %.2f)  thumps %d\n", maxH, maxL, wentOff ? "yes" : "no", offH, pulses);
+        if (maxH < 0.3f || maxL <= 0) { printf("haptics: too little while driving\n"); bad++; }
+        if (wentOff && offH < 0.15f) { printf("haptics: the grass did not rumble\n"); bad++; }
+        // pause: still
+        { Pad pp{}; pp.start = true; g.step(1.0f / 60, pp); Pad z{}; g.step(1.0f / 60, z); g.step(1.0f / 60, z); }
+        if (pc::rumbleHeavy > 0 || pc::rumbleLight > 0) { printf("haptics: still shaking when paused (%.2f %.2f)\n", pc::rumbleLight, pc::rumbleHeavy); bad++; }
+        // back to the race with Vibration Off: still
+        { Pad pp{}; pp.start = true; g.step(1.0f / 60, pp); Pad z{}; g.step(1.0f / 60, z); }
+        cfg.vibration = 0;
+        float offMax = 0;
+        for (int f = 0; f < 120; f++) { Pad pp{}; pp.r = true; pp.stickX = (f / 20) % 2 ? 1.0f : -1.0f; g.step(1.0f / 60, pp); offMax = fmaxf(offMax, pc::rumbleHeavy + pc::rumbleLight); }
+        if (offMax > 0) { printf("haptics: Vibration Off still shook (%.2f)\n", offMax); bad++; }
+        cfg.vibration = 2;
+        printf("haptics: %s\n", bad ? "FAILED" : "ok");
+        return bad ? 1 : 0;
+    }
+#endif
     if (mode == "padsteer") {   // padsteer <setting 0-2>: on a straight at speed, hold right 1 s, let go 1 s: the wheel angle
         int ps = atoi(argv[2]);
         g.set.track = 0; g.set.car = 3; g.set.laps = 3; g.set.opponents = 0;

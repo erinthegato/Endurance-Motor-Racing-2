@@ -117,7 +117,8 @@ void Config::save() const {
         for (const HudElem& e : hudSlot[k]) fprintf(f, " %d %d %d %d", e.on, e.dx, e.dy, e.pct);
         fprintf(f, "\n");
     }
-    fprintf(f, "gfx %d %d %d %d\n", (int)shadows, (int)sideMirrors, (int)groundDetail, (int)litScenery);   // (optional, last)
+    fprintf(f, "gfx %d %d %d %d\n", (int)shadows, (int)sideMirrors, (int)groundDetail, (int)litScenery);   // (optional)
+    fprintf(f, "vibration %d\n", vibration);   // (optional, last)
     fclose(f);
 }
 
@@ -238,6 +239,8 @@ bool Config::loadFile(const char* path) {
     {   // (optional line, last) shadows, side mirrors, ground detail, lit scenery: on in older files
         int a = 1, b = 1, g = 1, l = 1;
         if (ok && fscanf(f, "\ngfx %d %d %d %d", &a, &b, &g, &l) == 4) { c.shadows = a != 0; c.sideMirrors = b != 0; c.groundDetail = g != 0; c.litScenery = l != 0; }
+        int vb = 2;
+        if (ok && fscanf(f, "\nvibration %d", &vb) == 1) c.vibration = vb < 0 ? 0 : (vb > 3 ? 3 : vb);   // (optional: Normal in older files)
     }
 
     fclose(f);

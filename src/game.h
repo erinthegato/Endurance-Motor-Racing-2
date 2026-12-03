@@ -399,6 +399,8 @@ struct Game {
 private:
     void update(float dt, const Pad& pad);
     void updateRace(float dt, const Pad& p);
+    void updateHaptics(float dt);   // the controller's vibration while driving (haptics.cpp... game.cpp)
+    int hapGear = 0; float hapShift = 0, hapShiftK = 0, hapKnock = 0, hapPhase = 0;
     void afterLoad();
     void finishRace();
     void draw();

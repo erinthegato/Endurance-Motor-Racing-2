@@ -140,6 +140,7 @@ inline int SDL_NumJoysticks() { return 0; }
 inline bool SDL_IsGameController(int) { return false; }
 inline SDL_GameController* SDL_GameControllerOpen(int) { return nullptr; }
 inline void SDL_GameControllerClose(SDL_GameController*) {}
+inline int SDL_GameControllerRumble(SDL_GameController*, Uint16, Uint16, Uint32) { return 0; }
 inline const char* SDL_GameControllerName(SDL_GameController*) { return "none"; }
 inline SDL_Joystick* SDL_GameControllerGetJoystick(SDL_GameController*) { return nullptr; }
 inline SDL_JoystickID SDL_JoystickInstanceID(SDL_Joystick*) { return -1; }

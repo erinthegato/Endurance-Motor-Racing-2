@@ -1355,7 +1355,7 @@ void Game::screenOptions(Panel& P) {
     header(P, "SETTINGS");
     static const char* PRESET[5] = {"Quality", "Balanced", "Performance", "Custom", "Potato"};
     static const char* DISTN[3] = {"Far", "Medium", "Near"};
-    char v[37][56];
+    char v[38][56];
     auto vol = [](char* o, const char* name, int x) {
         char bar[12]; for (int i = 0; i < 10; i++) bar[i] = i < x ? '|' : '.'; bar[10] = 0;
         snprintf(o, 56, "%-9s < %s >  %d", name, bar, x);
@@ -1389,6 +1389,8 @@ void Game::screenOptions(Panel& P) {
     snprintf(v[28], 56, "Captions:  < %s >", cfg.captions ? "On" : "Off");
     snprintf(v[22], 56, "Look to apex:  < %s >", cfg.lookApex ? "On" : "Off");
     snprintf(v[23], 56, "Cockpit rumble:  < %s >", cfg.rumble ? "On" : "Off");
+    {   static const char* VIB[4] = {"Off", "Light", "Normal", "Strong"};
+        snprintf(v[37], 56, "Vibration:  < %s >", VIB[cfg.vibration < 0 || cfg.vibration > 3 ? 2 : cfg.vibration]); }
     snprintf(v[24], 56, "Proximity indicator:  < %s >", cfg.proximity ? "On" : "Off");
     snprintf(v[30], 56, "Headlights:  < %s >", cfg.lamps ? (gfx::realLight() ? "Real light" : "Real light (not available)") : "Classic");
     if (cfg.carsShown > 0) snprintf(v[31], 56, "Cars shown:  < Nearest %d >", cfg.carsShown);
@@ -1402,7 +1404,7 @@ void Game::screenOptions(Panel& P) {
     if (optCat < 0) {
         // the categories
         static const char* SUB[OPT_CATS] = {"Volumes, music, the engineer on a bad day, captions",
-            "Optimisation, frame rate, draw distance, scenery, effects", "Menus, cameras, look to apex, rumble, HUD, spotter, mirror",
+            "Optimisation, frame rate, draw distance, scenery, effects", "Menus, cameras, look to apex, rumble, vibration, HUD, mirror",
             "Buttons, steering help, tilt steering", "Temperatures, slipstream, damage, mechanical problems",
             "Every setting as it came (your HUD layout is kept)", ""};
         for (int i = 0; i < OPT_CATS && !resetAsk; i++) {      // (the question alone while it is up: text draws over boxes)
@@ -1461,6 +1463,8 @@ void Game::screenOptions(Panel& P) {
             "Buildings and props lit by the sun and your headlights. Off: their painted-on light"};
         if (n > 0 && sel >= 0 && sel < n && ids[sel] >= 33 && ids[sel] <= 36)
             P.textC(240, tipY, noteT > 0 ? note : GTIP[ids[sel] - 33], noteT > 0 ? GOLD : DIM, 0.6f); }
+    if (n > 0 && sel >= 0 && sel < n && ids[sel] == 37)
+        P.textC(240, tipY, "The controller shakes: kerbs, grass, knocks, locked wheels, gear changes", DIM, 0.6f);
     if (n > 0 && sel >= 0 && sel < n && ids[sel] == 32)
         P.textC(240, tipY, "Writes log.txt (frame rate, lighting, each session) to send if something goes wrong", DIM, 0.6f);
     P.textC(240, 255, "LEFT/RIGHT change     X select     O back", DIM, 0.75f);

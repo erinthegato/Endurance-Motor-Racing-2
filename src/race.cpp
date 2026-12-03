@@ -389,6 +389,7 @@ float Race::wallHit(Car& c, float sg) {
     float travel = c.yaw - c.drift;
     float along = c.v * cosf(travel), into = c.v * sinf(travel) * sg;
     if (into <= 0) return 0;
+    { float& j = handOf(c).jolt; j = fmaxf(j, into); }                // (the vibration)
     float out = -0.22f * into;                                         // a little bounce
     float scrub = 0.45f * 1.22f * into;                                // friction against the barrier
     along = along > 0 ? fmaxf(0, along - scrub) : fminf(0, along + scrub);
@@ -963,10 +964,12 @@ void Race::collide(float dt) {
                 A.yaw *= 0.9f; B.yaw *= 0.9f;
                 float rub = fabsf(sinf(A.yaw) * A.v - sinf(B.yaw) * B.v) + 1;
                 if (rub > 3) { addDamage(A, sg > 0 ? DM_LEFT : DM_RIGHT, rub * 0.05f * dt); addDamage(B, sg > 0 ? DM_RIGHT : DM_LEFT, rub * 0.05f * dt); }
+                if (rub > 3) { float& ja = handOf(A).jolt; ja = fmaxf(ja, rub * 0.5f); float& jb = handOf(B).jolt; jb = fmaxf(jb, rub * 0.5f); }   // (the vibration)
             } else {
                 Car& rear = ds > 0 ? A : B; Car& front = ds > 0 ? B : A;
                 float back = along + 0.02f;
                 float closing = rear.v - front.v;
+                if (closing > 0.5f) { float& jr = handOf(rear).jolt; jr = fmaxf(jr, closing); float& jf = handOf(front).jolt; jf = fmaxf(jf, closing); }   // (the vibration)
                 rear.s = track.wrap(rear.s - back); rear.total -= back;
                 if (closing > 0) {
                     if (closing > 4) { addDamage(rear, DM_NOSE, closing * 0.018f); addDamage(front, DM_WING, closing * 0.015f);

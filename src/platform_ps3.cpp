@@ -1324,7 +1324,20 @@ extern "C" {
 static void onSysutil(u64 status, u64, void*) { if (status == SYSUTIL_EXIT_GAME) sys::runningFlag = false; }
 }
 namespace input {
+static int rumblePort = -1;      // (the pad poll found last)
 bool hasTouch() { return false; }
+// vibration: the DualShock 3 / Sixaxis -- the small motor only on or off (on past a third), the big one
+// 0..255. Sent only when it changes. (Remote Play: the Vita has no motor; the PS3 keeps it to itself)
+void rumble(float light, float heavy) {
+    static int lastS = -1, lastL = -1, lastPort = -2;
+    int s = light > 0.33f ? 1 : 0, l = (int)(fminf(fmaxf(heavy, 0), 1) * 255);
+    if (rumblePort < 0 || (s == lastS && l == lastL && rumblePort == lastPort)) return;
+    lastS = s; lastL = l; lastPort = rumblePort;
+    padActParam a;
+    memset(&a, 0, sizeof a);
+    a.small_motor = (u8)s; a.large_motor = (u8)l;
+    ioPadSetActDirect((u32)rumblePort, &a);
+}
 void poll(Pad& p) {
     sysUtilCheckCallback();
     static padData last;
@@ -1340,6 +1353,7 @@ void poll(Pad& p) {
         padData d;
         if (ioPadGetData(port, &d) == 0 && d.len > 0) { last = d; haveLast = true; }
     } else { haveLast = false; pressPort = -1; }
+    rumblePort = port;
     p = Pad{};
     if (!haveLast) return;
     const padData& d = last;

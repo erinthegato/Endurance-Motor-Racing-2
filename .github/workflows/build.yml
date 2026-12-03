@@ -241,6 +241,10 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=0
         run: ./emr_test_asan gfxsettings x 2>/dev/null | tail -3
+      - name: The controller's vibration while driving (gear changes, grass, knocks; still when paused or Off)
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+        run: ./emr_test_asan haptics x 2>/dev/null | grep haptics
       - name: Menus
         env:
           ASAN_OPTIONS: detect_leaks=0

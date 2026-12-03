@@ -1501,6 +1501,18 @@ static float dead(float v, float z) { return fabsf(v) < z ? 0 : v; }
 static float bigger(float a, float b) { return fabsf(b) > fabsf(a) ? b : a; }
 
 bool hasTouch() { return false; }
+// vibration: every controller, as SDL's rumble (the low-frequency motor the heavy one). Each call lasts
+// 150 ms, renewed while it runs, so a stall in the game never leaves a pad shaking; sent again only
+// when it changes or every 100 ms
+void rumble(float light, float heavy) {
+    static Uint16 lastL = 0, lastH = 0;
+    static double lastT = 0;
+    Uint16 l = (Uint16)(fminf(fmaxf(light, 0), 1) * 65535), h = (Uint16)(fminf(fmaxf(heavy, 0), 1) * 65535);
+    double now = sys::timeSec();
+    if (l == lastL && h == lastH && (now - lastT < 0.1 || (!l && !h))) return;
+    lastL = l; lastH = h; lastT = now;
+    for (SDL_GameController* c : pads) SDL_GameControllerRumble(c, h, l, (l || h) ? 150 : 0);
+}
 
 void poll(Pad& p) {
     SDL_Event e;

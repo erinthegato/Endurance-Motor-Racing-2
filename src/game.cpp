@@ -64,6 +64,7 @@ bool Game::init() {
 }
 
 void Game::shutdown() {
+    input::rumble(0, 0);
     sound::shutdown();
     if (raceLoaded) race.end();
 }
@@ -732,6 +733,51 @@ void Game::trackSpeakers() {
     }
 }
 
+// ------------------------------------------------------------------ the controller's vibration
+// While the player drives (not paused, not the manager, not a replay): the big motor for what the chassis
+// feels -- kerbs (a beat with the stripes), grass and gravel, the plank on the road, a sausage kerb, a
+// knock from a car or the wall, a flat-spotted tyre; the small motor for what buzzes -- locked wheels,
+// wheelspin, the rev limiter, the kerbs' and the grass's fine shake. A gear change is a short thump.
+// Settings > Camera and cockpit > Vibration scales it all (Off stops it). Everywhere else: still.
+void Game::updateHaptics(float dt) {
+    static const float SCALE[4] = {0, 0.5f, 0.8f, 1.0f};
+    const float k = SCALE[cfg.vibration < 0 ? 0 : (cfg.vibration > 3 ? 3 : cfg.vibration)];
+    bool driving = k > 0 && raceLoaded && screen == SCR_RACE && !aiDrivesPlayer && race.countdown <= 0;
+    if (driving) { const Car& me = race.player(); driving = !me.plan.aiDrives && me.pit != PIT_STOP && !me.rel.retired; }
+    if (!driving) { input::rumble(0, 0); hapKnock = 0; hapShift = 0; hapGear = 0; return; }
+    const Car& me = race.player();
+    Race::Handling& H = race.handOf(me);
+    const Race::PlayerTele& T = race.tele;
+    float sp = clampf(me.v / 30.0f, 0, 1);              // (most of it fades in by ~110 km/h)
+    hapPhase += dt;
+    float light = 0, heavy = 0;
+    // kerbs: a beat as the stripes pass (one every ~1.5 m), the buzz under it
+    if (T.kerb && me.v > 3) {
+        bool on = fmodf(me.s, 1.5f) < 0.75f;
+        heavy = fmaxf(heavy, (on ? 0.55f : 0.25f) * sp);
+        light = fmaxf(light, 0.35f * sp);
+    }
+    // off the track: grass and gravel rumble
+    if (T.off && me.v > 2) {
+        heavy = fmaxf(heavy, (0.35f + 0.15f * sinf(hapPhase * 23.0f)) * sp);
+        light = fmaxf(light, 0.30f * sp);
+    }
+    if (H.sausage > 0) heavy = fmaxf(heavy, 1.0f);                                  // a sausage kerb: a hard bang
+    if (H.bottom > 0) { heavy = fmaxf(heavy, 0.6f); light = fmaxf(light, 0.5f); }  // the plank on the road
+    if (H.flatSpot > 0.3f && me.v > 5) heavy = fmaxf(heavy, fminf(H.flatSpot, 1.0f) * 0.3f * sp);   // a flat spot: a steady judder
+    if (T.lock > 0.15f) { light = fmaxf(light, 0.3f + 0.5f * fminf(T.lock, 1.0f)); heavy = fmaxf(heavy, 0.15f * fminf(T.lock, 1.0f)); }   // locked wheels
+    if (me.slip > 0.5f && me.v > 3 && !T.off) light = fmaxf(light, 0.3f * me.slip);  // wheelspin, a slide
+    if (T.rpmFrac > 0.97f) light = fmaxf(light, fmodf(hapPhase * 15.0f, 1.0f) < 0.5f ? 0.4f : 0.1f);   // the rev limiter
+    // a knock (a car, the wall): a thump by how hard, fading over a quarter second
+    if (H.jolt > 0) { hapKnock = fmaxf(hapKnock, clampf(H.jolt / 12.0f, 0.25f, 1.0f)); H.jolt = 0; }
+    if (hapKnock > 0) { heavy = fmaxf(heavy, hapKnock); light = fmaxf(light, hapKnock * 0.6f); hapKnock = fmaxf(0, hapKnock - dt * 4); }
+    // a gear change: a short thump (a downshift a little harder)
+    if (hapGear && me.gear != hapGear && me.gear > 0) { hapShift = me.gear < hapGear ? 0.09f : 0.07f; hapShiftK = me.gear < hapGear ? 0.6f : 0.45f; }
+    hapGear = me.gear;
+    if (hapShift > 0) { heavy = fmaxf(heavy, hapShiftK); hapShift -= dt; }
+    input::rumble(fminf(light, 1.0f) * k, fminf(heavy, 1.0f) * k);
+}
+
 // ------------------------------------------------------------------ the race itself
 // Smooth button steering winds on 2.5x quicker in slow corners (about Quick's pace): a hairpin needs a
 // lot of lock in a short time, and the gentle high-speed rate left the car running wide. Full boost up to
@@ -1042,6 +1088,7 @@ int Game::tapRow(const Pad& p, float x0, float x1, float y0, float step, int n) 
 }
 
 void Game::update(float dt, const Pad& p) {
+    updateHaptics(dt);           // (last frame's state: a frame late, nobody feels it)
     t += dt;
     if (screen != SCR_RACE) tiltCal = false;          // re-centre tilt steering whenever driving starts again
     noteT -= dt;
@@ -1977,6 +2024,7 @@ void Game::updateOptions(const Pad& p, int dx, int dy, bool ok, bool back) {
     if (ok && id == 21) { cfg.resetHud(); cfg.save(); snprintf(note, sizeof note, "HUD layout reset"); noteT = 1.5f; return; }
     if ((dx || ok) && id == 22) { cfg.lookApex = !cfg.lookApex; cfg.save(); return; }
     if ((dx || ok) && id == 23) { cfg.rumble = !cfg.rumble; cfg.save(); return; }
+    if ((dx || ok) && id == 37) { cfg.vibration = (cfg.vibration + (dx ? dx : 1) + 4) % 4; cfg.save(); return; }   // Off, Light, Normal, Strong
     if ((dx || ok) && id == 24) { cfg.proximity = !cfg.proximity; cfg.save(); return; }
     if (ok && !dx && id == 30) { cfg.lamps = !cfg.lamps; cfg.apply(autoLevel); cfg.save(); return; }
     if ((dx || ok) && id >= 33 && id <= 36) {     // shadows, side mirrors, ground detail, lit scenery
@@ -2071,7 +2119,7 @@ int Game::optRows(int* ids) const {
         if (gfx::pcGlass()) for (int i = 33; i <= 36; i++) ids[n++] = i;   // shadows, side mirrors, ground, lit scenery (the PC, the PS3)
         ids[n++] = 31; ids[n++] = 32;
     }
-    if (optCat == OC_CAMERA) { ids[n++] = 13; ids[n++] = 14; ids[n++] = 22; ids[n++] = 23; ids[n++] = 26; ids[n++] = 21; ids[n++] = 24; ids[n++] = 17; ids[n++] = 18; if (gfx::highDetail()) ids[n++] = 19; }
+    if (optCat == OC_CAMERA) { ids[n++] = 13; ids[n++] = 14; ids[n++] = 22; ids[n++] = 23; ids[n++] = 37; ids[n++] = 26; ids[n++] = 21; ids[n++] = 24; ids[n++] = 17; ids[n++] = 18; if (gfx::highDetail()) ids[n++] = 19; }
     ids[n++] = 16;   // Back
     return n;
 }

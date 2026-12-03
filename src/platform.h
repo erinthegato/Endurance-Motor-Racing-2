@@ -182,6 +182,11 @@ struct Pad {
 namespace input {
 void poll(Pad& p);
 bool hasTouch();                // a touch screen (the PS Vita)
+// the controller's vibration (Settings > Controls > Vibration): light the small, quick motor (a buzz),
+// heavy the big, slow one (a thump), each 0..1; 0, 0 stops it. Called every frame while it should run.
+// The PC: every SDL game controller. The PS3: the DualShock 3 / Sixaxis (the small motor is on or off).
+// The Vita: a paired controller on a PS TV (the handheld has no motor; nor does Remote Play pass it on)
+void rumble(float light, float heavy);
 }
 
 namespace audio {

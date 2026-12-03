@@ -529,6 +529,7 @@ struct Race {
         int lastGear = 1;
         float bottom = 0;        // the plank on the road (s): sparks, a moment's less grip
         float sausage = 0;       // just hit a sausage kerb (s)
+        float jolt = 0;          // the hardest knock since the game last looked (m/s into a car or the wall: vibration)
     };
     std::vector<Handling> hand;
     float standingWater() const;

@@ -1852,6 +1852,18 @@ static float tiltRoll() {
     return atan2f(m.acceleration.x, -m.acceleration.y);
 }
 bool hasTouch() { return true; }
+// vibration: a DualShock 3 / 4 paired with a PS TV (port 1); the handheld has no motor, so the call just
+// fails there. Sent only when it changes
+void rumble(float light, float heavy) {
+    static int lastS = -1, lastL = -1;
+    int s = (int)(fminf(fmaxf(light, 0), 1) * 255), l = (int)(fminf(fmaxf(heavy, 0), 1) * 255);
+    if (s == lastS && l == lastL) return;
+    lastS = s; lastL = l;
+    SceCtrlActuator a;
+    memset(&a, 0, sizeof a);
+    a.small = (unsigned char)s; a.large = (unsigned char)l;
+    sceCtrlSetActuator(1, &a);
+}
 void poll(Pad& p) {
     SceCtrlData d;
     memset(&d, 0, sizeof d);

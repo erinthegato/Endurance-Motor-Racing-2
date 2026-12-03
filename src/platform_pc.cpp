@@ -19,6 +19,7 @@ namespace pc {
 u32 fb[SCREEN_W * SCREEN_H];
 float zb[SCREEN_W * SCREEN_H];
 Pad pad;
+float rumbleLight = 0, rumbleHeavy = 0;   // tests: what input::rumble was last asked for
 bool touchUi = getenv("EMR_TOUCH") != nullptr;   // tests: draw the Vita's touch targets
 const char* logFile = nullptr;   // tests: sys::log also appends here
 long framesEnded = 0;            // tests: gfx::endFrame calls (a screen that never ends its frame freezes the Vita)
@@ -343,7 +344,8 @@ float lastGpuWaitSec() { return 0; }
 void fastRelease(int) {}
 }
 
-namespace input { void poll(Pad& p) { p = pc::pad; } bool hasTouch() { return pc::touchUi; } }
+namespace input { void poll(Pad& p) { p = pc::pad; } bool hasTouch() { return pc::touchUi; }
+                  void rumble(float light, float heavy) { pc::rumbleLight = light; pc::rumbleHeavy = heavy; } }
 
 namespace audio {
 void start(MixFn fn) { mixFn = fn; }

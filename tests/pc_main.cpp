@@ -224,7 +224,7 @@ int main(int argc, char** argv) {
         g.walker.place(5.30f, -1.50f, 0.0f);         // (where the stairs were: one whole floor now)
         g.walker.camPitch = -0.20f;
         for (int i = 0; i < 8; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_right");
-        bool hasStairs = false; for (const WalkStation& s2 : g.walker.stations) if (s2.id == WST_STAIRS) hasStairs = true;
+        bool hasStairs = false; for (const WalkStation& s2 : g.walker.stations) if (strstr(s2.label, "STAIRS")) hasStairs = true;
         printf("no stairs: %s\n", hasStairs ? "FAILED" : "ok");
         if (hasStairs) return 1;
         g.walker.place(0.0f, -0.60f, 1.5708f);      // (the computer in the middle)
@@ -2241,7 +2241,7 @@ int main(int argc, char** argv) {
             cfg = keep; cfg.save();
         }
         {   // the lobby is one carpeted floor: no stairs to go down any more
-            bool st = false; for (const WalkStation& s2 : g.walker.stations) if (s2.id == WST_STAIRS) st = true;
+            bool st = false; for (const WalkStation& s2 : g.walker.stations) if (strstr(s2.label, "STAIRS")) st = true;
             check(!st, "no stairs in the lobby");
         }
         {   // the R&D hall: big and bare, two echoes a step (the near walls, then the far one)

@@ -262,11 +262,11 @@ void Game::frame(float dt, const Pad& pad) {
     (void)menu;
     // (the songs play through in order: there's no skipping)
     // the headquarters has one theme of its own (hq_theme.emu, on a loop), and it plays on as you walk
-    // round the lobby, down through the floor to the garage level under it and on into the R&D headquarters;
+    // round the lobby and on into the R&D headquarters;
     // everywhere else the era's songs. Switched off in Settings > Sound > Music, the songs take over there too
     {
         const char* want = "";
-        if (screen == SCR_HQ || screen == SCR_HALL || screen == SCR_RND) {
+        if (screen == SCR_HQ || screen == SCR_RND) {
             // (looked for once, not every frame: a file system call is slow on the Vita)
             static int have = -1;
             if (have < 0) { FILE* t = fopen("DATA/music/hq_theme.emu", "rb"); have = t ? 1 : 0; if (t) fclose(t); }
@@ -1077,7 +1077,7 @@ void Game::update(float dt, const Pad& p) {
                 screen = SCR_SHOWROOM;
                 showroomCar = CARS[set.car].era == era ? set.car : eraFirstCar(era);
                 showYaw = 0.6f; showDist = 5.2f; showSpin = true;
-            } else if (sel == 9) { screen = SCR_HQ; hqSel = era; hqArrive = 1; walker.scene = -1; t = 0; }   // the headquarters, the floor above the garages
+            } else if (sel == 9) { screen = SCR_HQ; hqSel = era; walker.scene = -1; t = 0; }   // the headquarters (its computer picks the class)
             else if (sel == 11) photosOpen(SCR_TITLE);
             else if (sel == 12) startPitPractice();
             else if (sel == 10) { screen = SCR_RECORDS; recFrom = SCR_TITLE; recTrack = set.track; recSes = 0; recCls = era; }
@@ -1265,9 +1265,6 @@ void Game::update(float dt, const Pad& p) {
         break;
     case SCR_RND:
         updateWalkRnd(dt, p);      // [walk] on foot in the R&D headquarters: the test rigs (walk.cpp)
-        break;
-    case SCR_HALL:
-        updateWalkHall(dt, p);     // [walk] the garage level: the stairs, the corridor, the two garages (walk.cpp)
         break;
 
     case SCR_GARAGE: {
@@ -1762,7 +1759,6 @@ void Game::draw() {
         drawHudEdit(); finishFrame(); return;
     }
     if (screen == SCR_RND) { drawWalkRnd(); return; }   // [walk] the R&D headquarters
-    if (screen == SCR_HALL) { drawWalkHall(); return; }  // [walk] the garage level under the lobby
     bool pausedOptions = isOptionsScreen(screen) && optionsFrom == SCR_PAUSE && raceLoaded;
     if (pausedOptions) { drawRaceView(); drawOptionsFlat(); finishFrame(); return; }
     if (screen == SCR_RACE || screen == SCR_PAUSE || screen == SCR_RESULTS || screen == SCR_TEAM || screen == SCR_REEL || screen == SCR_REPLAY || screen == SCR_PHOTO) {

@@ -5,7 +5,6 @@
 #include "clip.h"
 #include "setups.h"
 #include "records.h"
-#include "stairwell.h"
 #include <cstdio>
 #include <cstring>
 #include <cmath>
@@ -447,7 +446,6 @@ void Game::walkHQLayout() {
     w.place(0.0f, -4.40f, PI_ * 0.5f);                  // in through the front door
     hqSpoke = false;
     hqSay("office", "The team computer: pick our class there.");
-    hqArrive = 0;
 }
 
 // a voice in the headquarters: a person in the room, not the radio (no filter), on the garage's voice
@@ -546,39 +544,9 @@ void Game::drawWalkHQ(const V3& eye, const V3& fwd) {
     }
 }
 
-// ------------------------------------------------------------------ the garage level on foot
-// One straight white corridor under the lobby: the stairs up in the middle of its side wall, and a garage
-// at each end -- Hypercars to the left, GT3 to the right (the floor's line runs that way in the class's
-// colour). Built once, in strips: floor, walls, ceiling lights, the two roller doors and the stairs.
-namespace {
-std::vector<WorldVertex> hallGeom;
-bool hallBuilt = false;
-const float HALL_HY = 1.85f;         // the corridor's half width: the landing's near wall is at -HALL_HY
-void hallBuild();
-}   // namespace
-
-void Game::walkHallLayout() {
-    Walker& w = walker;
-    w.clear(); w.scene = WALK_HALL;
-    w.minX = -12.9f; w.maxX = 12.9f; w.minY = -1.55f; w.maxY = 4.70f; w.ceiling = 3.05f;
-    // the landing is open, the arms run left and right: the corners it doesn't use are walls
-    w.boxes.push_back({-13.2f, 1.78f, -3.55f, 4.85f, 3.0f});
-    w.boxes.push_back({3.55f, 1.78f, 13.2f, 4.85f, 3.0f});
-    w.boxes.push_back({-2.96f, 4.34f, -0.64f, 4.90f, 0.46f});    // the bench on the far wall
-    w.boxes.push_back({5.86f, 1.60f, 6.74f, 1.85f, 1.68f});      // the hose cabinet
-    w.posts.push_back({-3.00f, 3.00f, 0.32f});                   // the planters
-    w.posts.push_back({3.00f, 3.00f, 0.32f});
-    w.posts.push_back({-11.6f, -1.21f, 0.40f});                  // the tyre stacks
-    w.posts.push_back({11.6f, -1.21f, 0.40f});
-    w.stations.push_back({0.0f, -1.10f, 1.10f, WST_HALL_STAIRS, "STAIRS  -  UPSTAIRS", 2.86f});
-    w.stations.push_back({-12.35f, 0.0f, 1.25f, WST_HALL_HYPER, "HYPERCAR GARAGE", 2.78f});
-    w.stations.push_back({12.35f, 0.0f, 1.25f, WST_HALL_GT3, "GT3 GARAGE", 2.78f});
-    if (hallArrive == 1) w.place(-11.30f, 0.0f, 0.0f);           // out of the Hypercar garage
-    else if (hallArrive == 2) w.place(11.30f, 0.0f, PI_);        // out of the GT3 one
-    else w.place(0.0f, -0.90f, PI_ * 0.5f);                      // at the foot of the stairs, facing the arms
-    hallArrive = 0;
-}
-
+// ------------------------------------------------------------------ the class, from the team computer
+// (the garage level under the lobby and its stairs are gone: the computer picks the class, and this takes
+// you on to the main menu in it, with the principal's word on it when it changed)
 void Game::enterGarage(int e) {
     bool changed = !hqChosen || era != e;
     if (changed) {
@@ -588,91 +556,6 @@ void Game::enterGarage(int e) {
     hqChosen = true;
     screen = SCR_TITLE; walkList = false; sel = 0; t = 0; walker.scene = -1; hubArrive = 1;
     note[0] = 0; noteT = 0;
-}
-
-void Game::updateWalkHall(float dt, const Pad& p) {
-    if (walker.scene != WALK_HALL) walkHallLayout();
-    walker.floorKind = FLOOR_HARD;   // (the footsteps' floor)
-    walker.echo = 0.8f; walker.echoGap = 0.07f; walker.echoTaps = 1;   // a long bare corridor, the stairwell in its side
-    bool use = walker.update(dt, p, prev);
-    if (walker.moving || fabsf(p.rstickX) > 0.15f || fabsf(p.rstickY) > 0.15f) idle = 0;
-    // the foot of the stairs: walk into it and you are upstairs (where it is comes from the stair head the
-    // room is built to, so the trigger cannot end up out of reach the way it once did)
-    bool upStairs = stair::atFoot(walker.x, walker.y, -HALL_HY);
-    if (use) {
-        int id = walker.stations[walker.nearSt].id;
-        if (id == WST_HALL_STAIRS) upStairs = true;
-        else if (id == WST_HALL_HYPER) { enterGarage(ERA_HYPER); return; }
-        else if (id == WST_HALL_GT3) { enterGarage(ERA_GT3); return; }
-    }
-    if (pressed(p, &Pad::circle)) upStairs = true;                 // O: upstairs too
-    if (upStairs) {
-        if (cfg.steps > 0) sound::play("hq_stairs_up", 0.8f * cfg.steps / 7.0f, 0);
-        screen = SCR_HQ; walker.scene = -1; t = 0; idle = 0; hqArrive = 1;
-        note[0] = 0; noteT = 0; hqSay("office", "The stairs on your right go down to the garages.");
-        return;
-    }
-    if (cfg.attractOn && idle > cfg.attract && !aiDrivesPlayer) { idle = 0; introBegin(1); }
-}
-
-void Game::drawWalkHall() {
-    if (!hallBuilt) hallBuild();
-    V3 eye, target;
-    walker.camera(eye, target);
-    V3 fwd = norm(target - eye);
-    gfx::beginFrame(RGBA(233, 236, 240));
-    M4 proj = M4::perspective(70.0f, (float)SCREEN_W / SCREEN_H, 0.05f, 90.0f), view = M4::lookDir(V3(0, 0, 0), fwd, V3(0, 0, 1));
-    gfx::setProjection(proj); gfx::setView(view); clip::setMatrices(proj, view);
-    gfx::setFog(false, 0, 1, 0);
-    gfx::setDepthTest(true); gfx::setDepthWrite(true); gfx::setBlend(false);
-    gfx::bindTexture(nullptr);
-    clip::drawWorld(hallGeom.data(), (int)hallGeom.size(), M4::translate(V3(0, 0, 0) - eye));
-    R.camRight = norm(cross(fwd, V3(0, 0, 1))); R.camUp = cross(R.camRight, fwd);
-    M4 rel = M4::translate(V3(0, 0, 0) - eye);
-    // the signs over the two doors, and the stairs' own
-    auto sign = [&](const V3& at, const V3& n, const V3& r, const char* a, const char* b, u32 accent) {
-        M4 face = rel * M4::basis(r, V3(0, 0, 1), n, at);
-        R.quad3D(face, -1.34f, -0.30f, 1.34f, 0.30f, RGBA(26, 29, 35));
-        R.quad3D(face * M4::translate(V3(0, -0.30f, 0.004f)), -1.34f, 0.0f, 1.34f, 0.055f, accent);
-        R.text3D(face * M4::translate(V3(0, 0.07f, 0.008f)), a, 0.185f, RGBA(248, 248, 246), true);
-        R.text3D(face * M4::translate(V3(0, -0.135f, 0.008f)), b, 0.085f, RGBA(196, 200, 206), true);
-    };
-    {
-        M4 face = rel * M4::basis(V3(1, 0, 0), V3(0, 0, 1), V3(0, -1, 0), V3(0, 4.955f, 2.30f));
-        R.quad3D(face, -2.60f, -0.52f, 2.60f, 0.52f, RGBA(26, 29, 35));
-        R.text3D(face * M4::translate(V3(0, 0.20f, 0.008f)), "GARAGE LEVEL", 0.20f, RGBA(248, 248, 246), true);
-        R.text3D(face * M4::translate(V3(-1.15f, -0.20f, 0.008f)), "LEFT:  HYPERCAR", 0.100f, RGBA(232, 96, 96), true);
-        R.text3D(face * M4::translate(V3(1.15f, -0.20f, 0.008f)), "GT3:  RIGHT", 0.100f, RGBA(120, 200, 140), true);
-    }
-    sign(V3(-13.13f, 0, 2.95f), V3(1, 0, 0), V3(0, 1, 0), "HYPERCAR", "GARAGE  -  TURN LEFT", RGBA(205, 25, 35));
-    sign(V3(13.13f, 0, 2.95f), V3(-1, 0, 0), V3(0, -1, 0), "GT3", "GARAGE  -  TURN RIGHT", RGBA(30, 125, 60));
-    {
-        M4 face = rel * M4::basis(V3(1, 0, 0), V3(0, 0, 1), V3(0, 1, 0), V3(0, -1.795f, 2.72f));
-        R.text3D(face * M4::translate(V3(0, 0.055f, 0.006f)), "HEADQUARTERS", 0.105f, RGBA(250, 250, 248), true);
-        R.text3D(face * M4::translate(V3(0, -0.070f, 0.006f)), "2ND FLOOR   -   STAIRS UP", 0.052f, RGBA(255, 150, 40), true);
-    }
-    // the stations: a marker and a label, or the prompt below when in reach
-    for (int i = 0; i < (int)walker.stations.size(); i++) {
-        const WalkStation& s = walker.stations[i];
-        bool on = i == walker.nearSt;
-        V3 at(s.x, s.y, s.labelZ);
-        if (on) continue;
-        if ((at.x - eye.x) * fwd.x + (at.y - eye.y) * fwd.y + (at.z - eye.z) * fwd.z < 0.25f) continue;   // (behind you)
-        Walker::marker(R, M4::translate(at - eye) * M4::scale(0.6f, 0.6f, 0.6f), walker.t + i, on);
-        gfx::setBlend(true); gfx::setDepthWrite(false);
-        label3D(R, at + V3(0, 0, 0.22f), eye, fwd, s.label, on, true);
-        gfx::setBlend(false); gfx::setDepthWrite(true);
-    }
-    walkHud(R, walker.nearSt >= 0 ? walker.stations[walker.nearSt].label : nullptr,
-            "d-pad: move   L: run   R stick: look   X: use   O: upstairs",
-            "GARAGE LEVEL  -  GROUND FLOOR");
-    if (noteT > 0) {
-        gfx::setDepthTest(false); gfx::setBlend(true);
-        float w = R.font.width(note, 0.8f) + 20;
-        gfx::drawFill2D(SCREEN_W / 2 - w / 2, SCREEN_H - 38, w, 16, RGBA(8, 10, 14, 190));
-        R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 34, note, W_GOLD, 0.8f);
-        gfx::setBlend(false); gfx::setDepthTest(true);
-    }
 }
 
 // ------------------------------------------------------------------ the R&D headquarters on foot
@@ -697,7 +580,7 @@ static int rndRig(int station) {             // the RDT_* rig standing at a stat
 namespace {
 std::vector<WorldVertex> rndGeom;
 bool rndBuilt = false;
-std::vector<WorldVertex>* geomOut = &rndGeom;   // which mesh rq / rb write (the R&D hall, or the garage level)
+std::vector<WorldVertex>* geomOut = &rndGeom;   // which mesh rq / rb write (the R&D hall)
 u32 shadeR(u32 c, float k) { return RGBA((int)((c & 255) * k), (int)(((c >> 8) & 255) * k), (int)(((c >> 16) & 255) * k)); }
 
 void rq(const V3& a, const V3& b, const V3& c, const V3& d, u32 ca, u32 cb) {
@@ -723,143 +606,6 @@ void rs(Renderer& R, const M4& face, float y, const char* s, float size, u32 col
     R.text3D(face * M4::translate(V3(0, y, 0.008f)), s, size, col, true);
 }
 
-void hallBuild() {
-    hallBuilt = true; hallGeom.clear();
-    std::vector<WorldVertex>* save = geomOut; geomOut = &hallGeom;
-    const float HX = 13.2f, HY = HALL_HY, H = 3.05f;    // the corridor's half length, half width, height
-    const float LX = 3.60f, LY = 5.00f;                 // the landing: half width, depth (the stairs are behind)
-    const u32 FLOOR = RGBA(224, 227, 232), JOINT = RGBA(205, 209, 214);
-    const u32 WALL = RGBA(247, 248, 250), LOW = RGBA(232, 235, 239);
-    const u32 DARK = RGBA(36, 40, 47);
-    const u32 RED = RGBA(205, 25, 35), GREEN = RGBA(30, 125, 60);
-    // the floor: the landing you come down the stairs into, and an arm each way for the two classes
-    rq(V3(-LX, -HY, 0), V3(LX, -HY, 0), V3(LX, LY, 0), V3(-LX, LY, 0), FLOOR, FLOOR);
-    rq(V3(-HX, -HY, 0), V3(-LX, -HY, 0), V3(-LX, HY, 0), V3(-HX, HY, 0), FLOOR, FLOOR);
-    rq(V3(LX, -HY, 0), V3(HX, -HY, 0), V3(HX, HY, 0), V3(LX, HY, 0), FLOOR, FLOOR);
-    for (float x = -HX + 1.2f; x < HX - 0.2f; x += 1.2f) {          // the tile joints, hairline
-        float y0 = (x > -LX && x < LX) ? -HY : -HY, y1 = (x > -LX && x < LX) ? LY : HY;
-        rq(V3(x - 0.006f, y0, 0.002f), V3(x + 0.006f, y0, 0.002f), V3(x + 0.006f, y1, 0.002f), V3(x - 0.006f, y1, 0.002f), JOINT, JOINT);
-    }
-    for (float y = 1.2f; y < LY - 0.2f; y += 1.2f)
-        rq(V3(-LX, y - 0.006f, 0.002f), V3(LX, y - 0.006f, 0.002f), V3(LX, y + 0.006f, 0.002f), V3(-LX, y + 0.006f, 0.002f), JOINT, JOINT);
-    // the two class lines: red to the left door, green to the right
-    rq(V3(-12.7f, -0.62f, 0.004f), V3(-LX - 0.10f, -0.62f, 0.004f), V3(-LX - 0.10f, -0.45f, 0.004f), V3(-12.7f, -0.45f, 0.004f), RED, RED);
-    rq(V3(LX + 0.10f, 0.45f, 0.004f), V3(12.7f, 0.45f, 0.004f), V3(12.7f, 0.62f, 0.004f), V3(LX + 0.10f, 0.62f, 0.004f), GREEN, GREEN);
-    // ---- the walls: the far side of the landing, its two sides, the arms, the stair wall
-    rq(V3(-LX, LY, 0), V3(LX, LY, 0), V3(LX, LY, H), V3(-LX, LY, H), LOW, WALL);
-    rq(V3(-LX, HY, 0), V3(-LX, LY, 0), V3(-LX, LY, H), V3(-LX, HY, H), LOW, WALL);
-    rq(V3(LX, HY, 0), V3(LX, LY, 0), V3(LX, LY, H), V3(LX, HY, H), LOW, WALL);
-    rq(V3(-HX, HY, 0), V3(-LX, HY, 0), V3(-LX, HY, H), V3(-HX, HY, H), LOW, WALL);
-    rq(V3(LX, HY, 0), V3(HX, HY, 0), V3(HX, HY, H), V3(LX, HY, H), LOW, WALL);
-    rq(V3(-HX, -HY, 0), V3(-LX, -HY, 0), V3(-LX, -HY, H), V3(-HX, -HY, H), LOW, shadeR(WALL, 0.97f));
-    rq(V3(LX, -HY, 0), V3(HX, -HY, 0), V3(HX, -HY, H), V3(LX, -HY, H), LOW, shadeR(WALL, 0.97f));
-    rq(V3(-LX, -HY, 0), V3(-1.06f, -HY, 0), V3(-1.06f, -HY, H), V3(-LX, -HY, H), LOW, shadeR(WALL, 0.97f));
-    rq(V3(1.06f, -HY, 0), V3(LX, -HY, 0), V3(LX, -HY, H), V3(1.06f, -HY, H), LOW, shadeR(WALL, 0.97f));
-    rq(V3(-1.06f, -HY, 2.38f), V3(1.06f, -HY, 2.38f), V3(1.06f, -HY, H), V3(-1.06f, -HY, H), shadeR(WALL, 0.92f), shadeR(WALL, 0.95f));
-    // the shadow gap where every wall meets the floor
-    for (int i = 0; i < 6; i++) {
-        float y0 = HY, y1 = HY, x0 = -HX, x1 = -LX;
-        switch (i) {
-        case 0: x0 = -LX; x1 = LX; y0 = LY; y1 = LY; break;
-        case 1: x0 = -LX; x1 = -LX; y0 = HY; y1 = LY; break;
-        case 2: x0 = LX; x1 = LX; y0 = HY; y1 = LY; break;
-        case 3: x0 = LX; x1 = HX; y0 = HY; y1 = HY; break;
-        case 4: x0 = -HX; x1 = -LX; y0 = -HY; y1 = -HY; break;
-        default: x0 = LX; x1 = HX; y0 = -HY; y1 = -HY; break;
-        }
-        rq(V3(x0, y0, 0), V3(x1, y1, 0), V3(x1, y1, 0.045f), V3(x0, y0, 0.045f), RGBA(198, 202, 207), RGBA(198, 202, 207));
-    }
-    rq(V3(-LX, -HY, 0), V3(-1.06f, -HY, 0), V3(-1.06f, -HY, 0.045f), V3(-LX, -HY, 0.045f), RGBA(198, 202, 207), RGBA(198, 202, 207));
-    rq(V3(1.06f, -HY, 0), V3(LX, -HY, 0), V3(LX, -HY, 0.045f), V3(1.06f, -HY, 0.045f), RGBA(198, 202, 207), RGBA(198, 202, 207));
-    // the ceiling and its light lines
-    rq(V3(-LX, -HY, H), V3(LX, -HY, H), V3(LX, LY, H), V3(-LX, LY, H), RGBA(240, 242, 245), RGBA(240, 242, 245));
-    rq(V3(-HX, -HY, H), V3(-LX, -HY, H), V3(-LX, HY, H), V3(-HX, HY, H), RGBA(240, 242, 245), RGBA(240, 242, 245));
-    rq(V3(LX, -HY, H), V3(HX, -HY, H), V3(HX, HY, H), V3(LX, HY, H), RGBA(240, 242, 245), RGBA(240, 242, 245));
-    auto light = [&](float x0, float x1, float y0, float y1) {
-        rq(V3(x0, y0, H - 0.012f), V3(x1, y0, H - 0.012f), V3(x1, y1, H - 0.012f), V3(x0, y1, H - 0.012f), RGBA(255, 255, 250), RGBA(255, 255, 250));
-    };
-    light(-0.09f, 0.09f, -1.45f, 4.55f);
-    for (float x = -12.0f; x <= 12.0f; x += 3.0f) if (x < -LX || x > LX) light(x - 0.09f, x + 0.09f, -1.55f, 1.55f);
-    // ---- a roller door at each end: slats, a frame and the class's colour across the top
-    auto door = [&](float x, u32 col) {
-        float inward = x < 0 ? 0.06f : -0.06f;
-        for (int s2 = 0; s2 < 11; s2++) {
-            float z = 0.05f + s2 * 0.225f;
-            rb(V3(x + inward - 0.02f, -1.24f, z), V3(x + inward, 1.24f, z + 0.20f), s2 % 2 ? RGBA(206, 210, 216) : RGBA(214, 218, 224));
-        }
-        rb(V3(x + inward - 0.03f, -1.32f, 0), V3(x + inward + 0.01f, -1.24f, 2.62f), RGBA(178, 184, 192));
-        rb(V3(x + inward - 0.03f, 1.24f, 0), V3(x + inward + 0.01f, 1.32f, 2.62f), RGBA(178, 184, 192));
-        rb(V3(x + inward - 0.03f, -1.32f, 2.52f), V3(x + inward + 0.01f, 1.32f, 2.66f), RGBA(178, 184, 192));
-        rq(V3(x + inward - 0.031f, -1.24f, 2.44f), V3(x + inward - 0.031f, 1.24f, 2.44f), V3(x + inward - 0.031f, 1.24f, 2.52f), V3(x + inward - 0.031f, -1.24f, 2.52f), col, col);
-        rb(V3(x + inward - 0.04f, -1.40f, 0), V3(x + inward + 0.02f, 1.40f, 0.05f), RGBA(120, 126, 134));
-    };
-    door(-HX, RED); door(HX, GREEN);
-    // ---- the stairs up to headquarters in the middle of the landing's near wall: the flight climbs away
-    // from the landing, under its own ceiling, with the light of the floor above at the top
-    {
-        const float SX0 = stair::HX0, SX1 = stair::HX1;         // the opening (stairwell.h: the same flight's head)
-        const float SYB = -HY - stair::HDEPTH;                  // the shaft's back wall
-        const float TT = stair::HEAD;                           // the top of the opening (the wall's own gap)
-        const u32 jam = RGBA(178, 184, 192);
-        // the shaft: its sides, its back wall, its ceiling and its floor
-        rq(V3(SX0, -HY, 0), V3(SX0, SYB, 0), V3(SX0, SYB, TT + 0.75f), V3(SX0, -HY, TT + 0.75f), shadeR(WALL, 0.90f), shadeR(WALL, 0.94f));
-        rq(V3(SX1, -HY, 0), V3(SX1, SYB, 0), V3(SX1, SYB, TT + 0.75f), V3(SX1, -HY, TT + 0.75f), shadeR(WALL, 0.88f), shadeR(WALL, 0.92f));
-        rq(V3(SX0, SYB, 0), V3(SX1, SYB, 0), V3(SX1, SYB, TT + 0.75f), V3(SX0, SYB, TT + 0.75f), RGBA(234, 237, 241), RGBA(238, 240, 244));
-        rq(V3(SX0, -HY, TT + 0.75f), V3(SX1, -HY, TT + 0.75f), V3(SX1, SYB, TT + 0.75f), V3(SX0, SYB, TT + 0.75f), RGBA(206, 210, 216), RGBA(210, 214, 220));
-        rq(V3(SX0, -HY, 0), V3(SX1, -HY, 0), V3(SX1, SYB, 0), V3(SX0, SYB, 0), RGBA(224, 227, 231), RGBA(220, 223, 227));
-        // the flight: twelve treads climbing away from the landing
-        const int STEPS = stair::HSTEPS;
-        const float RUN = stair::HDEPTH / STEPS, RISE = stair::HRISE / STEPS;
-        for (int k = 0; k < STEPS; k++) {
-            float ya = -HY - k * RUN, yb = ya - RUN, z = RISE * (k + 1);
-            rq(V3(SX0 + 0.02f, ya, z), V3(SX1 - 0.02f, ya, z), V3(SX1 - 0.02f, yb, z), V3(SX0 + 0.02f, yb, z), RGBA(236, 239, 243), RGBA(230, 233, 237));
-            rq(V3(SX0 + 0.02f, ya, z - RISE - 0.02f), V3(SX1 - 0.02f, ya, z - RISE - 0.02f), V3(SX1 - 0.02f, ya, z), V3(SX0 + 0.02f, ya, z), RGBA(214, 218, 223), RGBA(210, 214, 219));
-        }
-        // the light of the floor above, at the top of the flight
-        rq(V3(SX0 + 0.26f, SYB + 0.012f, 0.15f), V3(SX1 - 0.26f, SYB + 0.012f, 0.15f),
-           V3(SX1 - 0.26f, SYB + 0.012f, 2.55f), V3(SX0 + 0.26f, SYB + 0.012f, 2.55f), RGBA(255, 250, 236), RGBA(255, 248, 228));
-        // the handrails on both sides
-        for (int side = 0; side < 2; side++) {
-            float x = side ? SX1 - 0.09f : SX0 + 0.09f;
-            rq(V3(x, -HY, 1.02f), V3(x, SYB, 1.02f + stair::HRISE), V3(x, SYB, 1.07f + stair::HRISE), V3(x, -HY, 1.07f), RGBA(158, 164, 172), RGBA(170, 176, 184));
-            for (int k = 0; k <= STEPS; k += 4) {
-                float y = -HY - k * RUN, z = RISE * k;
-                rb(V3(x - 0.022f, y - 0.022f, z), V3(x + 0.022f, y + 0.022f, z + 1.02f), RGBA(150, 156, 164));
-            }
-        }
-        // the jambs, the threshold and the sign over the opening
-        rb(V3(-1.17f, -HY - 0.10f, 0), V3(-1.06f, -HY + 0.02f, TT + 0.12f), jam);
-        rb(V3(1.06f, -HY - 0.10f, 0), V3(1.17f, -HY + 0.02f, TT + 0.12f), jam);
-        rb(V3(-1.17f, -HY - 0.10f, TT), V3(1.17f, -HY + 0.02f, TT + 0.12f), RGBA(170, 176, 184));
-        rq(V3(-1.06f, -HY + 0.004f, 0.0f), V3(1.06f, -HY + 0.004f, 0.0f), V3(1.06f, -HY + 0.004f, 0.03f), V3(-1.06f, -HY + 0.004f, 0.03f), RGBA(96, 102, 110), RGBA(96, 102, 110));
-        rb(V3(-1.25f, -HY + 0.005f, TT + 0.04f), V3(1.25f, -HY + 0.055f, TT + 0.56f), DARK);
-        rq(V3(-1.25f, -HY + 0.056f, TT + 0.08f), V3(1.25f, -HY + 0.056f, TT + 0.08f),
-           V3(1.25f, -HY + 0.056f, TT + 0.125f), V3(-1.25f, -HY + 0.056f, TT + 0.125f), RGBA(255, 150, 40), RGBA(255, 150, 40));
-    }
-    // ---- what the landing has: a bench on the far wall, two planters, the way the classes are split
-    rb(V3(-2.90f, 4.40f, 0.40f), V3(-0.70f, 4.84f, 0.46f), RGBA(246, 248, 250));
-    rb(V3(-2.70f, 4.42f, 0), V3(-2.60f, 4.82f, 0.40f), RGBA(206, 210, 215));
-    rb(V3(-1.00f, 4.42f, 0), V3(-0.90f, 4.82f, 0.40f), RGBA(206, 210, 215));
-    for (int p2 = 0; p2 < 2; p2++) {
-        float px = p2 ? 3.00f : -3.00f;
-        rb(V3(px - 0.26f, 3.00f - 0.26f, 0), V3(px + 0.26f, 3.00f + 0.26f, 0.50f), RGBA(244, 246, 248));
-        for (int b2 = 0; b2 < 4; b2++) {
-            float ox = (b2 - 1.5f) * 0.07f, oy = ((b2 * 5) % 4 - 1.5f) * 0.05f, hh = 0.96f + (b2 % 3) * 0.14f;
-            rb(V3(px + ox - 0.010f, 3.00f + oy - 0.010f, 0.50f), V3(px + ox + 0.010f, 3.00f + oy + 0.010f, hh), RGBA(96, 124, 92));
-        }
-    }
-    // the arms: a bench each, the hose cabinet, a pair of tyre stacks at the far ends
-    rb(V3(-7.40f, 1.38f, 0.40f), V3(-5.60f, 1.80f, 0.46f), RGBA(246, 248, 250));
-    rb(V3(-7.20f, 1.40f, 0), V3(-7.10f, 1.78f, 0.40f), RGBA(206, 210, 215));
-    rb(V3(-5.90f, 1.40f, 0), V3(-5.80f, 1.78f, 0.40f), RGBA(206, 210, 215));
-    rb(V3(5.90f, HY - 0.20f, 0.95f), V3(6.70f, HY - 0.02f, 1.65f), RGBA(196, 40, 36));
-    rb(V3(5.96f, HY - 0.21f, 1.02f), V3(6.64f, HY - 0.19f, 1.58f), RGBA(238, 240, 243));
-    for (int side = -1; side <= 1; side += 2) {
-        float x = side * 11.6f;
-        for (int k = 0; k < 3; k++) rb(V3(x - 0.34f, -1.55f, k * 0.28f), V3(x + 0.34f, -0.87f, k * 0.28f + 0.27f), k % 2 ? RGBA(30, 30, 33) : RGBA(40, 40, 44));
-    }
-    geomOut = save;
-}
 void rndBuild() {
     rndBuilt = true; rndGeom.clear();
     const float W = 12, D = 9, H = 6, door = 1.15f;

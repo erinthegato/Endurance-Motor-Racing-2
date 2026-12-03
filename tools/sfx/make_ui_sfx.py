@@ -105,8 +105,10 @@ def main():
         sys.exit(__doc__)
     out = sys.argv[1]
     rng = np.random.default_rng(2027)
-    write(out, "hq_stairs_down", stairs(rng, False))
-    write(out, "hq_stairs_up", stairs(rng, True))
+    # (the stairs are gone: their two sounds are not written any more, but still made, so the random numbers
+    # the sounds after them get stay as they were)
+    stairs(rng, False)
+    stairs(rng, True)
     write(out, "sim_gate", chime(), 0.7)
     write(out, "sim_miss", buzz(), 0.6)
     for k in range(3):

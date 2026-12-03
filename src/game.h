@@ -38,7 +38,7 @@ enum Screen { SCR_TITLE, SCR_TRACK, SCR_CAR, SCR_SETTINGS, SCR_HELP, SCR_RACE, S
               SCR_MUSIC,      // Settings > Sound > Music: each song on or off
               SCR_INTERVIEW,  // career: the reporter after the race (interview.cpp)
               SCR_RND,        // [walk] the R&D headquarters on foot: the tunnel, the simulator, the shop, the bench (walk.cpp)
-              SCR_HALL,       // [walk] the garage level under the lobby: the stairs, the two corridors, the garages (walk.cpp)
+              SCR_UNUSED,     // (was the garage level under the lobby: gone; kept so the later screens keep their numbers)
               SCR_PHOTOS,     // the photo album: photo mode's saved pictures, one at a time (main menu > PHOTOS)
               SCR_SIMRES };   // the R&D simulator's quali run: the gates, the lap, what it did for research (walk.cpp)
 // the settings screens: the categories, Controls, Car realism and the Music picker (one family, one check)
@@ -302,9 +302,7 @@ struct Game {
     int hqSel = 0; bool hqChosen = false;   // (headquarters: the era looked at, picked yet)
     bool hqSpoke = false;                // headquarters: the principal's welcome said this visit
     int hqVoiceClass = -1;               // ...and the class he last spoke of
-    int hqArrive = 0;                    // the lobby: 0 through the front door, 1 up the stairs
     int hubArrive = 0;                   // the garage: 0 where you always started, 1 in at the corridor door
-    int hallArrive = 0;                  // the garage level: 0 the foot of the stairs, 1 the Hypercar end, 2 the GT3 end
     void enterGarage(int e);             // the corridor's end: into that class's garage (walk.cpp)
     // [walk] on foot (walk.cpp): the main menu garage, the headquarters and the pits are walked round
     Walker walker;
@@ -451,10 +449,6 @@ private:
     void walkHQLayout();
     void updateWalkHQ(float dt, const Pad& p);
     void drawWalkHQ(const V3& eye, const V3& fwd);
-    // [walk] the garage level: one straight corridor, the stairs in its middle, a garage at each end
-    void walkHallLayout();
-    void updateWalkHall(float dt, const Pad& p);
-    void drawWalkHall();
     void hqSay(const char* clip, const char* subtitle = nullptr);   // a headquarters voice line (DATA/sfx/hq_<clip>.raw)
     // [walk] the R&D headquarters (walk.cpp): the bays, each with its test rig
     int rndCarShown = -1;          // the car model the tunnel is holding

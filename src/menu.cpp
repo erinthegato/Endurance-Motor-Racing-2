@@ -7,7 +7,6 @@
 #include "setups.h"
 #include "game.h"
 #include "clip.h"
-#include "stairwell.h"
 #include <cstdio>
 #include <cstring>
 #include <algorithm>
@@ -2389,7 +2388,7 @@ void buildHQ() {
         hqQuad(V3(x - 0.072f, -5.3f, H - 0.006f), V3(x + 0.072f, -5.3f, H - 0.006f), V3(x + 0.072f, 5.3f, H - 0.006f), V3(x - 0.072f, 5.3f, H - 0.006f), RGBA(255, 255, 252), RGBA(255, 255, 252));
     }
     // ---- the spawn lobby: the team computer stands in the middle of the room (the desk, the monitor,
-    // the keyboard, the chair), the stairs down to the garage level on the right wall, and the props are
+    // the keyboard, the chair), and the props are
     // the things a clean team lobby has: a bench on the window, two planters, today's car on a plinth and
     // a coffee counter. Nothing else hangs on the walls.
     const float DESK_Y0 = -0.04f, DESK_Y1 = 1.20f, DESK_Z = 0.74f;

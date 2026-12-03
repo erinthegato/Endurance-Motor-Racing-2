@@ -393,6 +393,7 @@ struct Game {
 #endif
     void introLoadStart(int b);
     bool introLoadStep(double maxMs);
+    int framesRescued = 0;        // frames a draw path left open and Game::frame ended for it (the tests want none)
 private:
     void update(float dt, const Pad& pad);
     void updateRace(float dt, const Pad& p);

@@ -930,7 +930,10 @@ void setSync(bool vsync, int every) {
     syncOn = vsync || every > 1; syncEvery = every < 1 ? 1 : every;
     applySync();
 }
+static bool frameIsOpen = false;
+bool frameOpen() { return frameIsOpen; }
 void beginFrame(u32 clear) {
+    frameIsOpen = true;
     arenaUsed = 0; perfstat::calls = 0; perfstat::verts = 0; perfstat::arena = 0; perfstat::arenaMiss = 0;
     tsLast = tsNow; tsLast.pending = (int)texPending.size(); tsLast.cached = (int)texCache.size(); tsNow = TexStats();
     upgradePending();
@@ -993,6 +996,7 @@ int readFrame(unsigned char* rgb, int w, int h, unsigned char r, unsigned char g
 }
 
 void endFrame() {
+    frameIsOpen = false;
     double t0 = sys::timeSec();
     glDisable(GL_SCISSOR_TEST);
     SDL_GL_SwapWindow(window);

@@ -21,6 +21,7 @@ float zb[SCREEN_W * SCREEN_H];
 Pad pad;
 bool touchUi = getenv("EMR_TOUCH") != nullptr;   // tests: draw the Vita's touch targets
 const char* logFile = nullptr;   // tests: sys::log also appends here
+long framesEnded = 0;            // tests: gfx::endFrame calls (a screen that never ends its frame freezes the Vita)
 audio::MixFn mixFn = nullptr;
 long trisDrawn = 0, drawCalls = 0, vertsSent = 0;
 }
@@ -221,7 +222,9 @@ void upCount(const Texture* t, bool force) {
     else if (!force) { tsNow.uploads++; tsNow.texels += tx; if (tx > 64 * 64) { tsNow.bigTexels += tx; tsNow.bigCount++; } }
 }
 }
+static bool frameIsOpen = false;
 void beginFrame(u32 clear) {
+    frameIsOpen = true;
     tsLast = tsNow; tsLast.pending = (int)upPending.size(); tsLast.cached = (int)upSeen.size(); tsNow = TexStats();
     while (!upPending.empty()) {                     // the waiting ones in full, oldest first, within the budget
         auto it = upSeen.find(upPending.front());
@@ -236,7 +239,10 @@ void beginFrame(u32 clear) {
 // FL_MEM=1: the most heap in use at any frame end, printed at exit (to size the Vita's heap)
 static size_t g_memPeak = 0;
 static void memReport() { fprintf(stderr, "heap peak %.1f MB\n", g_memPeak / 1048576.0); }
+bool frameOpen() { return frameIsOpen; }
 void endFrame() {
+    frameIsOpen = false;
+    ::pc::framesEnded++;
     static int on = -1;
     if (on < 0) { on = getenv("FL_MEM") != nullptr; if (on) atexit(memReport); }
     if (on) { struct mallinfo2 mi = mallinfo2(); size_t u = mi.uordblks + mi.hblkhd; if (u > g_memPeak) g_memPeak = u; }

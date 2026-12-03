@@ -29,7 +29,7 @@ namespace perfstat { extern long calls, verts, arena, arenaMiss; }
 #else
 namespace perfstat { static long calls = 0, verts = 0, arena = 0, arenaMiss = 0; }
 #endif
-namespace pc { extern Pad pad; extern audio::MixFn mixFn; extern long trisDrawn, drawCalls, vertsSent; void saveShot(const char*); extern const char* logFile; }
+namespace pc { extern Pad pad; extern audio::MixFn mixFn; extern long trisDrawn, drawCalls, vertsSent; void saveShot(const char*); extern const char* logFile; extern long framesEnded; }
 
 extern long statVerts[6];
 static void shot(Game& g, const std::string& path, float dt = 1.0f / 60) {
@@ -4199,6 +4199,57 @@ int main(int argc, char** argv) {
         if (g.race.player().driver == drvBefore || g.race.player().driver == 0 || !g.race.managing() || g.mgrCam != 0) bad++;
         shot(g, out + "/team_wall.ppm", 0);
         printf("teamswap: %s\n", bad ? "FAILED" : "ok");
+        return bad ? 1 : 0;
+    }
+    if (mode == "frameends") {
+        // frameends x: every screen ends each frame exactly once (gfx::endFrame). One that doesn't leaves the
+        // Vita showing its last picture and running flat out -- the freeze the stairs' garage level had: its
+        // draw never ended the frame (the user's log: 500-1000 "fps" there and a frozen screen)
+        int bad = 0;
+        auto check = [&](bool okc, const char* what) { printf("frameends: %s %s\n", okc ? "ok  " : "FAIL", what); if (!okc) bad++; };
+#ifndef EMR_HEADLESS
+        auto ends = [&](const char* what) {
+            Pad z{};
+            g.frame(1.0f / 30, z);                               // (a first frame: the screen lays itself out)
+            long before = pc::framesEnded; int rescued = g.framesRescued;
+            for (int i = 0; i < 5; i++) g.frame(1.0f / 30, z);
+            long n = pc::framesEnded - before; int r = g.framesRescued - rescued;
+            char b[96]; snprintf(b, sizeof b, "%-28s 5 frames, %ld ended (%d by the safety net)", what, n, r);
+            check(n == 5 && r == 0, b);
+        };
+        g.walkMenus = true; g.hqChosen = true;
+        g.screen = SCR_TITLE; g.walker.scene = -1; ends("main menu (on foot)");
+        g.walkMenus = false; g.screen = SCR_TITLE; ends("main menu (lists)");
+        g.walkMenus = true;
+        g.screen = SCR_HQ; g.walker.scene = -1; g.hqMenu = false; ends("headquarters on foot");
+        g.hqMenu = true; ends("headquarters, the computer");
+        g.hqMenu = false; g.screen = SCR_OPTIONS; g.optionsFrom = SCR_HQ; g.optCat = -1; ends("settings over headquarters");
+        g.screen = SCR_RECORDS; ends("records");
+        g.screen = SCR_TROPHIES; ends("trophies");
+        g.screen = SCR_PHOTOS; ends("photo album");
+        g.career.begin(0, ERA_HYPER, 1, 5); g.careerMode = true; g.career.apply();
+        g.screen = SCR_CAREER; g.careerPage = 0; ends("career hub");
+        g.careerPage = 3; ends("career R&D");
+        g.careerPage = 8; ends("career R&D season review");
+        g.careerPage = 0;
+        g.screen = SCR_RND; g.walker.scene = -1; ends("R&D headquarters on foot");
+        g.careerMode = false; g.career.active = false;
+        for (int t = 0; t < TRACK_COUNT; t++) if (!strcmp(TRACKS[t].id, "imola")) g.set.track = t;
+        g.set.car = 4; g.set.opponents = 3; g.set.raceMin = 30; g.set.weather = WX_DRY; g.set.weekend = true;
+        g.aiDrivesPlayer = false; g.mgrMode = false;
+        g.startSession(SES_PRACTICE);
+        { Pad z{}; for (int i = 0; i < 20; i++) g.frame(1.0f / 30, z); }
+        ends(g.screen == SCR_WALK ? "practice, on foot in the garage" : "practice, the garage");
+        g.leaveRace();
+        g.set.weekend = false; g.aiDrivesPlayer = true;
+        g.startRace();
+        ends("a race");
+        g.screen = SCR_PAUSE; ends("the pause menu");
+        g.screen = SCR_RACE; g.leaveRace();
+#else
+        check(true, "(the test build counts frames; the headless one does not)");
+#endif
+        if (bad) printf("frameends: FAIL (%d bad)\n", bad); else printf("frameends: ok\n");
         return bad ? 1 : 0;
     }
     if (mode == "debuglog") {

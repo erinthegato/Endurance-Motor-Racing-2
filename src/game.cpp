@@ -146,8 +146,8 @@ void Game::sessionFinish(Session ses) {
         dlog::note("session %s at %s (%s), car %s, %d cars, weather %d, clock %02d:%02d, night %.2f, rain %.2f",
                    (int)ses >= 0 && (int)ses < 3 ? SES[(int)ses] : "?", TRACKS[set.track].id, TRACKS[set.track].name, CARS[set.car].id,
                    (int)race.cars.size(), (int)race.set.weather, (int)race.clockHour(), (int)(race.clockHour() * 60) % 60, race.nightLevel(), race.rain);
-        dlog::note("settings: headlights %s (real light %s), cars shown %d, preset %d, fps cap %s, draw distance %d, auto quality %s, high detail %s",
-                   cfg.lamps ? "on" : "off", gfx::realLight() ? "yes" : "no", cfg.carsShown, cfg.preset, cfg.fps ? "30" : "60",
+        dlog::note("settings: headlights %s (real light %s), cars shown %d, preset %d, vsync %s, fps cap %s, draw distance %d, auto quality %s, high detail %s",
+                   cfg.lamps ? "on" : "off", gfx::realLight() ? "yes" : "no", cfg.carsShown, cfg.preset, cfg.vsync ? "on" : "off", cfg.fps ? "30" : "60",
                    cfg.distance, cfg.autoQuality ? "on" : "off", gfx::highDetail() ? "yes" : "no");
     }
     if (ttMode) {
@@ -282,6 +282,14 @@ void Game::frame(float dt, const Pad& pad) {
     prev = pad;
     R.carsDrawn = 0;
     draw();
+    if (gfx::frameOpen()) {
+        // a draw path that began a frame and didn't end it: end it here (on the Vita an unended frame is never
+        // shown -- the garage level's did that: a frozen picture and the loop running flat out), and say where
+        static int told = 0;
+        framesRescued++;
+        if (told < 5) { told++; sys::log("frame: screen %d left its frame open (ended for it)\n", (int)screen); }
+        finishFrame();
+    }
     double tu2 = sys::timeSec();
     lastUpdMs = (tu1 - tu0) * 1000; lastDrawMs = (tu2 - tu1) * 1000;
     perfFrame(dt, lastUpdMs, lastDrawMs);
@@ -401,6 +409,7 @@ void Game::debugLogFrame(float dt, double updMs, double drawMs) {
     char where[96] = "-";
     if (raceLoaded) snprintf(where, sizeof where, "%s %02d:%02d night %.2f rain %.2f cam %d", TRACKS[race.set.track].id,
                              (int)race.clockHour(), (int)(race.clockHour() * 60) % 60, race.nightLevel(), race.rain, cam);
+    if (framesRescued) dlog::note("frames left open by a screen so far: %d (ended for it)", framesRescued);
     dlog::note("fps %.1f (worst frame %.1f ms)  update %.2f ms  draw %.2f ms  heap %d KB  vram %d KB  %s  light %s, lamps %s  cars %d/%d drawn (setting %d)  auto %d",
                dlN / dlT, dlWorst * 1000, dlUpd / dlN, dlDraw / dlN, sys::memUsedKB(), gfx::vramUsedKB(), where,
                gfx::realLight() ? "real" : "classic", cfg.lamps ? "on" : "off", R.viewCars, raceLoaded ? (int)race.cars.size() : 0,

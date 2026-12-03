@@ -37,6 +37,9 @@ void beginFrame(u32 clearColor);
 // wait for the screen's refresh before showing a frame (no tearing); every = 2 halves the frame rate to 30
 void setSync(bool vsync, int every);
 void endFrame();
+// a frame begun and not ended yet (Game::frame ends it, and logs the screen, if a draw path forgot: on the Vita
+// an unended frame is never shown -- the picture freezes and the loop runs flat out)
+bool frameOpen();
 void clearDepth();
 // draw the 3D scene into a small rectangle of the screen (480 x 272 units), cleared to clearColor.
 // false where it isn't supported (the PSP); endInset() goes back to the whole screen

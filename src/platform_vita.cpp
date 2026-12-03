@@ -1542,6 +1542,7 @@ void beginFrame(u32 clear) {
     clearQuad(clear, true, false);
     curTex = nullptr; curGxmTex = &whiteTex; curOpaque = true;
 }
+bool frameOpen() { return inScene; }
 void endFrame() {
     if (!inScene) return;
     inScene = false;

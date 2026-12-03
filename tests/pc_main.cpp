@@ -4359,6 +4359,8 @@ int main(int argc, char** argv) {
             Pad z{}; g.step(1.0f / 30, z);
         }
         printf("mgrhud: screen %d pit %d phase %d time %.0f\n", (int)g.screen, (int)g.race.player().pit, g.race.player().pitPhase, g.race.time);
+        if (getenv("MGR_DBG")) { const Car& me = g.race.player(); printf("mgrhud: rel %.1f box %.1f v %.2f d %.2f laneD %.2f boxD %.2f human %d aiDrives %d hold %d\n",
+            g.race.pitRel(me.s), g.race.pitRel(g.race.boxS(me)), me.v, me.d, g.race.laneD, g.race.boxD, (int)me.human, (int)me.plan.aiDrives, (int)me.hold); }
         check(g.screen == SCR_TEAM, "in the box: the team screen");
         g.sel = 3; press(g, &Pad::right);
         g.sel = 5; press(g, &Pad::cross);

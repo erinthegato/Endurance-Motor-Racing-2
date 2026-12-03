@@ -1159,7 +1159,9 @@ bool Race::pitDrive(Car& c, float dt) {
                 c.driveThrough = false; c.pit = PIT_OUT;
                 if (c.player) message("Drive-through served", RGBA(60, 255, 90));
             }
-        } else if (r >= rb - 0.6f) {
+        } else if (r >= rb - 0.6f || (r >= rb - 3.0f && c.v < 0.5f)) {
+            // (the lane's braking aims a metre short of the box: a car that came to rest 0.6 - 1 m short
+            // never counted as stopped, and sat in the pit lane for the rest of the race)
             c.pit = PIT_STOP; c.v = 0; c.pitTimer = 0; c.pitTotal = 0;
             c.sinceStop = 0; c.stopLap = c.lap;  // a new stint starts from this stop
             if (session != SES_RACE) { c.pitPhase = -4; return true; }     // practice / qualifying: into the garage

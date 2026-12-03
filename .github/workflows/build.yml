@@ -285,6 +285,8 @@ jobs:
           EMR_WX=1 ./emr_test_asan teamswap imola 4 shots 2>&1 | grep -E "^teamswap"
           EMR_WX=1 ./emr_test_asan mgrhud x > mgrhud.log 2>&1 || { grep "^mgrhud" mgrhud.log; exit 1; }
           grep "^mgrhud: ok$" mgrhud.log
+          EMR_WX=1 ./emr_test_asan mgrhud x 0 > mgrhud0.log 2>&1 || { grep "^mgrhud" mgrhud0.log; exit 1; }   # (car 0: its box is where a car stalled 0.6 m short)
+          grep "^mgrhud: ok$" mgrhud0.log
           ./emr_test_asan careerlen shots 2>&1 | grep -E "^careerlen"
       - name: Physics (air / track temperature by the clock, each tyre's wear, saves, low ride bottoming)
         env:

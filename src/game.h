@@ -59,7 +59,11 @@ struct Game {
     setupeng::Ui engUi;           // the setup engineer in the garage (practice / qualifying): her conversation
     float weekendRubber = 0.1f;   // the track rubber carried from practice to qualifying to the race
     void ghostPath(char* out, int n) const;
-    int careerPage = 0;           // team screen page: 0 main, 1 sponsors, 2 drivers, 3 R&D, 4 facilities, 5 standings, 6 history, 7 delete
+    int careerPage = 0;           // team screen page: 0 main, 1 sponsors, 2 drivers, 3 R&D, 4 facilities, 5 standings, 6 history, 7 delete, 8 the R&D season review
+    // the R&D season review (page 8): each department's level when the season began, kept beside the career
+    // save in rdseason_<class>.txt (not in the save: its layout must not change)
+    void rdSeasonMark();                            // now: the season starts (a new career, a new season)
+    bool rdSeasonStart(int lv[RD_DEPTS]) const;     // the levels it began with (false: not known, an older career)
     int careerDelStep = 0;        // deleting the career: 1 the first question, 2 "are you sure"
     int recTrack = 0, recSes = 0, recCls = 0; Screen recFrom = SCR_TITLE;   // the records screen: what it shows, where O goes
     void checkLapRecord();        // records: the player's new best laps into the table

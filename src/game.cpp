@@ -2027,6 +2027,29 @@ int Game::optRows(int* ids) const {
     return n;
 }
 
+// ------------------------------------------------------------------ the R&D season review's start levels
+// rdseason_<class>.txt: "<season> <level of each department>" -- the levels the current season began with
+void Game::rdSeasonMark() {
+    if (!career.active) return;
+    char path[48]; snprintf(path, sizeof path, "rdseason_%d.txt", career.cls);
+    FILE* f = fopen(path, "wb");
+    if (!f) return;
+    fprintf(f, "%d", career.season);
+    for (int d = 0; d < RD_DEPTS; d++) fprintf(f, " %d", career.rdLevel(d));
+    fprintf(f, "\n");
+    fclose(f);
+}
+
+bool Game::rdSeasonStart(int lv[RD_DEPTS]) const {
+    char path[48]; snprintf(path, sizeof path, "rdseason_%d.txt", career.cls);
+    FILE* f = fopen(path, "rb");
+    if (!f) return false;
+    int season = -1; bool ok = fscanf(f, "%d", &season) == 1 && season == career.season;
+    for (int d = 0; ok && d < RD_DEPTS; d++) ok = fscanf(f, " %d", &lv[d]) == 1;
+    fclose(f);
+    return ok;
+}
+
 // ------------------------------------------------------------------ career mode: menus
 void Game::careerLivery() {
     R.setLivery(career.carIndex(), career.style, LIVERY_COLOURS[career.colA], LIVERY_COLOURS[career.colB], LIVERY_COLOURS[career.colC]);
@@ -2055,7 +2078,7 @@ void Game::updateCareer(int dx, int dy, bool ok, bool back, bool square) {
         if (back || (ok && sel == 5)) { screen = SCR_TITLE; sel = 2; t = 0; return; }
         if (ok && sel == 4) {
             career.begin(newName, newCls, newDiff, newMin);
-            career.apply(); careerLivery(); saveIt();
+            career.apply(); careerLivery(); saveIt(); rdSeasonMark();
             screen = SCR_LIVERY; sel = 0; t = 0;
             snprintf(note, sizeof note, "Your team takes over car #%d of %s", career.skipNum, CARS[career.skipCar].team); noteT = 5;
         }
@@ -2106,7 +2129,7 @@ void Game::updateCareer(int dx, int dy, bool ok, bool back, bool square) {
         if (!ok) return;
         if (sel == 0) {
             if (career.broke()) { savebak::drop(eraSave("career", career.cls)); career.active = false; screen = SCR_CAREER_NEW; sel = 0; return; }
-            if (career.champ.over()) { career.newSeason(); saveIt(); snprintf(note, sizeof note, "Season %d: new contracts on offer", career.season); noteT = 3; return; }
+            if (career.champ.over()) { careerPage = 8; sel = 0; return; }   // first the R&D season review; X there starts the new season
             career.apply();
             set = career.roundSettings();
             qualiGrid.clear();
@@ -2119,6 +2142,16 @@ void Game::updateCareer(int dx, int dy, bool ok, bool back, bool square) {
         if (careerPage == 3 && career.rdDone >= 0) {          // a level arrived at the last race
             snprintf(note, sizeof note, "%s level %d is ready", RD_DEPT_NAMES[career.rdDone], career.rdDoneLv);
             noteT = 4; career.rdDone = -1;
+        }
+        return;
+    }
+    if (careerPage == 8) {
+        // the R&D season review: X the new season, O back to the team screen (the season stays over)
+        if (back) { careerPage = 0; sel = 0; return; }
+        if (ok) {
+            career.newSeason(); saveIt(); rdSeasonMark();
+            careerPage = 0; sel = 0;
+            snprintf(note, sizeof note, "Season %d: new contracts on offer", career.season); noteT = 3;
         }
         return;
     }

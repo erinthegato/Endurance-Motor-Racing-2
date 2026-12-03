@@ -4389,11 +4389,26 @@ int main(int argc, char** argv) {
             Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/rdcarry_page.ppm");
         }
         int eng = c.up[RD_ENGINE], aero = c.up[RD_AERO];
+        g.rdSeasonMark();                                          // (the levels this season began with)
         c.rdAdvance(); c.rdAdvance(); c.champ.round = CHAMP_ROUND_COUNT;   // the last two rounds run
         check(c.up[RD_AERO] == aero + 1 && c.rd[RD_AERO].active < 0, "the short build done in the season");
         check(c.rd[RD_ENGINE].active >= 0 && c.rd[RD_ENGINE].left == 3, "the season over: the engine build still on, 3 to go");
-        c.newSeason();
+        // the hub's SEASON OVER: first the R&D season review; O backs out, X starts the new season
+        {   int st[RD_DEPTS]; bool known = g.rdSeasonStart(st);
+            check(known && st[RD_AERO] == aero && c.rdLevel(RD_AERO) - st[RD_AERO] == 1, "the review knows the aero level gained this season");
+            g.screen = SCR_CAREER; g.careerPage = 0; g.sel = 0;
+            press(g, &Pad::cross);
+            check(g.careerPage == 8 && c.season == 1, "SEASON OVER: the R&D season review first");
+            if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/rdcarry_review.ppm"); }
+            press(g, &Pad::circle);
+            check(g.careerPage == 0 && c.season == 1 && c.champ.over(), "O: back, the season still over");
+            press(g, &Pad::cross); press(g, &Pad::cross);
+            check(g.careerPage == 0 && c.season == 2 && c.champ.round == 0, "X on the review: the new season");
+            int st2[RD_DEPTS];
+            check(g.rdSeasonStart(st2) && st2[RD_AERO] == aero + 1, "the new season's start levels recorded");
+        }
         check(c.champ.round == 0 && c.rd[RD_ENGINE].active >= 0 && c.rd[RD_ENGINE].left == 3, "a new season: the build kept, not lost");
+        remove("rdseason_0.txt"); remove("rdseason_1.txt");
         check(c.rdCarryRound(RD_ENGINE) == 0, "and now it is done this season");
         c.rdAdvance(); c.rdAdvance();
         check(c.rd[RD_ENGINE].active >= 0 && c.up[RD_ENGINE] == eng, "after rounds 1 and 2: not yet");

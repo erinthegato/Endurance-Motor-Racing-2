@@ -2180,6 +2180,45 @@ void Game::screenCareer(Panel& P) {
         if (L.bestPos) snprintf(b, sizeof b, "Titles %d   best P%d   drivers hired %d   sponsors signed %d   rivals beaten %d of %d", L.titles, L.bestPos, L.hired, L.signedUp, L.rivalsBeaten, L.rivalsBeaten + L.rivalsLost);
         else snprintf(b, sizeof b, "Titles %d   drivers hired %d   sponsors signed %d   rivals beaten %d of %d", L.titles, L.hired, L.signedUp, L.rivalsBeaten, L.rivalsBeaten + L.rivalsLost);
         P.text(14, by + 14, b, DIM, 0.56f);
+    } else if (careerPage == 8) {
+        // the R&D season review, between the season's end and the next one: each department, the level it
+        // began the season on and has now, and what is still in the works (carried on: the round of next
+        // season it lands after) or researched and ready to build
+        P.fill(8, 42, 464, 206, RGBA(0, 0, 0, 205));
+        snprintf(b, sizeof b, "R&D: SEASON %d IN REVIEW", c.season); P.textC(240, 48, b, ACC, 0.9f);
+        int start[RD_DEPTS]; bool known = rdSeasonStart(start);
+        const float CX[4] = {20, 132, 216, 262};
+        P.text(CX[0], 70, "Department", DIM, 0.58f); P.text(CX[1], 70, known ? "Level  start > now" : "Level now", DIM, 0.58f);
+        P.text(CX[3], 70, "Next", DIM, 0.58f);
+        int gained = 0;
+        for (int d = 0; d < RD_DEPTS; d++) {
+            float y = 86 + d * 22;
+            int now = c.rdLevel(d);
+            P.text(CX[0], y, RD_DEPT_NAMES[d], WHITE, 0.66f);
+            if (known) {
+                int g = now - start[d]; if (g > 0) gained += g;
+                snprintf(b, sizeof b, "%d > %d", start[d], now); P.text(CX[1], y, b, WHITE, 0.66f);
+                if (g > 0) { snprintf(b, sizeof b, "+%d", g); P.text(CX[2], y, b, RGBA(80, 230, 120), 0.66f); }
+            } else { snprintf(b, sizeof b, "%d of %d", now, UP_MAX); P.text(CX[1], y, b, WHITE, 0.66f); }
+            const RdProj& p = c.rd[d];
+            u32 col = DIM;
+            if (p.active >= 0) {
+                int nr = c.rdCarryRound(d);
+                if (nr) snprintf(b, sizeof b, "%s L%d: carries on, done after round %d", p.research ? "Research" : "Build", p.active + 1, nr);
+                else snprintf(b, sizeof b, "%s L%d: %d race%s to go", p.research ? "Research" : "Build", p.active + 1, p.left, p.left == 1 ? "" : "s");
+                col = RGBA(140, 200, 255);
+            } else if (now >= UP_MAX) { snprintf(b, sizeof b, "top level"); col = GOLD; }
+            else if (p.resLevel == now) { snprintf(b, sizeof b, "L%d researched: cheaper to build", now + 1); col = RGBA(120, 230, 120); }
+            else snprintf(b, sizeof b, "nothing in the works");
+            P.textFit(CX[3], y, b, col, 0.6f, 466 - CX[3]);
+        }
+        float by = 86 + RD_DEPTS * 22 + 6;
+        P.fill(20, by - 4, 440, 1, ACC);
+        if (known) snprintf(b, sizeof b, "%d level%s gained this season", gained, gained == 1 ? "" : "s");
+        else snprintf(b, sizeof b, "(the levels this season began with were not recorded: an older career)");
+        P.text(20, by, b, known && gained ? RGBA(80, 230, 120) : DIM, 0.64f);
+        money(m, sizeof m, c.money); snprintf(b, sizeof b, "Budget %s.  Projects are never lost: they carry on.", m); P.text(20, by + 15, b, WHITE, 0.6f);
+        P.text(20, by + 30, "The new season brings new rules for one department.", DIM, 0.58f);
     } else if (careerPage == 7) {
         // deleting the career: two questions, the cursor on "No" each time
         P.fill(8, 42, 464, 206, RGBA(40, 0, 0, 225));
@@ -2207,7 +2246,7 @@ void Game::screenCareer(Panel& P) {
         if (!n) line("No races run yet this season", DIM);
     }
     if (noteT > 0) { P.fill(0, P.vh - 20, P.vw, 20, RGBA(0, 0, 0, 200)); P.textC(240, P.vh - 17, note, GOLD, 0.72f); }
-    else P.textC(240, P.vh - 17, careerPage == 7 ? "UP/DOWN choose   X confirm   O cancel" : careerPage == 2 ? "X / SQUARE hire   O back" :
+    else P.textC(240, P.vh - 17, careerPage == 8 ? "X start the new season   O back" : careerPage == 7 ? "UP/DOWN choose   X confirm   O cancel" : careerPage == 2 ? "X / SQUARE hire   O back" :
                  careerPage == 3 ? (careerFromRnd ? "X build   SQUARE research   O walk the HQ" : "X build   SQUARE research   O back") : careerPage == 4 ? "X build   O back" :
                  (careerPage == 0 && sel == 0 ? "LEFT/RIGHT race length   X race   O back" : "UP/DOWN choose   X select   O back"), DIM, 0.68f);
 }

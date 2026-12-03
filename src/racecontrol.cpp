@@ -381,6 +381,15 @@ float Race::gap(const Car& c) const {
     return fmaxf(0, c.markTime - markFirst[c.lastMark]);
 }
 
+void Race::gapText(const Car& c, const Car& ref, char* out, int n) const {
+    int dl = lapsDown(c) - lapsDown(ref);
+    if (dl != 0) { snprintf(out, n, "%s%d LAP", dl > 0 ? "+" : "-", dl > 0 ? dl : -dl); return; }
+    float a = gap(c), b = gap(ref);
+    if (a < 0 || b < 0) { snprintf(out, n, "-"); return; }
+    float d = a - b;
+    snprintf(out, n, "%s%.1f", d >= 0 ? "+" : "-", fabsf(d));
+}
+
 int Race::lapsDown(const Car& c) const {
     float lead = c.total;
     for (auto& o : cars) lead = fmaxf(lead, o.total);

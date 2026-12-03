@@ -487,6 +487,8 @@ struct Race {
     std::vector<float> markFirst;              // when the first car passed each timing point (race time)
     float gap(const Car& c) const;             // seconds behind the leader (-1 unknown); see lapsDown
     int lapsDown(const Car& c) const;          // whole laps behind the leader
+    // c against ref, as "+12.3" (c behind ref) / "-4.0" (ahead) / "+1 LAP"; "-" before the timing knows
+    void gapText(const Car& c, const Car& ref, char* out, int n) const;
     float lapFuel(const Car& c) const;         // share of the tank one lap uses
     bool faster(const Car& a, const Car& b) const;   // a gets a blue flag shown to b (other class, or lapping it)
     float nextBend(float s, float range) const;      // sign / size of the next real corner within range (+ left)

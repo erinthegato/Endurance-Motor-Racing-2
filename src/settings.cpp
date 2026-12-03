@@ -12,7 +12,7 @@ const char* BUTTON_NAME[BTN_COUNT] = {"X", "O", "Square", "Triangle", "Select", 
 const char* ACTION_NAME[ACT_COUNT] = {"Accelerate", "Brake", "Gear up", "Gear down", "Change camera", "Look behind", "Pit request", "Engine map", "Hybrid boost"};
 const char* const HUD_NAME[HUD_COUNT] = {"Position and lap", "Lap times", "Time of day", "Speed and gear", "Tyres, fuel, damage",
     "Penalties and notices", "Gaps ahead / behind", "Track map", "Telemetry", "Flags", "Race control messages", "Spotter",
-    "Rear-view mirror"};
+    "Rear-view mirror", "Career rival"};
 bool hudDefaultOn(int id) { return id == HUD_TELEMETRY ? false : (id == HUD_GAPS ? input::hasTouch() : true); }
 
 const char* buttonName(int b) { return b >= 0 && b < BTN_COUNT ? BUTTON_NAME[b] : "None"; }

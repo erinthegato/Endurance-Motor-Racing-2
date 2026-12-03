@@ -61,7 +61,7 @@ struct Game {
     void ghostPath(char* out, int n) const;
     int careerPage = 0;           // team screen page: 0 main, 1 sponsors, 2 drivers, 3 R&D, 4 facilities, 5 standings, 6 history, 7 delete, 8 the season review
     int reviewTab = 0;
-    int rivalShownT = 0;          // (tests) the pit wall timing screen had the career rival on it last frame            // (page 8) 0 the season: standings and the rival, 1 R&D
+    int rivalShownT = 0, rivalPanelT = 0;   // (tests) the rival was on the pit wall timing screen / the TV team panel          // (tests) the pit wall timing screen had the career rival on it last frame            // (page 8) 0 the season: standings and the rival, 1 R&D
     // the R&D season review (page 8): each department's level when the season began, kept beside the career
     // save in rdseason_<class>.txt (not in the save: its layout must not change)
     void rdSeasonMark();                            // now: the season starts (a new career, a new season)
@@ -406,6 +406,8 @@ private:
     void drawTeam();
     void drawPodium();
     void drawManage(bool wall);
+    int rivalNum() const { return careerMode && career.active ? career.cur.rivalNum : 0; }   // the career rival's race number (0: none)
+    const Car* rivalCar() const;                  // ...its car in this race (nullptr: none / not here)
     // managing from the pit wall: a stand on the pit wall at our box, with the timing screens
     Camera pitWallCamera() const;
     void drawPitWall(const Camera& cam);

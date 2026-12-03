@@ -26,6 +26,8 @@ On the PC edition they are in `%APPDATA%\CODE4\EMRHD\`.
 - Team manager in a career race: the engineer calls the rival against your car by its number ("Rival
   ... is past our #55"), and the pit wall's timing screen always lists the rival (orange, with its gap to
   your selected car); the map marks it too
+- Career races: a "Career rival" HUD line (the rival's class place and its gap to you; move or hide it in
+  Customise HUD), and the TV team view lists the rival with its gap while you manage
 - Career: the season review opens on the season (the class's final standings with you and your rival
   marked, your wins, podiums and poles, and the rival's result and head to head); LEFT/RIGHT for R&D
 - Fixed: a car could stop just short of its pit box and sit there at 0 km/h for the rest of the race

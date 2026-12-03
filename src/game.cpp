@@ -1665,6 +1665,13 @@ void Game::drawDashOverlay(int idx) {
     gfx::setBlend(false); gfx::setDepthTest(true);
 }
 
+const Car* Game::rivalCar() const {
+    int n = rivalNum();
+    if (!n || !raceLoaded) return nullptr;
+    for (const Car& c : race.cars) if (!c.mgr.team && !c.player && c.number == n) return &c;
+    return nullptr;
+}
+
 void Game::drawManage(bool wall) {
     // team view: the order, our car's status, controls (on the pit wall the screens show all that)
     gfx::setDepthTest(false); gfx::setBlend(true);
@@ -1678,7 +1685,9 @@ void Game::drawManage(bool wall) {
         gfx::setBlend(false);
         return;
     }
-    gfx::drawFill2D(SCREEN_W - 150, 72, 144, 170, RGBA(0, 0, 0, 150));
+    const Car* rv = rivalCar();
+    const u32 RIV = RGBA(255, 150, 60);
+    gfx::drawFill2D(SCREEN_W - 150, 72, 144, rv ? 182 : 170, RGBA(0, 0, 0, 150));
     int wi = race.teamCar(mgrSel); if (wi < 0) wi = race.playerIdx;
     const Car& w = race.cars[wi];
     R.font.draw(SCREEN_W - 144, 74, "TEAM VIEW", ACC, 0.8f);
@@ -1692,10 +1701,12 @@ void Game::drawManage(bool wall) {
         const Car& c = *order[first + k];
         float y = 90 + k * 15;
         if (&c == &w) gfx::drawFill2D(SCREEN_W - 148, y, 140, 14, RGBA(110, 70, 12, 200));
+        else if (&c == rv) gfx::drawFill2D(SCREEN_W - 148, y, 140, 14, RGBA(70, 34, 14, 200));
         gfx::drawFill2D(SCREEN_W - 128, y + 2, 3, 10, c.def->cls == CLASS_HYPER ? RGBA(230, 45, 40) : RGBA(255, 150, 30));   // the class colour
-        snprintf(b, sizeof b, "%2d", c.position); R.font.draw(SCREEN_W - 146, y, b, c.mgr.team ? GOLD : WHITE, 0.68f);
+        u32 tc = c.mgr.team ? GOLD : (&c == rv ? RIV : WHITE);
+        snprintf(b, sizeof b, "%2d", c.position); R.font.draw(SCREEN_W - 146, y, b, tc, 0.68f);
         snprintf(b, sizeof b, "#%-3d %s%s", c.number, c.def->make, c.pit != PIT_NONE ? " PIT" : "");
-        R.font.draw(SCREEN_W - 122, y, b, c.mgr.team ? GOLD : WHITE, 0.68f);
+        R.font.draw(SCREEN_W - 122, y, b, tc, 0.68f);
     }
     { char nm[24]; Race::driverName(w, w.driver, nm, sizeof nm);
       static const char* PACE[MAP_COUNT] = {"SAVE", "NORMAL", "PUSH"};
@@ -1707,6 +1718,13 @@ void Game::drawManage(bool wall) {
         R.font.draw(SCREEN_W - 144, 226, b, WHITE, 0.62f);
         snprintf(b, sizeof b, "DRV %d:%02d", (int)w.stint / 3600, ((int)w.stint / 60) % 60);
         R.font.drawRight(SCREEN_W - 10, 226, b, w.stint > (MAX_STINT_H - 0.5f) * 3600 ? RGBA(255, 120, 60) : DIM, 0.62f);
+    }
+    if (rv) {   // the career's rival against the car on screen: its class place, the gap (+ behind us)
+        rivalPanelT = 1;
+        snprintf(b, sizeof b, "RIVAL #%d P%d", rv->number, race.classPosition(*rv));
+        R.font.draw(SCREEN_W - 144, 240, b, RIV, 0.62f);
+        if (rv->rel.retired) snprintf(b, sizeof b, "OUT"); else race.gapText(*rv, w, b, sizeof b);
+        R.font.drawRight(SCREEN_W - 10, 240, b, b[0] == '+' || rv->rel.retired ? RGBA(120, 230, 120) : WHITE, 0.62f);
     }
     gfx::drawFill2D(0, SCREEN_H - 18, SCREEN_W, 18, RGBA(0, 0, 0, 150));
     snprintf(b, sizeof b, "LEFT RIGHT car   UP DOWN order   X SQUARE change   TRIANGLE x%d   SELECT %s   O pause", (int)race.timeAccel, mgrCam == 2 ? "PIT WALL" : "DASHCAM");
@@ -1808,7 +1826,7 @@ void Game::draw() {
         bool dashNow = manage && mgrCam == 2;
         if (screen == SCR_RACE) {
             if (dashNow) { int w = race.teamCar(mgrSel); drawDashOverlay(w >= 0 ? w : race.playerIdx); }
-            else if (!wallNow) { R.hudManage = manage; R.hudCar = manage ? race.teamCar(mgrSel) : -1; R.drawHUD(race, manage ? CAM_TV : (cineNow ? CAM_COCKPIT : this->cam)); R.hudManage = false; R.hudCar = -1; }   // the pit wall has its own screens
+            else if (!wallNow) { R.hudRival = rivalNum(); R.hudManage = manage; R.hudCar = manage ? race.teamCar(mgrSel) : -1; R.drawHUD(race, manage ? CAM_TV : (cineNow ? CAM_COCKPIT : this->cam)); R.hudManage = false; R.hudCar = -1; }   // the pit wall has its own screens
             if (radioOpen && !manage) drawPitRadio();
             if (manage) drawManage(wallNow || dashNow);
             if (cfg.showFps) drawFps();

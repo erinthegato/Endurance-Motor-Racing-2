@@ -2020,8 +2020,32 @@ int main(int argc, char** argv) {
             check(g.rivalShownT == 1, "the pit wall timing screen lists the rival");
             if (!out.empty()) pc::saveShot((out + "/mgrrival_timing.ppm").c_str());
             rv->position = b; me.position = a;
+            // TV: the team view panel has the rival line; the HUD's rival line on the car on screen
+            g.mgrCam = 1; g.R.tvInit = false; g.R.rivalLines = 0; g.rivalPanelT = 0; cfg.hud[HUD_RIVAL].on = -1;
+            { Pad z{}; for (int i = 0; i < 3; i++) g.frame(1.0f / 30, z); }
+            check(g.rivalPanelT == 1 && g.R.rivalLines == 0, "TV: the rival on the team view panel (not twice: no HUD line)");
+            if (!out.empty()) pc::saveShot((out + "/mgrrival_tv.ppm").c_str());
         }
-        g.leaveRace(); g_careerRival = 0; g.mgrMode = false; cfg = keepCfg;
+        g.leaveRace(); g.mgrMode = false;
+        // driving a career race ourselves: the rival line on the HUD (on by default), off when hidden
+        g.set = c.roundSettings(); g.set.weekend = false; g.set.laps = 3; g.set.opponents = 39; g.set.weather = WX_DRY;
+        g.cam = CAM_CHASE; g.aiDrivesPlayer = true; g.startRace();
+        for (int i = 0; i < 30 * 8; i++) { Pad z{}; g.step(1.0f / 30, z); }
+        cfg.hud[HUD_RIVAL].on = -1; g.R.rivalLines = 0;
+        { Pad z{}; for (int i = 0; i < 3; i++) g.frame(1.0f / 30, z); }
+        check(g.R.rivalLines > 0, "driving: the rival line on the HUD");
+        if (!out.empty()) pc::saveShot((out + "/mgrrival_drive.ppm").c_str());
+        cfg.hud[HUD_RIVAL].on = 0; g.R.rivalLines = 0;
+        { Pad z{}; g.frame(1.0f / 30, z); }
+        check(g.R.rivalLines == 0, "...and gone when hidden in the HUD editor");
+        g.leaveRace(); g.aiDrivesPlayer = false;
+        // not a career race: no rival line
+        g.careerMode = false; g.set.weekend = false; g.set.laps = 2; g.aiDrivesPlayer = true; g.startRace();
+        cfg.hud[HUD_RIVAL].on = -1; g.R.rivalLines = 0;
+        { Pad z{}; for (int i = 0; i < 3; i++) g.frame(1.0f / 30, z); }
+        check(g.R.rivalLines == 0, "a quick race: no rival line");
+        g.leaveRace(); g.aiDrivesPlayer = false;
+        g_careerRival = 0; cfg = keepCfg;
         printf("mgrrival: %s\n", bad ? "FAIL" : "ok");
         return bad ? 1 : 0;
     }

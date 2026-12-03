@@ -1654,9 +1654,7 @@ void Game::drawPitWall(const Camera& cam) {
         int first = me - 4; if (first > (int)order.size() - 7) first = (int)order.size() - 9; if (first < 0) first = 0;
         // the career's rival (orange): always on the list -- below the window when it is further back or
         // ahead -- and its gap given to our selected car instead of to the leader
-        const Car* rv = nullptr;
-        if (careerMode && career.active && career.cur.rivalNum)
-            for (const Car& c : r.cars) if (!c.mgr.team && c.number == career.cur.rivalNum) rv = &c;
+        const Car* rv = rivalCar();
         const u32 RIV = RGBA(255, 150, 60);
         auto inWindow = [&](int k, int cap) {
             int n = 0;
@@ -1665,10 +1663,11 @@ void Game::drawPitWall(const Camera& cam) {
         };
         int rvK = -1; if (rv) for (int k = 0; k < (int)order.size(); k++) if (order[k] == rv) rvK = k;
         bool rvExtra = rv && rvK >= 0 && !inWindow(rvK, 9);
+        float pitch = rvExtra ? 12.5f : 13.0f;      // (with the rival's extra row: a little tighter, clear of the message bar)
         auto rowFor = [&](const Car& c) {
             bool ours = c.mgr.team, isRv = &c == rv;
-            if (ours) P.fill(1, y - 1, P.vw - 2, 13, &c == &r.cars[sel] ? RGBA(110, 70, 12) : RGBA(60, 46, 16));
-            else if (isRv) P.fill(1, y - 1, P.vw - 2, 13, RGBA(70, 34, 14));
+            if (ours) P.fill(1, y - 1, P.vw - 2, pitch, &c == &r.cars[sel] ? RGBA(110, 70, 12) : RGBA(60, 46, 16));
+            else if (isRv) P.fill(1, y - 1, P.vw - 2, pitch, RGBA(70, 34, 14));
             u32 col = ours ? G : (isRv ? RIV : W);
             snprintf(b, sizeof b, "%d", c.position); P.textR(18, y, b, col, 0.66f);
             P.fill(21, y + 1, 3, 10, c.def->cls == CLASS_HYPER ? HYC : GTC);
@@ -1676,19 +1675,13 @@ void Game::drawPitWall(const Camera& cam) {
             if (c.pit != PIT_NONE) P.text(118, y, c.pit == PIT_STOP ? "IN PIT" : "PIT", A, 0.66f);
             else if (isRv && !r.cars[sel].rel.retired) {
                 // the rival against our selected car: + behind us, - ahead of us (laps when a lap apart)
-                const Car& us = r.cars[sel];
-                int dl = r.lapsDown(c) - r.lapsDown(us);
-                float dg = r.gap(c) - r.gap(us);
-                if (c.position == 1) dg = -r.gap(us);
-                if (us.position == 1) dg = r.gap(c);
-                if (dl != 0) snprintf(b, sizeof b, "%s%d LAP", dl > 0 ? "+" : "-", dl > 0 ? dl : -dl);
-                else snprintf(b, sizeof b, "%s%.1f", dg >= 0 ? "+" : "-", fabsf(dg));
+                r.gapText(c, r.cars[sel], b, sizeof b);
                 P.text(118, y, b, col, 0.66f);
             }
             else { gapText(b, sizeof b, r, c); P.text(118, y, b, col, 0.66f); }
             P.fill(176, y + 2, 5, 9, TYC[c.tyre]);
             snprintf(b, sizeof b, "%d", c.stops); P.textR(P.vw - 3, y, b, D, 0.62f);
-            y += 13;
+            y += pitch;
         };
         int rowsShown = 0, cap = rvExtra ? 8 : 9;
         for (int k = 0; k < (int)order.size() && rowsShown < cap; k++) {
@@ -1697,7 +1690,7 @@ void Game::drawPitWall(const Camera& cam) {
             if (k == first && first > 2) { P.fill(3, y + 5, P.vw - 6, 1, RGBA(60, 66, 80)); }
             rowFor(c); rowsShown++;
         }
-        if (rvExtra) { P.fill(3, y, P.vw - 6, 1, RIV); y += 1; rowFor(*rv); }
+        if (rvExtra) { P.fill(3, y + 0.5f, P.vw - 6, 1, RIV); y += 2.5f; rowFor(*rv); }
         rivalShownT = rv ? 1 : 0;
         P.fill(0, P.vh - 14, P.vw, 14, RGBA(30, 34, 46));
         if (!r.msgs.empty()) P.text(4, P.vh - 13, r.msgs[0].text, (r.msgs[0].color & 0xFFFFFFu) | 0xFF000000u, 0.56f);

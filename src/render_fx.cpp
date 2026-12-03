@@ -1087,6 +1087,8 @@ void Renderer::drawRaceInfo(const Race& r) {
     hudEnd();
     }
     if (!hudLight && hudBegin(r, HUD_GAPS)) { drawRelative(r); hudEnd(); }
+    // (managing: the team view panel has the rival on it already)
+    if (hudRival && !hudLight && !hudManage && hudBegin(r, HUD_RIVAL)) { drawRivalLine(r); hudEnd(); }
     // penalties / pit requests
     float py = y + 96;
     const bool notes = hudBegin(r, HUD_NOTICES);
@@ -1258,6 +1260,31 @@ void Renderer::drawQte(const Race& r) {
 // damage diagram (top view): nose, sides, wing, suspension, engine
 // PS Vita HUD: the cars just ahead and behind (gap in seconds, class colour), stint time and
 // how many laps the fuel lasts. Right side, under the timing panel.
+// the career's rival, one line: RIVAL #95 P5 and the gap to our car (race: + they're behind, - ahead;
+// practice and qualifying: their best lap against ours). Orange, the rival's colour everywhere
+void Renderer::drawRivalLine(const Race& r) {
+    const Car& c = r.cars[hudCarIdx(r)];
+    const Car* rv = nullptr;
+    for (const Car& o : r.cars) if (!o.mgr.team && !o.player && o.number == hudRival) rv = &o;
+    if (!rv) return;
+    rivalLines++;
+    const u32 RIV = RGBA(255, 150, 60);
+    HudBox bx = hudBox(r, HUD_RIVAL);
+    float x = bx.x, y = bx.y, w = bx.w;
+    gfx::drawFill2D(x, y, w, bx.h, RGBA(0, 0, 0, 120));
+    gfx::drawFill2D(x, y, 3, bx.h, RIV);
+    char b[40], g[24];
+    if (rv->rel.retired) { snprintf(b, sizeof b, "RIVAL #%d", rv->number); font.draw(x + 6, y + 1, b, RIV, 0.62f); font.drawRight(x + w - 5, y + 1, "OUT", RGBA(120, 230, 120), 0.62f); return; }
+    snprintf(b, sizeof b, "RIVAL #%d  P%d", rv->number, r.classPosition(*rv));
+    font.draw(x + 6, y + 1, b, RIV, 0.62f);
+    if (r.session == SES_RACE) r.gapText(*rv, c, g, sizeof g);
+    else if (rv->bestLap > 0 && c.bestLap > 0) snprintf(g, sizeof g, "%s%.3f", rv->bestLap >= c.bestLap ? "+" : "-", fabsf(rv->bestLap - c.bestLap));
+    else snprintf(g, sizeof g, "%s", rv->bestLap > 0 ? "--" : "NO TIME");
+    // ahead of us: white; behind: green (good news)
+    bool behind = g[0] == '+';
+    font.drawRight(x + w - 5, y + 1, g, behind ? RGBA(120, 230, 120) : RGBA(255, 255, 255), 0.66f);
+}
+
 void Renderer::drawRelative(const Race& r) {
     const Car& c = r.player();
     const Car* ahead = nullptr; const Car* behind = nullptr;

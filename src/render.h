@@ -45,6 +45,8 @@ struct Renderer {
     bool hudBegin(const Race& r, int id);
     void hudEnd();
     bool hudManage = false;                          // drawHUD: managing (the team panel and the controls take the bottom)
+    int hudRival = 0;
+    int rivalLines = 0;                              // (tests) rival HUD lines drawn                                // the career rival's race number (0: no rival; set by Game)
     int hudCar = -1;                                 // drawHUD while managing: the team car on screen (-1: ours)
     int hudShown = -1;                               // (the tests) the car the last drawHUD was about
     int hudCarIdx(const Race& r) const { return hudManage && hudCar >= 0 && hudCar < (int)r.cars.size() ? hudCar : r.playerIdx; }
@@ -237,7 +239,8 @@ struct Renderer {
     void drawLaunch(const Race& r);   // the standing-start rev bar (launch.cpp)
     void drawCockpitHud(const Race& r);
     void drawSpeedBox(const Car& c);
-    void drawRelative(const Race& r);      // PS Vita HUD: gaps ahead / behind, stint, fuel laps
+    void drawRelative(const Race& r);
+    void drawRivalLine(const Race& r);         // (career) the rival: its class place and the gap to us      // PS Vita HUD: gaps ahead / behind, stint, fuel laps
     // the instruments made for the Unity AI interiors (Vita): wheel screen with shift lights, dash display(s)
     void drawNewInstruments(const Race& r, const Car& c, const M4& car, const M4& wheelM, float rpmF, u32 flagCol, const char* flagWord);
     void drawMarshalFlags(const Race& r, const Camera& cam);   // blue flags waved at the marshal posts ahead of the player

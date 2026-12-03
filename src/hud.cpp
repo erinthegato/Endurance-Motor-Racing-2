@@ -23,6 +23,7 @@ HudBox Renderer::hudBox(const Race& r, int id) const {
     case HUD_MESSAGES:  { float L, R; msgBand(r, L, R); return {L, 74, R - L, 15}; }
     case HUD_SPOTTER:   return {SCREEN_W / 2 - 72, cfg.hudOn(HUD_TELEMETRY) ? SCREEN_H - 74.0f : SCREEN_H - 16.0f, 144, 10};   // the bar behind
     case HUD_MIRROR:    return {SCREEN_W / 2 - 74, 2, 148, 36};
+    case HUD_RIVAL:     return {SCREEN_W - 128, (hudLight || !cfg.hudOn(HUD_GAPS)) ? 72.0f : 132.0f, 122, 15};   // (under the gaps panel when it shows)
     }
     return {0, 0, 1, 1};
 }
@@ -245,7 +246,7 @@ void Game::updateHudEdit(float dt, const Pad& p) {
 void Game::drawHudEdit() {
     // the HUD as it is in the chase view (every element that has something to show), then the frames
     R.hudManage = false;
-    if (raceLoaded && !race.cars.empty()) R.drawHUD(race, CAM_CHASE);
+    if (raceLoaded && !race.cars.empty()) { R.hudRival = rivalNum(); R.drawHUD(race, CAM_CHASE); }
     gfx::setDepthTest(false); gfx::setBlend(true); gfx::bindTexture(nullptr); gfx::set2DTransform(0, 0, 1);
     if (!raceLoaded || race.cars.empty()) {
         // from the main menu (no race): a road under a sky, each element a broadcast panel with its name

@@ -6,7 +6,7 @@
 
 // (saved by number: add new elements at the end only)
 enum HudId { HUD_POSITION = 0, HUD_TIMING, HUD_CLOCK, HUD_SPEED, HUD_STATUS, HUD_NOTICES, HUD_GAPS, HUD_MAP,
-             HUD_TELEMETRY, HUD_FLAGS, HUD_MESSAGES, HUD_SPOTTER, HUD_MIRROR, HUD_COUNT };
+             HUD_TELEMETRY, HUD_FLAGS, HUD_MESSAGES, HUD_SPOTTER, HUD_MIRROR, HUD_RIVAL, HUD_COUNT };
 extern const char* const HUD_NAME[HUD_COUNT];
 static const int HUD_MIN_PCT = 50, HUD_MAX_PCT = 200;    // the size, % of the default
 

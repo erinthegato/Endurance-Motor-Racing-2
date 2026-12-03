@@ -388,7 +388,9 @@ Quick wins if you want a tiny commit: stairs have no footstep sound; the PC wind
   **Pit lane lights**: `pitLightRel` (buildPit: floodlight posts every `PIT_LIGHT_STEP` m on the wall),
   `drawPitGlow` also lights the stands and their screens. **Manager rival**: `checkRival` measures the higher
   of our team cars when `race.managing()`; the timing screen's `rowFor` / `rvExtra` keep the rival listed.
-  Test `mgrrival`.
+  Test `mgrrival`. **Rival HUD**: `HUD_RIVAL` (appended last: saved layouts load), `Renderer::drawRivalLine`
+  (`hudRival` set by Game; hidden while managing, the TV team panel has it), `Race::gapText(c, ref)`,
+  `Game::rivalCar()`.
 - **The welcome line** says "the stairs are on your right" (re-recorded in the same ElevenLabs voice;
   `tools/radio/make_hq_voice.py`).
 

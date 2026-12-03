@@ -1554,6 +1554,11 @@ void Game::mgrRadio(const Car& c, int row) {
     const MgrOrders& o = c.mgr;
     char b[96] = ""; const char* clip = nullptr; char cb[40];
     switch (row) {
+    case 0:      // pace (the engine map): the engineer says it too
+        if (c.su.map == MAP_SC) { snprintf(b, sizeof b, "#%d: save fuel", c.number); clip = "16_pace_save"; }
+        else if (c.su.map == MAP_ATTACK) { snprintf(b, sizeof b, "#%d: push now", c.number); clip = "16_pace_push"; }
+        else { snprintf(b, sizeof b, "#%d: normal pace", c.number); clip = "16_pace_normal"; }
+        break;
     case 1:
         snprintf(b, sizeof b, "#%d: %s", c.number, c.wantPit ? "box this lap" : "stay out - stop cancelled");
         clip = c.wantPit ? "16_box_plan" : "16_cancel";
@@ -1580,7 +1585,7 @@ void Game::mgrRadio(const Car& c, int row) {
         snprintf(b, sizeof b, "#%d: %s", c.number, o.autoStrat ? "the team's strategy" : "your strategy (the orders above)");
         break;
     }
-    if (b[0]) race.message(b, RGBA(255, 220, 60));
+    if (b[0]) race.message(b, row == 0 ? RGBA(120, 200, 255) : RGBA(255, 220, 60));
     if (clip) { radioQ.clear(); radioQ.push_back(clip); }
 }
 

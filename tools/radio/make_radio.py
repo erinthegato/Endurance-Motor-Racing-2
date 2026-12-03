@@ -41,6 +41,8 @@ GROUPS = {
     "plan": ["plan_1", "plan_2", "plan_3", "plan_4", "plan_empty", "fuel_full", "fuel_three_quarter", "fuel_half",
              "fuel_quarter", "fuel_splash", "fuel_none", "tyres_soft", "tyres_medium", "tyres_hard", "tyres_inter",
              "tyres_wet", "tyres_none", "repair", "swap", "no_swap", "box_plan", "cancel"],
+    # manager mode's pace order (flow "EMR2 engineer pace orders"): push / save fuel / normal
+    "pace": ["pace_push", "pace_save", "pace_normal"],
     # answers when the driver asks on the radio (hold the pit button): gaps, fuel, weather, tyres
     "career": ["rival_ahead", "rival_ahead_b", "rival_behind", "rival_behind_b", "rival_passed_us", "rival_we_passed", "rival_out", "pb", "class_record"],
     "ask": ["ask_gap_notime", "ask_gap_fastest", "ask_gap_off", "ask_gap_close_ahead", "ask_gap_close_behind", "ask_gap_hold", "ask_gap_lead", "ask_fuel_ok", "ask_fuel_soon", "ask_fuel_box", "ask_wx_dry", "ask_wx_rain_coming", "ask_wx_wet", "ask_wx_easing", "ask_tyres_good", "ask_tyres_cold", "ask_tyres_hot", "ask_tyres_worn"],

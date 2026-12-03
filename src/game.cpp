@@ -1587,12 +1587,10 @@ void Game::updateManager(const Pad& p) {
     int step = dx ? dx : 1;
     auto cyc = [&](int v, int lo, int hi) { int n = hi - lo + 1; return lo + ((v - lo + step) % n + n) % n; };
     MgrOrders& o = c.mgr;
-    char b[64];
     switch (mgrRow) {
     case 0:      // pace: save / normal / push (the engine map)
         c.su.map = cyc(c.su.map, 0, MAP_COUNT - 1);
-        snprintf(b, sizeof b, "#%d: %s", c.number, c.su.map == MAP_SC ? "save fuel" : (c.su.map == MAP_ATTACK ? "push now" : "normal pace"));
-        race.message(b, RGBA(120, 200, 255));
+        mgrRadio(c, 0);                                 // (the radio and the words: walk.cpp)
         break;
     case 1:      // box this lap
         if (c.pit != PIT_NONE || c.finished) break;

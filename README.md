@@ -75,6 +75,8 @@ endurance racing of the original EMR put back. Not for distribution.
   stops, and reliability cutting breakdowns in the race. Career saves are version 4; older ones still load.
   A project is never lost at the end of a season: it carries on, and the R&D page says which round of
   next season it lands after (a build not started yet says so too, if it would run past the last round).
+  At the season's end SEASON OVER first shows the R&D season review (levels at the start and now, what
+  carries on, what is researched; the start levels are kept in `rdseason_<class>.txt`).
 * **The R&D headquarters on foot** (career, from the R&D page): walk the building past the office, the wind
   tunnel (your car on its rolling road, the fan turning and the smoke streaking over it while a test
   runs), the simulator, the machine shop (the mill throwing sparks, a part losing weight) and the test
@@ -89,7 +91,7 @@ endurance racing of the original EMR put back. Not for distribution.
 * **The simulator's quali run**: X at the simulator asks dry or rain, then puts you on a timed lap of the next
   round's circuit, in your car, alone. Twelve gates stand across the racing line round the lap (the next one
   blue); each one you drive through makes the research 5 % faster, up to 50 % (X: dry), or 7.5 % up to 75 %
-  in the rain (SQUARE: harder, so it pays more). Wet laps have their own best (`<circuit>_wet` in
+  in the rain (SQUARE: harder, so it pays more), or 6.5 % up to 65 % at night on the headlights (TRIANGLE). Wet laps have their own best (`<circuit>_wet` in
   `simbest.txt`, an "In the rain" column in Records) and ghost (`simwet_<circuit>_<car>.gst`). When the lap is done the project
   with the most races to go gets the test day, then that share of the races it still has comes off
   (rounded). Ending the run early calls it off, and the simulator stays free to try again. A chime for each
@@ -122,7 +124,8 @@ endurance racing of the original EMR put back. Not for distribution.
     DRIVEs), L / R the screen's tab, Triangle the speed of time (up to x16), Circle the camera: the pit
     wall, TV, or the **dashcam** (manager mode only: on the dash of the car you picked, with broadcast-style
     graphics). On TV and the dashcam left / right picks the car, and the TV HUD (position, tyres, fuel, lap
-    times, flags) is that car's. While you manage, no button reaches the
+    times, flags) is that car's. An order changed on a car's screen is read out to its driver by the
+    engineer (box, the next stop's tyres, fuel, driver) and written on the screen. While you manage, no button reaches the
     car's own controls, whatever it is bound to.
 * **Positions**: your class position on the HUD and the dash, with your overall place next to it.
 * **Your own HUD** (pause menu > **Customise HUD**): the race stays on screen with a frame round every HUD

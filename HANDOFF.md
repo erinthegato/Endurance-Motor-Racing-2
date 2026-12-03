@@ -357,6 +357,12 @@ Quick wins if you want a tiny commit: stairs have no footstep sound; the PC wind
   the class again (`hqMenuSel`: HYPERCAR, LMGT3, SETTINGS; X on a class = `enterGarage`), O from the main menu
   goes to `SCR_HQ`. The lobby floor is whole (no well, arrow, parapet or sign). `SCR_HALL`, `walkHallLayout`,
   `stairwell.h` are still in the code but nothing leads there. `hq_welcome.raw` is cut after "Everything's ready".
+- **3 Dec, later**: pit box stall fixed (`pitDrive`: within 3 m and under 0.5 m/s counts as stopped); the garage
+  level deleted (`SCR_UNUSED` keeps the screen numbers); `sound::setRoom` (engine echo bus) set in `raceAudio`;
+  `Game::mgrRadio` (pit wall orders on the radio); simulator night mode (`simNight`, `startSimRun(2)`); career page 8
+  = the R&D season review (`rdSeasonMark` / `rdSeasonStart`, rdseason_<class>.txt). New test: garageroom.
+  A local-only flake was seen twice in `tyrewear` (the car never drove: wear 0, 45 C) while local runs overlapped;
+  clean since. The test now prints a "(never drove)" state line if it happens again.
 - **Vita headlights**: `startLamps` builds lamp versions of the world / model, ground and car programs (two lamps);
   `drawLamp` / `drawMesh` use them while `lampsOn()`. Confirmed compiling on the console (log: "lamps: ready").
 - **Debug log** (`src/dlog.h`): Settings > Display; `log_prev.txt` keeps the last run's log. **Cars shown**:

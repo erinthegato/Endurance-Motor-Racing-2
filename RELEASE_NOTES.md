@@ -14,6 +14,16 @@ Your saves, settings and photos are in `uma0:data/EMRHD/` (or `ux0:data/EMRHD/` 
 On the PC edition they are in `%APPDATA%\CODE4\EMRHD\`.
 
 ### In this version
+- Fixed: a car could stop just short of its pit box and sit there at 0 km/h for the rest of the race
+  (any car, AI ones too)
+- Pit garage echo: footsteps echo inside the garage, and the engines ring with a concrete-room echo in the
+  garage (a little in the pit lane)
+- Team manager: orders are read out on the radio by the engineer (box this lap, stop cancelled, the
+  next stop's tyres, fuel and driver change) and written on screen; pace and strategy are written
+- R&D simulator: TRIANGLE for a night run on the headlights (6.5 % a gate, up to 65 %), with its own
+  best, ghost and an "At night" column in Records
+- Career: at the end of a season, SEASON OVER first shows the R&D season review (each department's level
+  at the start and now, what carries on and when it lands, what is researched); X starts the new season
 - Headquarters: the class is picked at the team computer again (HYPERCAR, LMGT3 or SETTINGS; X on a
   class goes on to the main menu). The stairs to the garage level are gone (they froze on the Vita)
 - PS Vita: the headlights are real light too (Settings > Display > Headlights: Real light / Classic)

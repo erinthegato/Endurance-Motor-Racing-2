@@ -124,7 +124,9 @@ struct Renderer {
     int preparing() const { return (int)prepList.size(); }
     std::vector<const Texture*> prepList; int prepNext = 0;
     bool prepareOff = getenv("EMR_NOPREPARE") != nullptr;   // (tests: to compare with uploading on first sight)
-    std::vector<WorldVertex> pitVerts; V3 pitOrigin;
+    std::vector<WorldVertex> pitVerts;
+    std::vector<float> pitLightRel;              // (buildPit) the pit wall floodlights: metres from the pit entry
+    static constexpr float PIT_LIGHT_STEP = 40, PIT_LIGHT_H = 8, PIT_LIGHT_ARM = 1.4f; V3 pitOrigin;
     // [walk] standing well inside our own garage: the cars parked in the other garages, and their crews, are
     // behind its side walls -- not drawn (they were most of what the practice garage sent the GPU)
     bool walkInGarage = false;

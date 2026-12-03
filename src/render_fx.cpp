@@ -99,6 +99,21 @@ void Renderer::buildPit(const Race& r) {
             addBox(pitVerts, P(a, wallD, 1.1f), P(b, wallD, 1.1f), P(b, wallD, 3.4f), P(a, wallD, 3.4f), RGBA(120, 130, 140, 255));
         }
     }
+    // floodlight posts on the pit wall, every 40 m: an 8 m pole, an arm over the lane and the lamp head
+    // (lit at night by drawPitGlow; pitLightRel keeps where they stand)
+    pitLightRel.clear();
+    for (float a = wallFrom + 12; a < wallTo - 6; a += PIT_LIGHT_STEP) {
+        pitLightRel.push_back(a);
+        u32 pole = RGBA(64, 68, 76), head = RGBA(36, 38, 44);
+        addBox(pitVerts, P(a - 0.12f, wallD, 1.1f), P(a + 0.12f, wallD, 1.1f), P(a + 0.12f, wallD, PIT_LIGHT_H), P(a - 0.12f, wallD, PIT_LIGHT_H), pole);
+        addBox(pitVerts, P(a, wallD - 0.12f, 1.1f), P(a, wallD + 0.12f, 1.1f), P(a, wallD + 0.12f, PIT_LIGHT_H), P(a, wallD - 0.12f, PIT_LIGHT_H), pole);
+        addBox(pitVerts, P(a - 0.08f, wallD, PIT_LIGHT_H - 0.1f), P(a + 0.08f, wallD, PIT_LIGHT_H - 0.1f), P(a + 0.08f, wallD + PIT_LIGHT_ARM, PIT_LIGHT_H - 0.1f), P(a - 0.08f, wallD + PIT_LIGHT_ARM, PIT_LIGHT_H - 0.1f), pole);
+        float hd = wallD + PIT_LIGHT_ARM;
+        addBox(pitVerts, P(a - 0.6f, hd - 0.35f, PIT_LIGHT_H - 0.25f), P(a + 0.6f, hd - 0.35f, PIT_LIGHT_H - 0.25f), P(a + 0.6f, hd + 0.35f, PIT_LIGHT_H - 0.25f), P(a - 0.6f, hd + 0.35f, PIT_LIGHT_H - 0.25f), head);   // its glass, underneath
+        addBox(pitVerts, P(a - 0.6f, hd - 0.35f, PIT_LIGHT_H), P(a + 0.6f, hd - 0.35f, PIT_LIGHT_H), P(a + 0.6f, hd + 0.35f, PIT_LIGHT_H), P(a - 0.6f, hd + 0.35f, PIT_LIGHT_H), head);
+        addBox(pitVerts, P(a - 0.6f, hd - 0.35f, PIT_LIGHT_H - 0.25f), P(a + 0.6f, hd - 0.35f, PIT_LIGHT_H - 0.25f), P(a + 0.6f, hd - 0.35f, PIT_LIGHT_H), P(a - 0.6f, hd - 0.35f, PIT_LIGHT_H), head);
+        addBox(pitVerts, P(a - 0.6f, hd + 0.35f, PIT_LIGHT_H - 0.25f), P(a + 0.6f, hd + 0.35f, PIT_LIGHT_H - 0.25f), P(a + 0.6f, hd + 0.35f, PIT_LIGHT_H), P(a - 0.6f, hd + 0.35f, PIT_LIGHT_H), head);
+    }
     // garages: one 16 m box per team of this era (+ the career team), door in the team colour
     int era = r.era;
     for (int team = 0; team < GARAGES; team++) {
@@ -783,32 +798,69 @@ void Renderer::drawBeamFor(const Car& c, const Camera& cam, float k, bool pool) 
 // at night the garages' lights spill out of the open doors: a warm pool on each garage floor and on the
 // pit lane in front of it (the soft puff texture, flat on the ground, drawn after the darkness like the
 // beam). Cheap: 12 vertices a garage, only near the pit lane, PC and Vita alike
+// at night the pit lane's lights: each garage's spill out of its open door (a warm pool on the garage floor
+// and over the pit box), the teams' pit wall stands (a pool on the stand, the screens glowing) and the
+// floodlights on the pit wall (the lamp head and a cool pool on the lane under it). The soft puff texture,
+// flat on the ground, drawn after the darkness like the beam. Cheap: a few quads each, only near the pit
+// lane, PC and Vita alike
 void Renderer::drawPitGlow(const Race& r, const Camera& cam) {
     float on = lampsOn(r);
     if (on <= 0 || pitVerts.empty() || pitGlowOff) return;
     const Track& t = r.track;
     V3 mid = t.world(r.pitIn + PIT_BOX0 + GARAGES * 8.0f, r.boxD);
     if (len(mid - cam.eye) > 500) return;
-    WorldVertex* v = (WorldVertex*)gfx::frameAlloc(GARAGES * 12 * sizeof(WorldVertex));
+    int nl = (int)pitLightRel.size();
+    int cap = GARAGES * 18 + nl * 12;
+    WorldVertex* v = (WorldVertex*)gfx::frameAlloc(cap * sizeof(WorldVertex));
     if (!v) return;
-    float garage = r.boxD + 3.6f;              // the garage door line (buildPit)
+    float garage = r.boxD + 3.6f, wallD = t.pts[0].hw + 2.3f;      // (buildPit's lines)
     int o = 0;
-    auto pool = [&](float rel, float d, float z, float alongHalf, float acrossHalf, int alpha) {
-        V3 p0 = t.world(r.pitIn + rel - alongHalf, d - acrossHalf, z) - cam.eye, p1 = t.world(r.pitIn + rel + alongHalf, d - acrossHalf, z) - cam.eye;
-        V3 p2 = t.world(r.pitIn + rel + alongHalf, d + acrossHalf, z) - cam.eye, p3 = t.world(r.pitIn + rel - alongHalf, d + acrossHalf, z) - cam.eye;
-        u32 col = RGBA(255, 236, 196, alpha);
+    auto quad = [&](V3 p0, V3 p1, V3 p2, V3 p3, u32 col) {
         WorldVertex P0{0, 1, col, p0.x, p0.y, p0.z}, P1{1, 1, col, p1.x, p1.y, p1.z}, P2{1, 0, col, p2.x, p2.y, p2.z}, P3{0, 0, col, p3.x, p3.y, p3.z};
         v[o++] = P0; v[o++] = P1; v[o++] = P2; v[o++] = P0; v[o++] = P2; v[o++] = P3;
     };
+    auto W = [&](float rel, float d, float z) { return t.world(r.pitIn + rel, d, z) - cam.eye; };
+    auto pool = [&](float rel, float d, float z, float alongHalf, float acrossHalf, u32 col) {
+        quad(W(rel - alongHalf, d - acrossHalf, z), W(rel + alongHalf, d - acrossHalf, z), W(rel + alongHalf, d + acrossHalf, z), W(rel - alongHalf, d + acrossHalf, z), col);
+    };
+    auto warm = [&](float a) { return RGBA(255, 236, 196, (int)(a * on)); };
     for (int team = 0; team < GARAGES; team++) {
         float rel = PIT_BOX0 + team * 16.0f;
-        pool(rel, garage + 6.0f, 0.08f, 8.5f, 7.0f, (int)(85 * on));      // the garage floor, under its lights
-        pool(rel, garage - 3.0f, 0.12f, 9.0f, 5.5f, (int)(62 * on));      // spilling out over the pit box
+        pool(rel, garage + 6.0f, 0.08f, 8.5f, 7.0f, warm(85));          // the garage floor, under its lights
+        pool(rel, garage - 3.0f, 0.12f, 9.0f, 5.5f, warm(62));          // spilling out over the pit box
+        pool(rel, wallD + 1.4f, 0.56f, 5.5f, 1.9f, warm(95));           // the pit wall stand, under its canopy
+    }
+    // the floodlights: a cool white pool on the lane, and the lamp head itself (a glow facing the camera)
+    V3 right = norm(cross(cam.fwd, V3(0, 0, 1))), up = cross(right, cam.fwd);
+    for (float a : pitLightRel) {
+        pool(a, r.laneD + 0.5f, 0.11f, 9.0f, 6.0f, RGBA(225, 235, 255, (int)(70 * on)));
+        V3 h = W(a, wallD + PIT_LIGHT_ARM, PIT_LIGHT_H - 0.3f);
+        float sz = 1.1f;
+        quad(h - right * sz - up * sz, h + right * sz - up * sz, h + right * sz + up * sz, h - right * sz + up * sz, RGBA(240, 245, 255, (int)(235 * on)));
     }
     gfx::flushCache(v, o * (int)sizeof(WorldVertex));
     gfx::bindTexture(&puff);
     gfx::setBlend(true); gfx::setDepthWrite(false);
     clip::drawWorld(v, o, M4::identity());
+    // the stands' screens, lit (plain quads just in front of them, the teams' engineers' side)
+    int ns = 0;
+    WorldVertex* sv = (WorldVertex*)gfx::frameAlloc(GARAGES * 6 * 6 * sizeof(WorldVertex));
+    if (sv) {
+        u32 scr = RGBA(120, 190, 255, (int)(150 * on));
+        for (int team = 0; team < GARAGES; team++) {
+            float a = PIT_BOX0 + team * 16.0f - 7.5f, b = a + 15.0f, sa = a + 3.5f, sb = b - 3.5f, d = wallD + 0.25f + 0.32f;
+            for (float m = sa + 0.6f; m + 1.1f < sb && ns + 6 <= GARAGES * 36; m += 1.4f) {
+                V3 p0 = W(m + 0.05f, d, 1.45f), p1 = W(m + 1.05f, d, 1.45f), p2 = W(m + 1.05f, d, 2.0f), p3 = W(m + 0.05f, d, 2.0f);
+                WorldVertex P0{0, 0, scr, p0.x, p0.y, p0.z}, P1{0, 0, scr, p1.x, p1.y, p1.z}, P2{0, 0, scr, p2.x, p2.y, p2.z}, P3{0, 0, scr, p3.x, p3.y, p3.z};
+                sv[ns++] = P0; sv[ns++] = P1; sv[ns++] = P2; sv[ns++] = P0; sv[ns++] = P2; sv[ns++] = P3;
+            }
+        }
+        if (ns) {
+            gfx::flushCache(sv, ns * (int)sizeof(WorldVertex));
+            gfx::bindTexture(nullptr);
+            clip::drawWorld(sv, ns, M4::identity());
+        }
+    }
     gfx::setDepthWrite(true); gfx::setBlend(false);
 }
 

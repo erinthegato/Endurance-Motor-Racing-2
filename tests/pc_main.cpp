@@ -4386,6 +4386,15 @@ int main(int argc, char** argv) {
         printf("pitglow: the sky at night %.1f\n", skyL);
         check(skyL >= 0 && skyL < 45, "the night sky is dark (not the day's colours)");
         if (!out.empty()) pc::saveShot((out + "/pitglow_night.ppm").c_str());
+        if (!out.empty()) {     // for the eye: out in the lane, looking along it (the stands, the floodlights)
+            float keepY = g.walker.y, keepYaw = g.walker.camYaw;
+            g.walker.y = g.race.laneD + 0.5f;
+            for (int k = 0; k < 4; k++) {
+                g.walker.camYaw = k * 1.5708f; g.walker.camPitch = 0.05f; view();
+                char nm[64]; snprintf(nm, sizeof nm, "/pitglow_lane%d.ppm", k); pc::saveShot((out + nm).c_str());
+            }
+            g.walker.y = keepY; g.walker.camYaw = keepYaw; g.walker.camPitch = -0.08f; view();
+        }
         g.R.pitGlowOff = true; view();
         double off = lum();
         if (!out.empty()) pc::saveShot((out + "/pitglow_off.ppm").c_str());

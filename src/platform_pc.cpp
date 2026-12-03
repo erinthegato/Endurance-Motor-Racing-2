@@ -165,6 +165,7 @@ namespace gfx {
 bool gpuClips() { return false; }
 bool highDetail() { return ::pc::touchUi; }      // (the PC test plays the Vita when it plays the touch screen)
 void setLighting(const Lighting&) {}
+bool realLight() { return false; }
 void setLit(bool) {}
 void setEye(const V3&) {}
 void setSurface(int) {}

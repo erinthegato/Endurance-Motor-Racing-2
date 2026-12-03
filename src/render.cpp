@@ -690,8 +690,11 @@ void Renderer::drawHorizon(const Track& t, const Camera& cam, u32 haze) {
 }
 
 // the PC's real lighting: where the sun is at this time of day, and the colour of its light and of the
-// sky's. (The night itself stays the old dark overlay, drawNight; this lights the day and the dusk.)
+// sky's. Where the light is real (gfx::realLight, the PC edition) the night is in it too: the sky's light
+// falls to a faint moonlight and the headlights (drawScene) light the way; elsewhere the night is still
+// drawNight's dark overlay.
 static u32 skyNow = RGBA(120, 170, 230);   // (Renderer::skyColour, set by drawScene)
+static float pitLit = 0;                    // (drawScene) the garages' own lights: the night keeps at least this much
 static gfx::Lighting sceneLight(const Race& r) {
     gfx::Lighting L;
     L.zenith[0] = (skyNow & 255) / 255.0f; L.zenith[1] = ((skyNow >> 8) & 255) / 255.0f; L.zenith[2] = ((skyNow >> 16) & 255) / 255.0f;
@@ -719,6 +722,16 @@ static gfx::Lighting sceneLight(const Race& r) {
     // ground, relative to midday in the dry
     const float noon[3] = {0.42f + 1.00f * 0.883f, 0.48f + 0.95f * 0.883f, 0.60f + 0.86f * 0.883f};
     for (int i = 0; i < 3; i++) { L.worldA[i] = L.sky[i] / noon[i]; L.worldB[i] = L.sunCol[i] * fmaxf(L.sun.z, 0) / noon[i]; }
+    if (gfx::realLight()) {
+        // the night: what is left of the sky's light is the moon's, cool and faint (a floodlit circuit's
+        // nightLevel stops at 0.32, so its floodlights keep it lit)
+        float n = r.nightLevel(), keep = fmaxf(1 - n * 0.95f, pitLit);
+        const float moon[3] = {0.80f, 0.90f, 1.15f};
+        for (int i = 0; i < 3; i++) {
+            float m = 1 + (moon[i] - 1) * n;
+            L.sky[i] *= keep * m; L.ground[i] *= keep * m; L.worldA[i] *= keep * m;
+        }
+    }
     return L;
 }
 
@@ -1081,7 +1094,10 @@ void Renderer::drawScene(const Race& r, const Camera& cam, bool hidePlayer) {
     gfx::setFog(true, (260 - r.rain * 200) * perf.distance, (FAR_TRACK + 150 - r.rain * 520) * perf.distance, haze);
     gfx::setDepthTest(true); gfx::setDepthWrite(true); gfx::setBlend(false);
     skyNow = skyColour(r);
+    pitLit = r.inGarage() || walkInGarage ? 0.42f : 0;       // in the garage (sat in the car, or on foot): its lights are on
     glassLight = sceneLight(r);
+    pitLit = 0;
+    if (gfx::realLight()) setLamps(r, cam, glassLight);
     gfx::setLighting(glassLight);
     gfx::setEye(cam.eye);
     if (!sceneLite && !sceneSide && !perf.potato) drawShadows(r, cam);      // (the mirrors use the main view's; potato: none)

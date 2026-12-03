@@ -4195,6 +4195,89 @@ int main(int argc, char** argv) {
         printf("teamswap: %s\n", bad ? "FAILED" : "ok");
         return bad ? 1 : 0;
     }
+    if (mode == "nightlight") {
+        // nightlight <outdir|x>: Le Mans at 23:00, dry, our car driven by the AI (chase view). The night is dark
+        // (the picture far darker than the same place at 13:00), the road in the headlights is bright next to
+        // the dark beside it, and with the headlights off the road ahead goes dark: they are needed. Then the
+        // cockpit view, for the eye (the lamps must not show through the cabin or the scenery)
+        std::string out = argv[2]; bool shots = out != "x";
+        int bad = 0;
+        auto check = [&](bool okc, const char* what) { printf("nightlight: %s %s\n", okc ? "ok  " : "FAIL", what); if (!okc) bad++; };
+        std::string tmp = shots ? out + "/nightlight_tmp.ppm" : std::string("nightlight_tmp.ppm");
+        // the mean brightness (0..255) of a box of the last picture (480 x 272 units, scaled to the shot)
+        auto lum = [&](float x0, float y0, float x1, float y1) {
+            pc::saveShot(tmp.c_str());
+            FILE* f = fopen(tmp.c_str(), "rb"); if (!f) return -1.0;
+            int W = 0, H = 0, M = 0; if (fscanf(f, "P6 %d %d %d", &W, &H, &M) != 3) { fclose(f); return -1.0; }
+            fgetc(f);
+            std::vector<unsigned char> px((size_t)W * H * 3); size_t got = fread(px.data(), 1, px.size(), f); fclose(f);
+            if (got != px.size()) return -1.0;
+            int ax = (int)(x0 * W / 480), bx = (int)(x1 * W / 480), ay = (int)(y0 * H / 272), by = (int)(y1 * H / 272);
+            double sum = 0; long n = 0;
+            for (int y = ay; y < by; y++) for (int x = ax; x < bx; x++) { const unsigned char* p = &px[((size_t)y * W + x) * 3]; sum += 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]; n++; }
+            return n ? sum / n : -1.0;
+        };
+        for (int t = 0; t < TRACK_COUNT; t++) if (!strcmp(TRACKS[t].id, "lemans")) g.set.track = t;
+        g.set.car = 4; g.set.opponents = 0; g.set.raceMin = 30; g.set.weather = WX_DRY; g.set.weekend = false; g.set.eventHours = 24;
+        Config keepCfg = cfg;                     // (the measuring boxes must see the circuit, not the HUD)
+        for (int k = 0; k < HUD_COUNT; k++) cfg.hud[k].on = 0;
+        cfg.mirror = false;
+        g.mgrMode = false; g.aiDrivesPlayer = true;
+        g.startRace();
+        for (float simT = 0; simT < 30; simT += 1.0f / 30) { Pad z{}; g.step(1.0f / 30, z); }
+        g.race.startHour = 23.0f - fmaxf(0, g.race.time - g.race.greenTime) * g.race.timeScale / 3600.0f;
+        g.cam = CAM_CHASE; g.R.camInit = false;
+        auto view = [&]() { Pad z{}; for (int i = 0; i < 8; i++) g.frame(1.0f / 60, z); };
+        printf("nightlight: real light %s, clock %.2f h, night %.2f\n", gfx::realLight() ? "yes" : "no (the overlay)", g.race.clockHour(), g.race.nightLevel());
+        check(g.race.nightLevel() > 0.95f, "23:00 at Le Mans: night");
+        view();
+        // the road ahead of the car (the chase view: the car low in the middle, the road beyond it), and the
+        // lower corners beside the car, out of the beam
+        double all = lum(0, 0, 480, 272), beam = lum(200, 138, 280, 160), side = (lum(0, 200, 90, 272) + lum(390, 200, 480, 272)) / 2;
+        if (shots) pc::saveShot((out + "/nightlight_chase.ppm").c_str());
+        g.R.lampsOff = true; view();
+        double beamOff = lum(190, 150, 290, 175);
+        if (shots) pc::saveShot((out + "/nightlight_nolamps.ppm").c_str());
+        g.R.lampsOff = false;
+        auto clockTo = [&](float h) { g.race.startHour = h - fmaxf(0, g.race.time - g.race.greenTime) * g.race.timeScale / 3600.0f; };
+        clockTo(13.0f);                                                        // the same place at 13:00
+        view();
+        double day = lum(0, 0, 480, 272);
+        if (shots) pc::saveShot((out + "/nightlight_day.ppm").c_str());
+        printf("nightlight: picture %.1f at night, %.1f by day; road in the beam %.1f (lamps off %.1f), beside it %.1f\n", all, day, beam, beamOff, side);
+        check(all > 0 && all < day * 0.35, "the night picture is far darker than the day's");
+        check(beam > side * 1.6 && beam > 12, "the headlights light the road ahead; beside it stays dark");
+        check(beamOff < beam * 0.6, "headlights off: the road ahead goes dark (they are needed)");
+        clockTo(23.0f);
+        g.cam = CAM_COCKPIT; g.R.camInit = false; view();
+        if (shots) pc::saveShot((out + "/nightlight_cockpit.ppm").c_str());
+        double ck = lum(150, 60, 330, 130);
+        printf("nightlight: cockpit, through the windscreen %.1f\n", ck);
+        check(ck > 4, "the cockpit at night: the road ahead lit through the windscreen");
+        g.leaveRace();
+        if (shots) {   // for the eye: the floodlit Qatar night, and on foot in the garage at night
+            for (int t = 0; t < TRACK_COUNT; t++) if (!strcmp(TRACKS[t].id, "lusail")) g.set.track = t;
+            g.startRace();
+            for (float simT = 0; simT < 20; simT += 1.0f / 30) { Pad z{}; g.step(1.0f / 30, z); }
+            clockTo(22.0f); g.cam = CAM_CHASE; g.R.camInit = false; view();
+            printf("nightlight: Qatar 22:00, night %.2f (floodlit)\n", g.race.nightLevel());
+            pc::saveShot((out + "/nightlight_qatar.ppm").c_str());
+            g.leaveRace();
+            for (int t = 0; t < TRACK_COUNT; t++) if (!strcmp(TRACKS[t].id, "lemans")) g.set.track = t;
+            g.aiDrivesPlayer = false; g.set.weekend = true; g.startSession(SES_PRACTICE);
+            { Pad z{}; for (int i = 0; i < 20; i++) g.frame(1.0f / 30, z); }
+            clockTo(13.0f); view();
+            pc::saveShot((out + "/nightlight_garage_day.ppm").c_str());
+            clockTo(23.0f); view();
+            printf("nightlight: garage at %.2f h, screen %d, walking %d\n", g.race.clockHour(), (int)g.screen, g.screen == SCR_WALK);
+            pc::saveShot((out + "/nightlight_garage.ppm").c_str());
+            g.leaveRace();
+        }
+        remove(tmp.c_str());
+        cfg = keepCfg;
+        if (bad) printf("nightlight: FAIL (%d bad)\n", bad); else printf("nightlight: ok\n");
+        return bad ? 1 : 0;
+    }
     if (mode == "rdcarry") {
         // rdcarry <outdir|x>: an R&D project is never lost at the end of a season. Two rounds left, a five-race
         // build: the page says it carries on, done after round 3 of next season; a new season keeps it, and

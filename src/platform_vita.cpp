@@ -1401,6 +1401,7 @@ void setLighting(const Lighting& l) {
     }
 }
 void setLit(bool on) { litOn = on; }
+bool realLight() { return false; }        // (the night: drawNight's overlay and the beams)
 void setEye(const V3& e) { eyeW[0] = e.x; eyeW[1] = e.y; eyeW[2] = e.z; }
 void setSurface(int kind) { surfNow = kind; }
 bool pcGlass() { return false; }

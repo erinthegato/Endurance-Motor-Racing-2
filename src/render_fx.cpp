@@ -1,6 +1,7 @@
 // Race extras on screen: the pit lane (wall, garages, crews, fuel rig), parts that come off the cars,
 // smoke / spray / carbon shards, the safety car, night lighting, rain and lightning, TV cameras,
 // and the race-control part of the HUD (flags, messages, tyres / fuel / damage).
+#include <algorithm>
 #include "render.h"
 #include "settings.h"
 extern const float FRONT_W[ERA_COUNT];     // (render.cpp) the front tyres are narrower
@@ -693,11 +694,49 @@ bool Renderer::rearLightLit(int mode, float t) {
     }
 }
 
-float Renderer::cabinDark(const Race& r) const { return r.nightLevel() * 0.65f; }
+// with real light the cabin is dark in its own light (the moon's); the overlay is for the baked look
+float Renderer::cabinDark(const Race& r) const { return gfx::realLight() ? 0 : r.nightLevel() * 0.65f; }
+
+float Renderer::lampsOn(const Race& r) { return clampf((r.nightLevel() - 0.05f) / 0.45f, 0, 1); }
+
+void Renderer::setLamps(const Race& r, const Camera& cam, gfx::Lighting& L) const {
+    L.lamps = 0;
+    float on = lampsOn(r);
+    if (on <= 0 || r.cars.empty() || lampsOff) return;
+    // our car first, then the nearest others whose lamps could reach what is in view
+    std::pair<float, int> cand[64]; int nc = 0;
+    for (int i = 0; i < (int)r.cars.size() && nc < 64; i++) {
+        const Car& c = r.cars[i];
+        if (c.pit == PIT_STOP || c.rel.retired) continue;      // (stopped in the box or out: lamps off)
+        V3 rel = c.pos - cam.eye;
+        float d2 = dot(rel, rel);
+        if (!c.player) {
+            if (d2 > 160.0f * 160.0f) continue;
+            if (dot(rel + c.fwd * 40.0f, cam.fwd) < 0) continue;   // its beam is all behind the camera
+        } else d2 = -1;                                          // (always ours)
+        cand[nc++] = {d2, i};
+    }
+    int n = std::min(nc, (int)gfx::Lighting::LAMPS);
+    std::partial_sort(cand, cand + n, cand + nc);
+    int pick[gfx::Lighting::LAMPS];
+    for (int j = 0; j < n; j++) pick[j] = cand[j].second;
+    for (int j = 0; j < n; j++) {
+        const Car& c = r.cars[pick[j]];
+        float half = c.def->lengthM * 0.5f;
+        V3 p = c.pos - cam.eye + c.fwd * (half - 0.25f) + c.up * 0.62f;
+        V3 d = norm(c.fwd - c.up * 0.035f);                       // aimed a little down at the road
+        L.lampPos[j][0] = p.x; L.lampPos[j][1] = p.y; L.lampPos[j][2] = p.z;
+        L.lampDir[j][0] = d.x; L.lampDir[j][1] = d.y; L.lampDir[j][2] = d.z;
+        L.lampK[j] = 2.3f * on * (c.player ? 1.0f : 0.8f);
+    }
+    L.lamps = n;
+}
 
 void Renderer::drawNight(const Race& r, float darkLater) {
     float n = r.nightLevel();
-    float dark = n * 0.72f + r.rain * 0.18f;
+    // with real light the night is in the light itself (sceneLight, the headlights): only the rain's gloom
+    // goes over; elsewhere the old overlay, darker than it was so the headlights are needed
+    float dark = gfx::realLight() ? r.rain * 0.12f : n * 0.84f + r.rain * 0.18f;
     // if more darkness goes over the whole screen later (the cockpit's), only add what is missing
     if (darkLater > 0) dark = 1 - (1 - clampf(dark, 0, 0.98f)) / (1 - clampf(darkLater, 0, 0.95f));
     if (dark < 0.02f) return;
@@ -742,7 +781,9 @@ void Renderer::drawBeamFor(const Car& c, const Camera& cam, float k, bool pool) 
 }
 
 void Renderer::drawBeam(const Race& r, const Camera& cam) {
-    // headlights on the road (drawn after the darkness, so they light it up)
+    // headlights on the road (drawn after the darkness, so they light it up). With real light the lamps
+    // light the road themselves (setLamps): no painted beam
+    if (gfx::realLight() || lampsOff) return;
     float n = r.nightLevel();
     if (n < 0.1f) return;
     bool vita = input::hasTouch();

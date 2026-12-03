@@ -136,6 +136,8 @@ static SH_GETSHADERIV sh_GetShaderiv, sh_GetProgramiv; static SH_GETINFOLOG sh_G
 static SH_CREATEPROGRAM sh_CreateProgram; static SH_ATTACHSHADER sh_AttachShader; static SH_LINKPROGRAM sh_LinkProgram;
 static SH_USEPROGRAM sh_UseProgram; static SH_GETUNIFORMLOCATION sh_GetUniformLocation;
 static SH_UNIFORM1F sh_Uniform1f; static SH_UNIFORM1I sh_Uniform1i; static SH_UNIFORM3F sh_Uniform3f;
+typedef void (APIENTRY* SH_UNIFORMFV)(GLint, GLsizei, const GLfloat*);
+static SH_UNIFORMFV sh_Uniform3fv, sh_Uniform1fv;     // (the headlights' arrays)
 // the sun's shadow map: a depth texture drawn through a framebuffer object
 typedef void (APIENTRY* SH_UNIFORMMATRIX4FV)(GLint, GLsizei, GLboolean, const GLfloat*);
 typedef void (APIENTRY* SH_ACTIVETEXTURE)(GLenum);
@@ -170,7 +172,9 @@ static bool loadShaderProcs() {
     sh_Uniform1f = glProc<SH_UNIFORM1F>("glUniform1f", nullptr);
     sh_Uniform1i = glProc<SH_UNIFORM1I>("glUniform1i", nullptr);
     sh_Uniform3f = glProc<SH_UNIFORM3F>("glUniform3f", nullptr);
-    return sh_CreateShader && sh_ShaderSource && sh_CompileShader && sh_GetShaderiv && sh_GetProgramiv && sh_GetShaderInfoLog &&
+    sh_Uniform3fv = glProc<SH_UNIFORMFV>("glUniform3fv", nullptr);
+    sh_Uniform1fv = glProc<SH_UNIFORMFV>("glUniform1fv", nullptr);
+    return sh_Uniform3fv && sh_Uniform1fv && sh_CreateShader && sh_ShaderSource && sh_CompileShader && sh_GetShaderiv && sh_GetProgramiv && sh_GetShaderInfoLog &&
            sh_GetProgramInfoLog && sh_CreateProgram && sh_AttachShader && sh_LinkProgram && sh_UseProgram &&
            sh_GetUniformLocation && sh_Uniform1f && sh_Uniform1i && sh_Uniform3f;
 }
@@ -528,6 +532,8 @@ uniform mat4 uShadowM, uEyeToWorld;
 uniform vec3 uSun, uUp, uSunCol, uSky, uGround, uWorldA, uWorldB;
 uniform vec3 uZenith, uSunW;
 uniform float uDebug, uGlass;
+uniform vec3 uLampP[4], uLampD[4];   // the headlights, eye space
+uniform float uLampK[4];
 const float EXP_MODEL = 0.62, EXP_WORLD = 0.78;     // exposure: the lit models / the circuit's baked colours
 // the light is added up in linear values, then squeezed into the screen's range the way a film
 // camera does (ACES curve): bright things roll off softly instead of clipping flat
@@ -543,6 +549,32 @@ vec3 env(vec3 R, float rough, float sv) {
     vec3 e = mix(gnd, sky, smoothstep(-w, w * 0.4, R.z));
     e += lin(uSunCol) * pow(max(dot(R, uSunW), 0.0), mix(3000.0, 40.0, rough)) * mix(60.0, 1.5, rough) * sv;
     return e;
+}
+// the headlights' light at P (eye space), linear: a cone each (a bright core, a soft edge, a little spill
+// close by), fading with distance. wrap 1: the surface's facing doesn't matter (the circuit has no normals)
+vec3 lamps(vec3 P, vec3 N, float wrap) {
+    vec3 s = vec3(0.0);
+    for (int i = 0; i < 4; i++) {
+        if (uLampK[i] <= 0.0) continue;
+        vec3 d = uLampP[i] - P;
+        float dist = length(d);
+        vec3 l = d / max(dist, 0.001);
+        float cs = dot(-l, uLampD[i]);
+        // wide and flat like a real low beam: the spread across (the lamp's own left / right) is wider
+        // than up and down (eye space: the lamp's up is roughly the camera's up)
+        vec3 dirL = uLampD[i];
+        vec3 side = normalize(cross(dirL, uUp)), upL = cross(side, dirL);
+        vec3 toP = -l;
+        float fwd = dot(toP, dirL);
+        float ax = dot(toP, side) / max(fwd, 0.001), ay = dot(toP, upL) / max(fwd, 0.001);
+        float spread = length(vec2(ax / 0.42, ay / 0.13));          // 1 at the beam's edge (~23 deg across, ~9 up / down)
+        float cone = fwd > 0.0 ? 1.0 - smoothstep(0.45, 1.0, spread) : 0.0;
+        cone = max(cone, smoothstep(0.3, 0.9, cs) * 0.06 * (1.0 - smoothstep(3.0, 10.0, dist)));   // a little spill close by
+        float att = (1.0 - smoothstep(110.0, 170.0, dist)) / (1.0 + dist * dist / 1100.0);   // (reaching ~100 m: 300 km/h at Le Mans)
+        float nl = mix(max(dot(N, l), 0.0), 1.0, wrap);
+        s += vec3(1.0, 0.93, 0.80) * uLampK[i] * cone * att * nl;
+    }
+    return s;
 }
 // smooth value noise on the ground's own coordinates (metres; repeats every 256 m, so the origin
 // can move in whole 256 m steps without the pattern jumping)
@@ -591,7 +623,7 @@ void main() {
         float F0 = mix(0.02, 0.06, uSpec);
         float Fr = (F0 + (1.0 - F0) * pow(1.0 - max(dot(N, V), 0.0), 5.0)) * clamp(uSpec * uSpec * 0.9, 0.0, 0.9);
         vec3 Rw = mat3(uEyeToWorld) * reflect(-V, N);
-        vec3 diff = lin(c.rgb) * (lin(amb) * 2.2 + lin(uSunCol) * d * 1.6) * EXP_MODEL;
+        vec3 diff = lin(c.rgb) * (lin(amb) * 2.2 + lin(uSunCol) * d * 1.6 + lamps(vPos, N, 0.15) * 1.6) * EXP_MODEL;
         // (the baked occlusion in the vertex colour shuts reflections out of gaps and recesses too)
         float so = clamp(max(vCol.r, max(vCol.g, vCol.b)) * 1.4 - 0.15, 0.0, 1.0);
         col = diff * (1.0 - Fr) + (env(Rw, rough, d > 0.0 ? 1.0 : 0.3) * Fr + lin(uSunCol) * s * 0.8) * so;
@@ -621,7 +653,7 @@ void main() {
             alb *= 1.0 + (macro - 0.5) * mk * 2.0 + grain * gk * near;
             if (uSurf > 1.5 && uSurf < 2.5) alb = mix(alb, alb * vec3(1.18, 1.08, 0.62), smoothstep(0.62, 0.85, vnoise(vW / 17.0 + 40.0)) * 0.45);   // dry patches
         }
-        col = lin(alb) * (uWorldA + uWorldB * sv) * EXP_WORLD;
+        col = lin(alb) * (uWorldA + uWorldB * sv + lamps(vPos, uUp, 0.8)) * EXP_WORLD;
         if (uSurf > 0.5 && uSurf < 1.5) {
             // the road's sheen: the sky and the horizon shine off it at a glancing look and the sun
             // glints on it -- dull when dry, a blurred mirror in the wet
@@ -637,6 +669,7 @@ void main() {
 }
 )";
 GLuint litProg = 0;
+GLint uLampPU = -1, uLampDU = -1, uLampKU = -1;
 GLint uEyeToWorld = -1, uSurfU = -1, uZenithU = -1, uSunWU = -1, uGlassU = -1;
 bool glassMode = false;
 GLint uShadowM = -1, uShadowU = -1, uShadowOn = -1, uShTexel = -1, uWorldA = -1, uWorldB = -1;
@@ -671,6 +704,7 @@ void buildLighting() {
     uWorldA = sh_GetUniformLocation(p, "uWorldA"); uWorldB = sh_GetUniformLocation(p, "uWorldB");
     if (getenv("EMR_LITDEBUG")) { sh_UseProgram(p); sh_Uniform1f(sh_GetUniformLocation(p, "uDebug"), (float)atof(getenv("EMR_LITDEBUG"))); sh_UseProgram(0); }
     uGlassU = sh_GetUniformLocation(p, "uGlass");
+    uLampPU = sh_GetUniformLocation(p, "uLampP"); uLampDU = sh_GetUniformLocation(p, "uLampD"); uLampKU = sh_GetUniformLocation(p, "uLampK");
     uZenithU = sh_GetUniformLocation(p, "uZenith"); uSunWU = sh_GetUniformLocation(p, "uSunW");
     uEyeToWorld = sh_GetUniformLocation(p, "uEyeToWorld"); uSurfU = sh_GetUniformLocation(p, "uSurf");
     uShadowM = sh_GetUniformLocation(p, "uShadowM"); uShadowU = sh_GetUniformLocation(p, "uShadow");
@@ -811,6 +845,21 @@ bool useLit(bool hasNormals) {
         sh_Uniform1f(uShadowOn, sh ? 1.0f : 0.0f);
         if (sh) { M4 m = shadowMatrix(); sh_UniformMatrix4fv(uShadowM, 1, GL_FALSE, m.m); sh_Uniform1f(uShTexel, 1.0f / shadowN); }
         sh_Uniform1f(uSpec, matSpec); sh_Uniform1f(uGloss, matGloss);
+        {   // the headlights into eye space (positions: the view's rotation; the scene is drawn camera-relative)
+            float P[12] = {}, D[12] = {}, K[4] = {};
+            const float* m = viewM.m;
+            for (int i = 0; i < light.lamps && i < 4; i++) {
+                const float* p = light.lampPos[i]; const float* d = light.lampDir[i];
+                for (int j = 0; j < 3; j++) {
+                    P[i * 3 + j] = m[j] * p[0] + m[4 + j] * p[1] + m[8 + j] * p[2] + m[12 + j];
+                    D[i * 3 + j] = m[j] * d[0] + m[4 + j] * d[1] + m[8 + j] * d[2];
+                }
+                K[i] = light.lampK[i];
+            }
+            if (uLampPU >= 0) sh_Uniform3fv(uLampPU, 4, P);
+            if (uLampDU >= 0) sh_Uniform3fv(uLampDU, 4, D);
+            if (uLampKU >= 0) sh_Uniform1fv(uLampKU, 4, K);
+        }
         lightDirty = false;
     }
     sh_Uniform1f(uTexOn, texOn ? 1.0f : 0.0f);
@@ -1108,6 +1157,7 @@ static void applySync() {
 }
 bool highDetail() { return true; }
 void setLighting(const Lighting& l) { light = l; light.sun = norm(l.sun); lightDirty = true; }
+bool realLight() { return litProg != 0; }
 void setSurface(int kind) { surfKind = (float)kind; }
 bool pcGlass() { return litProg != 0 && !getenv("EMR_NOGLASS"); }
 void setGlass(bool on) { glassMode = on; }

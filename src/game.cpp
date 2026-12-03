@@ -1453,18 +1453,18 @@ void Game::drawRaceView() {
     if (wall && !cine) drawPitWall(c);
     R.sheltered = race.inGarage();             // sat in the car in the garage: under the roof, no rain
     if (cockpit) {
+        // the headlight beam and the cars' lamps, smoke and sparks BEFORE the cabin, while the world's depth
+        // is still there: trees, barriers and cars hide them, and the cabin (drawn over, on a cleared depth
+        // buffer) covers what is behind the dash. Drawn after the cabin they showed through everything.
+        // (With real light, the PC, the lamps light the road themselves and drawBeam draws nothing.)
+        M4 proj = M4::perspective(c.fov, (float)SCREEN_W / SCREEN_H, 0.8f, 1600.0f), view = M4::lookDir(V3(0, 0, 0), c.fwd, c.up);
+        gfx::setProjection(proj); gfx::setView(view); clip::setMatrices(proj, view);
+        gfx::setFog(false, 0, 1, 0);
+        gfx::setDepthTest(true);
+        R.drawBeam(race, c);
+        R.drawEffects(race, c, false);         // (from the seat we don't see our own lamps)
         R.drawRain(race, true);                // behind the cabin: rain only outside the car
         R.drawCockpit(race, c);
-        if (race.nightLevel() > 0.05f || race.rain > 0.3f) {
-            // the headlight beam and the other cars' lamps after all the darkness, so they glow;
-            // the cabin's depth (near 0.05) hides them behind the bodywork and the dash
-            M4 proj = M4::perspective(c.fov, (float)SCREEN_W / SCREEN_H, 0.05f, 1600.0f), view = M4::lookDir(V3(0, 0, 0), c.fwd, c.up);
-            gfx::setProjection(proj); gfx::setView(view); clip::setMatrices(proj, view);
-            gfx::setFog(false, 0, 1, 0);
-            gfx::setDepthTest(true);
-            R.drawBeam(race, c);
-            R.drawEffects(race, c, false);
-        }
     }
     R.drawWeather(race, cockpit);
     R.sheltered = false;

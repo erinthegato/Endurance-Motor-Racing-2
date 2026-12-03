@@ -105,8 +105,16 @@ struct Lighting {
     float worldB[3] = {0, 0, 0};                 //   + this where the sun reaches (its part)
     float zenith[3] = {0.47f, 0.67f, 0.90f};     // the sky overhead (what shiny things reflect)
     bool shadows = true;                         // use the sun's shadow map (not in the showroom)
+    // headlights (realLight() only): up to LAMPS lamps lighting what is in front of them. Positions are
+    // relative to the camera (as the scene is drawn), directions unit vectors, k how bright (0: off)
+    static const int LAMPS = 4;
+    int lamps = 0;
+    float lampPos[LAMPS][3] = {}, lampDir[LAMPS][3] = {}, lampK[LAMPS] = {};
 };
 void setLighting(const Lighting& l);
+// true where setLighting really lights the scene per pixel, headlights included (the PC edition's
+// shader): the night is then dark in the light itself, not an overlay
+bool realLight();
 void setLit(bool on);
 // the sun's shadows (PC): the renderer tells where the camera is, then draws what casts shadows
 // between beginShadow (false: no shadows here, draw nothing) and endShadow, before the scene

@@ -2136,7 +2136,7 @@ void Game::updateCareer(int dx, int dy, bool ok, bool back, bool square) {
         if (!ok) return;
         if (sel == 0) {
             if (career.broke()) { savebak::drop(eraSave("career", career.cls)); career.active = false; screen = SCR_CAREER_NEW; sel = 0; return; }
-            if (career.champ.over()) { careerPage = 8; sel = 0; return; }   // first the R&D season review; X there starts the new season
+            if (career.champ.over()) { careerPage = 8; reviewTab = 0; sel = 0; return; }   // first the season review; X there starts the new season
             career.apply();
             set = career.roundSettings();
             qualiGrid.clear();
@@ -2153,7 +2153,9 @@ void Game::updateCareer(int dx, int dy, bool ok, bool back, bool square) {
         return;
     }
     if (careerPage == 8) {
-        // the R&D season review: X the new season, O back to the team screen (the season stays over)
+        // the season review (the season, then R&D: LEFT / RIGHT): X the new season, O back to the team
+        // screen (the season stays over)
+        if (dx) { reviewTab = 1 - reviewTab; return; }
         if (back) { careerPage = 0; sel = 0; return; }
         if (ok) {
             career.newSeason(); saveIt(); rdSeasonMark();

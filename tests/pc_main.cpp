@@ -4517,8 +4517,27 @@ int main(int argc, char** argv) {
             check(known && st[RD_AERO] == aero && c.rdLevel(RD_AERO) - st[RD_AERO] == 1, "the review knows the aero level gained this season");
             g.screen = SCR_CAREER; g.careerPage = 0; g.sel = 0;
             press(g, &Pad::cross);
-            check(g.careerPage == 8 && c.season == 1, "SEASON OVER: the R&D season review first");
+            check(g.careerPage == 8 && c.season == 1, "SEASON OVER: the season review first");
+            check(g.reviewTab == 0, "the review opens on the season (standings, the rival)");
+            if (shots) {
+                // for the eye: some points and a rival, so the standings and the head to head have something
+                if (c.champ.count == 0) {
+                    for (int i = 0; i < CAR_COUNT && c.champ.count < 12; i++) if (CARS[i].cls == c.cls) { ChampEntry& e = c.champ.e[c.champ.count++]; e.car = i; e.number = 10 + c.champ.count * 7; }
+                    if (c.champ.count) c.champ.e[0].number = c.number;
+                }
+                int idx[48]; int n = c.champ.standings((CarClass)c.cls, idx, 48);
+                for (int k = 0; k < c.champ.count; k++) c.champ.e[k].pts = (float)((k * 37) % 90);
+                for (int k = 0; k < c.champ.count; k++) if (c.champ.e[k].number == c.number) c.champ.e[k].pts = 61;
+                n = c.champ.standings((CarClass)c.cls, idx, 48);
+                for (int k = 0; k < n; k++) if (c.champ.e[idx[k]].number != c.number) { c.cur.rivalNum = c.champ.e[idx[k]].number; c.cur.rivalCar = c.champ.e[idx[k]].car; if (k > 2) break; }
+                c.cur.rivalAhead = 5; c.cur.rivalBehind = 3; c.cur.rivalResult = 1; c.cur.rivalBonus = 250; c.cur.wins = 2; c.cur.podiums = 4; c.cur.races = 8;
+                Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/rdcarry_season.ppm");
+            }
+            press(g, &Pad::right);
+            check(g.careerPage == 8 && g.reviewTab == 1 && c.season == 1, "RIGHT: the R&D tab (the season still over)");
             if (shots) { Pad z{}; g.frame(1.0f / 30, z); shot(g, out + "/rdcarry_review.ppm"); }
+            press(g, &Pad::left);
+            check(g.reviewTab == 0, "LEFT: back to the season");
             press(g, &Pad::circle);
             check(g.careerPage == 0 && c.season == 1 && c.champ.over(), "O: back, the season still over");
             press(g, &Pad::cross); press(g, &Pad::cross);

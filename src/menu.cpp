@@ -2180,19 +2180,69 @@ void Game::screenCareer(Panel& P) {
         if (L.bestPos) snprintf(b, sizeof b, "Titles %d   best P%d   drivers hired %d   sponsors signed %d   rivals beaten %d of %d", L.titles, L.bestPos, L.hired, L.signedUp, L.rivalsBeaten, L.rivalsBeaten + L.rivalsLost);
         else snprintf(b, sizeof b, "Titles %d   drivers hired %d   sponsors signed %d   rivals beaten %d of %d", L.titles, L.hired, L.signedUp, L.rivalsBeaten, L.rivalsBeaten + L.rivalsLost);
         P.text(14, by + 14, b, DIM, 0.56f);
+    } else if (careerPage == 8 && reviewTab == 0) {
+        // the season review, first tab: the class's final standings (our car gold, the rival's orange), our
+        // season in numbers and how the rivalry went (Career::afterRace counted it race by race)
+        P.fill(8, 42, 464, 206, RGBA(0, 0, 0, 205));
+        snprintf(b, sizeof b, "SEASON %d IN REVIEW", c.season); P.textC(240, 48, b, ACC, 0.9f);
+        P.text(20, 62, "< THE SEASON >", GOLD, 0.58f); P.text(140, 62, "R&D", DIM, 0.58f);
+        auto ordinal = [](int k) { static char o[2][16]; static int w = 0; w ^= 1; const char* sx = (k % 100 >= 11 && k % 100 <= 13) ? "th" : (k % 10 == 1 ? "st" : (k % 10 == 2 ? "nd" : (k % 10 == 3 ? "rd" : "th"))); snprintf(o[w], 16, "%d%s", k, sx); return (const char*)o[w]; };
+        const u32 RIV = RGBA(255, 150, 60);
+        int idx[48]; int n = c.champ.standings((CarClass)c.cls, idx, 48);
+        snprintf(b, sizeof b, "%s FINAL STANDINGS", ERA_SHORT[c.cls % ERA_COUNT]); P.text(20, 82, b, DIM, 0.58f);
+        int shown = 0; bool meShown = false, rivShown = false;
+        auto standRow = [&](int k) {
+            const ChampEntry& e = c.champ.e[idx[k]];
+            bool me = e.number == c.number, riv = c.cur.rivalNum && e.number == c.cur.rivalNum;
+            meShown |= me; rivShown |= riv;
+            snprintf(b, sizeof b, "%2d  #%-3d %-10s %5.1f", k + 1, e.number, CARS[e.car].make, e.pts);
+            P.text(20, 96 + shown * 13, b, me ? GOLD : (riv ? RIV : WHITE), 0.6f);
+            shown++;
+        };
+        for (int k = 0; k < n && k < 8; k++) standRow(k);
+        // our car and the rival's always on the list (below the top eight when they finished further back)
+        for (int k = 8; k < n && shown < 10; k++) {
+            int num = c.champ.e[idx[k]].number;
+            if ((!meShown && num == c.number) || (!rivShown && c.cur.rivalNum && num == c.cur.rivalNum)) standRow(k);
+        }
+        if (!n) P.text(20, 96, "No races were run", DIM, 0.6f);
+        // the right column: our season, then the rival
+        const float RX = 262;
+        int cp = c.classPos();
+        P.text(RX, 82, "YOUR SEASON", DIM, 0.58f);
+        if (cp) snprintf(b, sizeof b, "%s in the class", ordinal(cp)); else snprintf(b, sizeof b, "Not classified");
+        P.text(RX, 96, b, cp == 1 ? GOLD : WHITE, 0.7f);
+        snprintf(b, sizeof b, "%d win%s, %d podium%s, %d pole%s", c.cur.wins, c.cur.wins == 1 ? "" : "s", c.cur.podiums, c.cur.podiums == 1 ? "" : "s", c.cur.poles, c.cur.poles == 1 ? "" : "s");
+        P.textFit(RX, 112, b, WHITE, 0.6f, 466 - RX);
+        snprintf(b, sizeof b, "%d race%s, %d retirement%s", c.cur.races, c.cur.races == 1 ? "" : "s", c.cur.dnfs, c.cur.dnfs == 1 ? "" : "s");
+        P.textFit(RX, 125, b, WHITE, 0.6f, 466 - RX);
+        P.text(RX, 146, "THE RIVAL", DIM, 0.58f);
+        if (!c.cur.rivalNum) P.text(RX, 160, "No rival this season", DIM, 0.62f);
+        else {
+            int rp = c.rivalClassPos();
+            snprintf(b, sizeof b, "#%d %s", c.cur.rivalNum, c.rivalName()); P.textFit(RX, 160, b, RIV, 0.7f, 466 - RX);
+            if (rp) snprintf(b, sizeof b, "Finished %s", ordinal(rp)); else snprintf(b, sizeof b, "Not classified");
+            P.text(RX, 176, b, WHITE, 0.6f);
+            snprintf(b, sizeof b, "Head to head: %d - %d in races", c.cur.rivalAhead, c.cur.rivalBehind);
+            P.textFit(RX, 189, b, WHITE, 0.6f, 466 - RX);
+            if (c.cur.rivalResult > 0) { money(m, sizeof m, c.cur.rivalBonus); snprintf(b, sizeof b, "Beaten! Bonus %s", m); P.text(RX, 206, b, RGBA(80, 230, 120), 0.66f); }
+            else if (c.cur.rivalResult < 0) P.text(RX, 206, "They finished ahead", RGBA(255, 110, 90), 0.66f);
+        }
+        if (c.seasonEndBonus > 0) { money(m, sizeof m, c.seasonEndBonus); snprintf(b, sizeof b, "Season prize %s", m); P.text(RX, 224, b, GOLD, 0.6f); }
     } else if (careerPage == 8) {
-        // the R&D season review, between the season's end and the next one: each department, the level it
+        // the season review, second tab: R&D, between the season's end and the next one: each department, the level it
         // began the season on and has now, and what is still in the works (carried on: the round of next
         // season it lands after) or researched and ready to build
         P.fill(8, 42, 464, 206, RGBA(0, 0, 0, 205));
-        snprintf(b, sizeof b, "R&D: SEASON %d IN REVIEW", c.season); P.textC(240, 48, b, ACC, 0.9f);
+        snprintf(b, sizeof b, "SEASON %d IN REVIEW", c.season); P.textC(240, 48, b, ACC, 0.9f);
+        P.text(20, 62, "THE SEASON", DIM, 0.58f); P.text(140, 62, "< R&D >", GOLD, 0.58f);
         int start[RD_DEPTS]; bool known = rdSeasonStart(start);
         const float CX[4] = {20, 132, 216, 262};
-        P.text(CX[0], 70, "Department", DIM, 0.58f); P.text(CX[1], 70, known ? "Level  start > now" : "Level now", DIM, 0.58f);
-        P.text(CX[3], 70, "Next", DIM, 0.58f);
+        P.text(CX[0], 78, "Department", DIM, 0.58f); P.text(CX[1], 78, known ? "Level  start > now" : "Level now", DIM, 0.58f);
+        P.text(CX[3], 78, "Next", DIM, 0.58f);
         int gained = 0;
         for (int d = 0; d < RD_DEPTS; d++) {
-            float y = 86 + d * 22;
+            float y = 94 + d * 22;
             int now = c.rdLevel(d);
             P.text(CX[0], y, RD_DEPT_NAMES[d], WHITE, 0.66f);
             if (known) {
@@ -2212,7 +2262,7 @@ void Game::screenCareer(Panel& P) {
             else snprintf(b, sizeof b, "nothing in the works");
             P.textFit(CX[3], y, b, col, 0.6f, 466 - CX[3]);
         }
-        float by = 86 + RD_DEPTS * 22 + 6;
+        float by = 94 + RD_DEPTS * 22 + 6;
         P.fill(20, by - 4, 440, 1, ACC);
         if (known) snprintf(b, sizeof b, "%d level%s gained this season", gained, gained == 1 ? "" : "s");
         else snprintf(b, sizeof b, "(the levels this season began with were not recorded: an older career)");
@@ -2246,7 +2296,7 @@ void Game::screenCareer(Panel& P) {
         if (!n) line("No races run yet this season", DIM);
     }
     if (noteT > 0) { P.fill(0, P.vh - 20, P.vw, 20, RGBA(0, 0, 0, 200)); P.textC(240, P.vh - 17, note, GOLD, 0.72f); }
-    else P.textC(240, P.vh - 17, careerPage == 8 ? "X start the new season   O back" : careerPage == 7 ? "UP/DOWN choose   X confirm   O cancel" : careerPage == 2 ? "X / SQUARE hire   O back" :
+    else P.textC(240, P.vh - 17, careerPage == 8 ? "LEFT/RIGHT season / R&D   X new season   O back" : careerPage == 7 ? "UP/DOWN choose   X confirm   O cancel" : careerPage == 2 ? "X / SQUARE hire   O back" :
                  careerPage == 3 ? (careerFromRnd ? "X build   SQUARE research   O walk the HQ" : "X build   SQUARE research   O back") : careerPage == 4 ? "X build   O back" :
                  (careerPage == 0 && sel == 0 ? "LEFT/RIGHT race length   X race   O back" : "UP/DOWN choose   X select   O back"), DIM, 0.68f);
 }

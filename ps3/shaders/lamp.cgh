@@ -1,0 +1,23 @@
+// one headlight's light on a point: the Vita's LAMP_FN (src/platform_vita.cpp), with the beam's frame
+// worked out once per lamp on the CPU (lampFrame in platform_ps3.cpp) instead of per pixel:
+//   lp: xyz the lamp's position, w unused
+//   ld: xyz the beam's direction, w brightness (0: off)
+//   ls: xyz the beam's sideways axis / 0.42 (the beam's half-width),  lu: its up axis / 0.13 (half-height)
+// P the point, N its normal (wrap 1: ignore the normal); all in one space. Gone by ~170 m.
+float3 lampOne(float3 P, float3 N, float wrap, float4 lp, float4 ld, float4 ls, float4 lu)
+{
+	float3 d = lp.xyz - P;
+	float dist2 = dot(d, d);
+	float ri = rsqrt(max(dist2, 0.000001f));
+	float3 l = d * ri;                          // towards the lamp
+	float fwd = -dot(l, ld.xyz);
+	float inv = 1.0f / max(fwd, 0.001f);
+	float ax = -dot(l, ls.xyz) * inv;
+	float ay = -dot(l, lu.xyz) * inv;
+	float spread = sqrt(ax * ax + ay * ay);
+	float cone = fwd > 0.0f ? 1.0f - smoothstep(0.45f, 1.0f, spread) : 0.0f;
+	float dist = dist2 * ri;
+	float att = (1.0f - smoothstep(110.0f, 170.0f, dist)) / (1.0f + dist2 * (1.0f / 1100.0f));
+	float nl = lerp(max(dot(N, l), 0.0f), 1.0f, wrap);
+	return float3(1.0f, 0.93f, 0.80f) * (ld.w * cone * att * nl);
+}

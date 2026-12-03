@@ -56,6 +56,10 @@ void Config::apply(int autoLevel) const {
     // ~80 % further out (they are the PC set's denser ones: PC/models)
     static const float DIST[3] = {1.6f, 1.2f, 0.8f}, LOD[3] = {1.8f, 1.4f, 1.0f};
     const float POTATO_DIST = 0.6f;
+#elif PLATFORM_PS3
+    // the PS3 edition: a quarter further than the Vita, the close-up models (the PC set's) a little further out
+    static const float DIST[3] = {1.25f, 0.95f, 0.7f}, LOD[3] = {1.3f, 1.05f, 0.8f};
+    const float POTATO_DIST = 0.5f;
 #else
     static const float DIST[3] = {1.0f, 0.75f, 0.55f}, LOD[3] = {1.0f, 0.8f, 0.6f};
     const float POTATO_DIST = 0.42f;

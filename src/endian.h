@@ -114,6 +114,38 @@ inline bool fixLvy(void* d, size_t n, bool) {
     return true;
 }
 
+// 'ECM1' Blender cars (CarMesh::load; tools/blender/emr_export_game.py): see data.cpp for the layout.
+// MeshVertex: x y z (floats), the normal (4 bytes, left as they are), colour, u v (4-byte numbers)
+inline bool fixEcm(void* d, size_t n, bool fromLE) {
+    Walk w(d, n, fromLE);
+    if (!w.magic("ECM1")) return false;
+    w.bytes(4);
+    uint32_t nl = w.u32(), nm = w.u32(), nt = w.u32();
+    if (!w.ok || nl < 1 || nl > 4 || nm >= 4096 || nt >= 1024) return false;
+    w.words(3 + 3 + 16);                          // size, head, the wheels
+    for (uint32_t i = 0; i < nt && w.ok; i++) { w.words(2); uint32_t len = w.u32(); if (len > 120) return false; w.bytes(len); }
+    w.words((size_t)nm * 4);                      // materials
+    for (uint32_t l = 0; l < nl && w.ok; l++) {
+        uint32_t np = w.u32();
+        if (np > 64) return false;
+        for (uint32_t k = 0; k < np && w.ok; k++) {
+            w.u32();                              // kind
+            uint32_t vc = w.u32(), ic = w.u32(), dc = w.u32();
+            if (dc > 4096) return false;
+            w.words((size_t)dc * 3);
+            for (uint32_t v = 0; v < vc && w.ok; v++) { w.words(3); w.bytes(4); w.words(3); }
+            w.words(ic);
+        }
+    }
+    if (w.ok && w.magic("DOR1")) {                // (optional) the doors
+        w.bytes(4);
+        uint32_t nd = w.u32();
+        if (nd > 8) return false;
+        w.words((size_t)nd * 8);
+    }
+    return w.done();
+}
+
 // sounds (DATA/audio, DATA/sfx): plain 16-bit samples, or 'ADP1' (4-bit ADPCM) / 'ULW1' (u-law) with
 // a rate and a sample count in front of 8-bit data
 inline bool fixRaw(void* d, size_t n, bool) {

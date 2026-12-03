@@ -1,0 +1,22 @@
+// the world: texture x vertex colour x the time of day (tint), the colour grade, the fog.
+// (the alpha test is the RSX's own fixed stage: greater than 8 / 255, as the Vita's discard)
+//   grade: x the contrast S-curve's strength, y the saturation (0, 1 in 2D: the HUD as it is)
+float4 main
+(
+	float4 vCol : COLOR0,
+	float3 vTex : TEXCOORD0,
+	uniform sampler2D tex,
+	uniform float4 fog,
+	uniform float4 grade,
+	uniform float4 tint
+) : COLOR
+{
+	float4 c = tex2D(tex, vTex.xy) * vCol;
+	c.rgb *= tint.rgb;
+	float3 g = saturate(c.rgb);
+	g = lerp(g, g * g * (3.0f - 2.0f * g), grade.x);
+	float l = dot(g, float3(0.299f, 0.587f, 0.114f));
+	c.rgb = saturate(lerp(float3(l, l, l), g, grade.y));
+	c.rgb = lerp(fog.rgb, c.rgb, vTex.z);
+	return c;
+}

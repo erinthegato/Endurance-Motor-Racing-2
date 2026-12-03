@@ -1,0 +1,28 @@
+// Endurance Motor Racing 2.0 (PS3): the world's vertex program (the circuit, the .emm models, the HUD).
+// The Vita's world program (src/platform_vita.cpp VERT_SRC) with the time-of-day tint moved to the
+// fragment programs, so the headlights' versions can share this one.
+//   mvp, mv: projection * view * model and view * model (rows: mul(matrix, vector))
+//   prm: z the fog's end, w 1 / (end - start) (z 1e20, w 1: no fog)
+void main
+(
+	float4 aPos : POSITION,
+	float4 aCol : COLOR0,           // the game's 0xAABBGGRR, a big-endian word: bytes A B G R
+	float2 aUv  : TEXCOORD0,
+
+	uniform float4x4 mvp,
+	uniform float4x4 mv,
+	uniform float4 prm,
+
+	out float4 oPos : POSITION,
+	out float4 oCol : COLOR0,
+	out float3 oTex : TEXCOORD0,    // uv, the share of the picture the fog leaves (1: none)
+	out float3 oP   : TEXCOORD1     // eye-space position (the headlights)
+)
+{
+	float4 p = float4(aPos.xyz, 1.0f);
+	oPos = mul(mvp, p);
+	float3 e = mul(mv, p).xyz;
+	oCol = aCol.wzyx;
+	oTex = float3(aUv, saturate((prm.z - abs(e.z)) * prm.w));
+	oP = e;
+}

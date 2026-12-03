@@ -16,7 +16,10 @@
 #include "../src/setups.h"
 #include "../src/endian.h"
 #include "../src/png.h"
+#include "../src/dxt.h"
 #include <dirent.h>
+#include <sys/stat.h>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -86,6 +89,7 @@ static int swapCheck(int argc, char** argv) {
             else if (ends(".emt")) fix = endian::fixEmt;
             else if (ends(".lvy")) fix = endian::fixLvy;
             else if (ends(".raw")) fix = endian::fixRaw;
+            else if (ends(".ecm")) fix = endian::fixEcm;
             if (!fix) continue;
             int size = 0;
             void* p = sys::loadFile(("./" + path).c_str(), &size);     // ("./": no HD/ swap)
@@ -104,6 +108,63 @@ static int swapCheck(int argc, char** argv) {
     return bad ? 1 : 0;
 }
 
+
+// dxtcheck <outdir>: the PS3 edition's texture compressor (src/dxt.h) on real pictures from the PC set --
+// a car's livery (opaque: DXT1), its number board (see-through: DXT5) and the asphalt. Each one is
+// compressed and decoded back; the picture must stay close to the original (PSNR >= 30 dB, the usual
+// bar for DXT). Writes <outdir>/dxt_<name>.png: the original on the left, the PS3's version on the right
+// (a 256 x 256 crop at full size, where the detail is).
+static int dxtCheck(const char* outdir) {
+    const char* files[] = {"PC/cars/ardenza499/ardenza499_50_livery.png", "PC/cars/ardenza499/ardenza499_50_numberboard.png",
+                           "PC/cars/zuffen911/zuffen911_91_livery.png"};
+    int bad = 0, checked = 0;
+    for (const char* f : files) {
+        int sz = 0; void* b = sys::loadFile((std::string("./") + f).c_str(), &sz);
+        if (!b) { printf("dxtcheck: %s missing (skipped)\n", f); continue; }
+        std::vector<uint8_t> px; int w = 0, h = 0;
+        bool ok = png::decode(b, (size_t)sz, px, w, h);
+        sys::freeFile(b);
+        if (!ok) { printf("dxtcheck: %s not decoded\n", f); bad++; continue; }
+        bool opaque = true;
+        for (size_t i = 3; i < px.size() && opaque; i += 4) opaque = px[i] == 255;
+        std::vector<uint8_t> blocks(dxt::levelBytes(w, h, !opaque)), back((size_t)w * h * 4);
+        double t0 = sys::timeSec();
+        dxt::compress(px.data(), w, h, !opaque, blocks.data());
+        double ms = (sys::timeSec() - t0) * 1000;
+        dxt::decompress(blocks.data(), w, h, !opaque, back.data());
+        double se = 0; long n = 0;
+        for (size_t i = 0; i < px.size(); i += 4) {
+            if (!opaque && px[i + 3] == 0) continue;          // (fully see-through: its colour never shows)
+            for (int c = 0; c < (opaque ? 3 : 4); c++) { double d = (double)px[i + c] - back[i + c]; se += d * d; n++; }
+        }
+        double psnr = n ? 10 * log10(255.0 * 255.0 / (se / n + 1e-9)) : 99;
+        printf("dxtcheck: %s %dx%d %s  %.1f dB  %.0f ms  %zu KB (32-bit: %d KB)\n", f, w, h, opaque ? "DXT1" : "DXT5", psnr, ms,
+               blocks.size() / 1024, w * h * 4 / 1024);
+        if (psnr < 30) bad++;
+        checked++;
+        // the crop: the 256 x 256 square with the most going on (the biggest spread of colour)
+        int cw = w < 256 ? w : 256, ch = h < 256 ? h : 256, bx = 0, by = 0; long bestVar = -1;
+        for (int y = 0; y + ch <= h; y += ch / 2)
+            for (int x = 0; x + cw <= w; x += cw / 2) {
+                long v = 0;
+                for (int yy = y; yy < y + ch; yy += 8) for (int xx = x + 8; xx < x + cw; xx += 8) v += abs(px[((size_t)yy * w + xx) * 4] - px[((size_t)yy * w + xx - 8) * 4]);
+                if (v > bestVar) { bestVar = v; bx = x; by = y; }
+            }
+        std::vector<uint8_t> rgb((size_t)cw * 2 * ch * 3);
+        for (int y = 0; y < ch; y++)
+            for (int x = 0; x < cw; x++)
+                for (int c = 0; c < 3; c++) {
+                    size_t si = ((size_t)(by + y) * w + bx + x) * 4 + c;
+                    rgb[((size_t)y * cw * 2 + x) * 3 + c] = px[si];
+                    rgb[((size_t)y * cw * 2 + cw + x) * 3 + c] = back[si];
+                }
+        std::string name = f; name = name.substr(name.rfind('/') + 1);
+        png::encode((std::string(outdir) + "/dxt_" + name).c_str(), rgb.data(), cw * 2, ch);
+    }
+    printf("dxtcheck: %d pictures, %d below 30 dB\n", checked, bad);
+    return bad || !checked ? 1 : 0;
+}
+
 int main(int argc, char** argv) {
     if (argc < 3) { fprintf(stderr, "usage: see source\n"); return 1; }
     sys::init();
@@ -115,6 +176,7 @@ int main(int argc, char** argv) {
     g.asyncLoad = mode == "loading";   // (the tests load a session at once; "loading" tries the slideshow)
     double bootInit = sys::timeSec() - bootT0; long bootFiles = sys::filesRead - bootF0, bootBytes = sys::bytesRead - bootB0;
     if (mode == "swapcheck") return swapCheck(argc, argv);
+    if (mode == "dxtcheck") { mkdir(argv[2], 0755); return dxtCheck(argv[2]); }
     if (mode == "boottime") {
         // boottime: power-on to the menu as the game does it -- the start-up (fonts, sounds, common models),
         // the boot movie's first circuit (loaded before its music starts), the movie skipped after its

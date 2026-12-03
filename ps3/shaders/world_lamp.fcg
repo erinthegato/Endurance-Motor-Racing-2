@@ -1,0 +1,27 @@
+// the world at night with the headlights (Settings > Display > Headlights): world.fcg plus two lamps,
+// per pixel, in eye space (lp* ld* ls* lu*: see lamp.cgh; up: which way is up in eye space)
+#include "lamp.cgh"
+float4 main
+(
+	float4 vCol : COLOR0,
+	float3 vTex : TEXCOORD0,
+	float3 vP   : TEXCOORD1,
+	uniform sampler2D tex,
+	uniform float4 fog,
+	uniform float4 grade,
+	uniform float4 tint,
+	uniform float4 lp0, uniform float4 ld0, uniform float4 ls0, uniform float4 lu0,
+	uniform float4 lp1, uniform float4 ld1, uniform float4 ls1, uniform float4 lu1,
+	uniform float4 up
+) : COLOR
+{
+	float4 c = tex2D(tex, vTex.xy) * vCol;
+	float3 lamp = lampOne(vP, up.xyz, 0.8f, lp0, ld0, ls0, lu0) + lampOne(vP, up.xyz, 0.8f, lp1, ld1, ls1, lu1);
+	c.rgb = c.rgb * (tint.rgb + lamp);
+	float3 g = saturate(c.rgb);
+	g = lerp(g, g * g * (3.0f - 2.0f * g), grade.x);
+	float l = dot(g, float3(0.299f, 0.587f, 0.114f));
+	c.rgb = saturate(lerp(float3(l, l, l), g, grade.y));
+	c.rgb = lerp(fog.rgb, c.rgb, vTex.z);
+	return c;
+}

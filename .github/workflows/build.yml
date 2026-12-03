@@ -1,4 +1,4 @@
-name: Build Vita + PC edition + tests
+name: Build Vita + PC + PS3 editions + tests
 
 on:
   push:
@@ -162,6 +162,65 @@ jobs:
           grep -E "error:|CMake Error" /tmp/build.log | head -25
           exit 1
 
+  # the PS3 edition (PSL1GHT): EnduranceMotorRacing2-PS3.pkg, installed with Package Manager on a PS3 with
+  # custom firmware / HEN (or in RPCS3); PARAM.SFO lets the PS3 stream it to a PS Vita (Remote Play).
+  # A failed PS3 build never holds up the Vita / PC release: it just has no PS3 package.
+  ps3:
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      PS3DEV: ${{ github.workspace }}/ps3dev
+      PSL1GHT: ${{ github.workspace }}/ps3dev
+      TOOLCHAIN_URL: https://github.com/ps3dev/ps3toolchain/releases/download/2026-06-09/ps3dev-92534e60-ubuntu-latest.tar.gz
+      ZLIB_TAG: v1.3.1
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake bison flex gcc g++ libelf-dev make texinfo patch wget zlib1g-dev libtool-bin bzip2 pkg-config python3 libssl-dev libgmp-dev
+          echo "$PS3DEV/bin" >> $GITHUB_PATH; echo "$PS3DEV/ppu/bin" >> $GITHUB_PATH; echo "$PS3DEV/spu/bin" >> $GITHUB_PATH
+      - name: NVIDIA Cg library (cgcomp compiles the shaders with it)
+        run: |
+          # Ubuntu's own copy (multiverse), else NVIDIA's download
+          cd /tmp && if curl -sfLO http://archive.ubuntu.com/ubuntu/pool/multiverse/n/nvidia-cg-toolkit/libcg_3.1.0013-5build2_amd64.deb; then
+            dpkg -x libcg_3.1.0013-5build2_amd64.deb cg && sudo cp cg/usr/lib/x86_64-linux-gnu/libCg.so /usr/local/lib/
+          else
+            mkdir -p /tmp/cg && curl -sL https://developer.download.nvidia.com/cg/Cg_3.1/Cg-3.1_April2012_x86_64.tgz | tar xz -C /tmp/cg
+            sudo cp /tmp/cg/usr/lib64/libCg*.so /usr/local/lib/
+          fi
+          sudo ldconfig && ldconfig -p | grep libCg
+      - name: PSL1GHT version
+        id: sdk
+        run: echo "psl1ght=$(git ls-remote https://github.com/ps3dev/PSL1GHT HEAD | cut -c1-10)" >> $GITHUB_OUTPUT
+      - name: Cached PS3 SDK
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ps3dev
+          key: ps3sdk-2026-06-09-${{ steps.sdk.outputs.psl1ght }}-zlib-${{ env.ZLIB_TAG }}-1
+      - name: PS3 toolchain, PSL1GHT and zlib (only when not cached)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          curl -sL "$TOOLCHAIN_URL" | tar xz -C "$GITHUB_WORKSPACE"
+          git clone --depth 1 https://github.com/ps3dev/PSL1GHT /tmp/psl1ght
+          cd /tmp/psl1ght && make install-ctrl && make -j4 && make install
+          git clone --depth 1 --branch "$ZLIB_TAG" https://github.com/madler/zlib /tmp/zlib
+          # (just the inflate / deflate code the game uses, compiled straight: no configure checks to trip up)
+          cd /tmp/zlib && for f in adler32 crc32 deflate infback inffast inflate inftrees trees zutil compress uncompr; do ppu-gcc -O2 -mcpu=cell -c $f.c -o $f.o; done
+          mkdir -p "$PS3DEV/portlibs/ppu/lib" "$PS3DEV/portlibs/ppu/include"
+          ppu-ar rcs "$PS3DEV/portlibs/ppu/lib/libz.a" *.o && cp zlib.h zconf.h "$PS3DEV/portlibs/ppu/include/"
+      - name: Build the PS3 package
+        run: |
+          make -C ps3 pkg -j4 APP_VER=${{ needs.version.outputs.app }}
+          mv ps3/build/EnduranceMotorRacing2.pkg ps3/build/EnduranceMotorRacing2-PS3.pkg
+          ls -la ps3/build/*.pkg ps3/build/*.self
+      - uses: actions/upload-artifact@v6
+        with:
+          name: EnduranceMotorRacing2-PS3
+          path: ps3/build/EnduranceMotorRacing2-PS3.pkg
+          compression-level: 0
+
   pc-test:
     runs-on: ubuntu-latest
     steps:
@@ -174,6 +233,10 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=0
         run: ./emr_test_asan swapcheck DATA HD PC 2>/dev/null | tail -3
+      - name: The PS3 edition's texture compressor (DXT1 / DXT5 on real car pictures, decoded back)
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+        run: ./emr_test_asan dxtcheck shots 2>/dev/null | tail -4
       - name: Menus
         env:
           ASAN_OPTIONS: detect_leaks=0
@@ -324,7 +387,7 @@ jobs:
   # (the Windows zip goes in too when its build worked; a failed PC build doesn't hold up the Vita release)
   release:
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.release != '') && needs.vita.result == 'success' && needs.pc-test.result == 'success' }}
-    needs: [version, vita, pc-test, windows]
+    needs: [version, vita, pc-test, windows, ps3]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -362,6 +425,11 @@ jobs:
         with:
           name: EnduranceMotorRacing2-Windows
           path: out
+      - uses: actions/download-artifact@v6
+        if: needs.ps3.result == 'success'
+        with:
+          name: EnduranceMotorRacing2-PS3
+          path: out
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.version.outputs.tag }}
@@ -374,13 +442,14 @@ jobs:
             out/EnduranceMotorRacing2.vpk
             out/EnduranceMotorRacing2-music.zip
             out/EnduranceMotorRacing2-Windows.zip
+            out/EnduranceMotorRacing2-PS3.pkg
 
   # test builds: a push to a branch named test-... is published as a pre-release (tag test-<name>-<run>)
   # once the Vita build works, for trying on the console before it goes to main. Pre-releases never
   # count as the latest release, so the version numbers of the real releases are unchanged.
   test-release:
     if: ${{ !cancelled() && startsWith(github.ref, 'refs/heads/test-') && github.event_name == 'push' && needs.vita.result == 'success' }}
-    needs: [version, vita, windows]
+    needs: [version, vita, windows, ps3]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -392,7 +461,7 @@ jobs:
         run: |
           {
             echo "## Test build: ${{ github.ref_name }} (not a release)"; echo
-            echo "Built from ${{ github.sha }}. Install the .vpk with VitaShell over the game you have (saves are kept)."; echo
+            echo "Built from ${{ github.sha }}. Install the .vpk with VitaShell over the game you have (saves are kept). PS3: install the .pkg with Package Manager (custom firmware / HEN)."; echo
             echo "### Latest changes"
             git log --no-merges --format='- %s' -10
           } > notes.md
@@ -406,6 +475,11 @@ jobs:
         with:
           name: EnduranceMotorRacing2-Windows
           path: out
+      - uses: actions/download-artifact@v6
+        if: needs.ps3.result == 'success'
+        with:
+          name: EnduranceMotorRacing2-PS3
+          path: out
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}-${{ github.run_number }}
@@ -418,3 +492,4 @@ jobs:
           files: |
             out/EnduranceMotorRacing2.vpk
             out/EnduranceMotorRacing2-Windows.zip
+            out/EnduranceMotorRacing2-PS3.pkg

@@ -1,0 +1,3 @@
+// the Blender cars at night with the headlights: mesh.fcg with the two lamps
+#define MESH_LAMPS 1
+#include "mesh.fcg"

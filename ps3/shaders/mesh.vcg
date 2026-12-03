@@ -1,0 +1,30 @@
+// the Blender cars (CarMesh): position, normal, colour and texture coordinate (the PS3's own vertex
+// layout, PsMeshVertex in platform_ps3.cpp). Positions and normals go to the camera-centred world
+// (model: the camera sits at 0), where the sun, the sky and the lamps are given.
+void main
+(
+	float4 aPos : POSITION,
+	float3 aNrm : NORMAL,
+	float4 aCol : COLOR0,           // bytes R G B A (written that way by createMesh)
+	float2 aUv  : TEXCOORD0,
+
+	uniform float4x4 mvp,
+	uniform float4x4 mv,
+	uniform float4x4 model,
+	uniform float4 prm,             // z the fog's end, w 1 / (end - start)
+
+	out float4 oPos : POSITION,
+	out float4 oCol : COLOR0,
+	out float3 oTex : TEXCOORD0,
+	out float3 oN   : TEXCOORD1,
+	out float3 oP   : TEXCOORD2
+)
+{
+	float4 p = float4(aPos.xyz, 1.0f);
+	oPos = mul(mvp, p);
+	float d = abs(mul(mv, p).z);
+	oCol = aCol;
+	oTex = float3(aUv, saturate((prm.z - d) * prm.w));
+	oN = mul(model, float4(aNrm, 0.0f)).xyz;
+	oP = mul(model, p).xyz;
+}

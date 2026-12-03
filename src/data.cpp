@@ -226,6 +226,7 @@ bool CarMesh::load(const char* id, bool hd, bool ownSkin) {
     if (!blob) return false;
     Reader r{(const uint8_t*)blob, (const uint8_t*)blob + fileSize};
     bool good = fileSize > 16 && !memcmp(blob, "ECM1", 4);
+    if (EMR_SWAP && good) good = endian::fixEcm(blob, (size_t)fileSize, true);   // (the PS3: big-endian)
     r.p += 4;
     uint32_t nl = r.get<uint32_t>(), nm = r.get<uint32_t>(), nt = r.get<uint32_t>();
     good = good && r.ok && nl >= 1 && nl <= 4 && nm < 4096 && nt < 1024;
@@ -262,6 +263,11 @@ bool CarMesh::load(const char* id, bool hd, bool ownSkin) {
                 const int HALVE_FROM = 2048;
 #endif
                 if (!hd && w >= HALVE_FROM && h >= HALVE_FROM) png::halve(px, w, h);
+#if PLATFORM_PS3
+                // the PS3 (256 MB of video memory for up to 40 cars): the other cars' pictures at 512 px at
+                // most; ours keeps the PC set's 2048 (the platform compresses both to DXT)
+                while (!hd && (w > 512 || h > 512) && w >= 8 && h >= 8) png::halve(px, w, h);
+#endif
                 if (!hd && smallTex && w >= 256 && h >= 256) png::halve(px, w, h);
                 t.id = gfx::createTextureRGBA(px.data(), w, h);
                 t.kb = gfx::textureKB(t.id); textureKB += t.kb;

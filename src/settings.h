@@ -45,6 +45,8 @@ struct Config {
     bool lamps = true;       // Settings > Display > Headlights: real lights (gfx::setRealLight); off: the old night overlay
 #ifdef PLATFORM_DESKTOP
     int carsShown = 12;      // Settings > Display > Cars shown: the nearest this many (0: all); the rest pop in
+#elif PLATFORM_PS3
+    int carsShown = 12;
 #else
     int carsShown = 10;
 #endif

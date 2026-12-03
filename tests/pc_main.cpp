@@ -2968,6 +2968,8 @@ int main(int argc, char** argv) {
         printf("tyrewear: %s after %.0f s: wear FL %.3f FR %.3f RL %.3f RR %.3f (mean %.3f)  temps %.0f %.0f %.0f %.0f  hot %.2f %.2f %.2f %.2f bar\n",
                tid.c_str(), g.race.time, me.tyreWear[0], me.tyreWear[1], me.tyreWear[2], me.tyreWear[3], me.wear, me.tyreT[0], me.tyreT[1], me.tyreT[2], me.tyreT[3],
                g.race.tyrePressure(me, 0), g.race.tyrePressure(me, 1), g.race.tyrePressure(me, 2), g.race.tyrePressure(me, 3));
+        if (me.wear <= 0) printf("tyrewear: (never drove) screen %d pit %d phase %d v %.2f total %.0f hold %d startDelay %.1f aiDrives %d human %d countdown %.1f formation %d paused %d\n",
+                                 (int)g.screen, (int)me.pit, me.pitPhase, me.v, me.total, (int)me.hold, me.startDelay, (int)me.plan.aiDrives, (int)me.human, g.race.countdown, (int)g.race.formation, (int)(g.screen == SCR_PAUSE));
         float w1 = me.tyreWear[1]; Chassis c0 = me.ch;
         bool saved = g.race.save("tyrewear_test.sav");
         Race r2; bool loaded = r2.load("tyrewear_test.sav");

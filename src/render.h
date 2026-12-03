@@ -209,9 +209,11 @@ struct Renderer {
     void drawNight(const Race& r, float darkLater = 0);   // darkLater: darkness still to come over everything (the cockpit at night)
     float cabinDark(const Race& r) const;
     void drawBeam(const Race& r, const Camera& cam);
+    void drawPitGlow(const Race& r, const Camera& cam);   // the garages' lights on the pit lane at night
     // (gfx::realLight) the headlights as lamps in the scene's light: our car and the nearest ones in view
     void setLamps(const Race& r, const Camera& cam, gfx::Lighting& L) const;
     static float lampsOn(const Race& r);       // 0..1: how much the headlights matter (the dark)
+    bool pitGlowOff = false;                   // (the tests) no garage light on the pit lane
     bool lampsOff = false;                     // (the tests) no headlights: what the night is without them
     // Settings > Cars shown: each view draws only the nearest cfg.carsShown cars (ours always among them);
     // the rest pop in as they come near. pickShownCars works it out for the view drawScene is drawing

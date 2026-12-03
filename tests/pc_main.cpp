@@ -4335,6 +4335,72 @@ int main(int argc, char** argv) {
         if (bad) printf("carsshown: FAIL (%d bad)\n", bad); else printf("carsshown: ok\n");
         return bad ? 1 : 0;
     }
+    if (mode == "pitglow") {
+        // pitglow <outdir|x>: Le Mans practice at 23:00, on foot out of the garage on the pit lane: the garages'
+        // lights spill onto the lane (the picture brighter with them than without), and none by day
+        std::string out = argc > 2 && std::string(argv[2]) != "x" ? argv[2] : "";
+        int bad = 0;
+        auto check = [&](bool okc, const char* what) { printf("pitglow: %s %s\n", okc ? "ok  " : "FAIL", what); if (!okc) bad++; };
+        for (int t = 0; t < TRACK_COUNT; t++) if (!strcmp(TRACKS[t].id, "lemans")) g.set.track = t;
+        g.set.car = 0; g.set.weekend = true; g.set.sessionMin = 30; g.set.weather = WX_DRY; g.walkMenus = true;
+        Config keepCfg = cfg;
+        for (int k = 0; k < HUD_COUNT; k++) cfg.hud[k].on = 0;
+        g.startRace();
+        { Pad z{}; for (int i = 0; i < 10; i++) g.frame(1.0f / 30, z); }
+        if (g.screen != SCR_WALK) { printf("pitglow: FAIL not on foot (screen %d)\n", (int)g.screen); return 1; }
+        auto clockTo = [&](float h) { g.race.startHour = h - fmaxf(0, g.race.time - g.race.greenTime) * g.race.timeScale / 3600.0f; };
+        std::string tmp = out.empty() ? std::string("pitglow_tmp.ppm") : out + "/pitglow_tmp.ppm";
+        auto lum = [&]() {
+            pc::saveShot(tmp.c_str());
+            FILE* f = fopen(tmp.c_str(), "rb"); if (!f) return -1.0;
+            int W = 0, H = 0, M = 0; if (fscanf(f, "P6 %d %d %d", &W, &H, &M) != 3) { fclose(f); return -1.0; }
+            fgetc(f);
+            std::vector<unsigned char> px((size_t)W * H * 3); size_t got = fread(px.data(), 1, px.size(), f); fclose(f);
+            if (got != px.size()) return -1.0;
+            double sum = 0; long n = 0;
+            for (int y = H / 2; y < H; y++) for (int x = 0; x < W; x++) { const unsigned char* p = &px[((size_t)y * W + x) * 3]; sum += 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]; n++; }
+            return n ? sum / n : -1.0;
+        };
+        // out of the door onto the pit lane, looking along it
+        g.walker.y = g.race.boxD + 1.0f;
+        auto view = [&]() { Pad z{}; for (int i = 0; i < 3; i++) g.frame(1.0f / 30, z); };
+        clockTo(23.0f); view();
+        printf("pitglow: night %.2f (sun %.2f, clock %.2f), real light %s\n", g.race.nightLevel(), g.race.sunLevel(), g.race.clockHour(), gfx::realLight() ? "yes" : "no");
+        double on = lum();
+        // the sky up on the left (above the pit wall): night-dark too. (The PC kept the sky dome's first, daytime
+        // colours in video memory: blue at 23:00)
+        double skyL = -1;
+        {
+            pc::saveShot(tmp.c_str());
+            FILE* f = fopen(tmp.c_str(), "rb"); int W = 0, H = 0, M = 0;
+            if (f && fscanf(f, "P6 %d %d %d", &W, &H, &M) == 3) {
+                fgetc(f); std::vector<unsigned char> px((size_t)W * H * 3);
+                if (fread(px.data(), 1, px.size(), f) == px.size()) {
+                    double sum = 0; long n = 0;
+                    for (int y = H * 20 / 100; y < H * 35 / 100; y++) for (int x = W * 5 / 100; x < W * 25 / 100; x++) { const unsigned char* p = &px[((size_t)y * W + x) * 3]; sum += 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]; n++; }
+                    skyL = n ? sum / n : -1;
+                }
+            }
+            if (f) fclose(f);
+        }
+        printf("pitglow: the sky at night %.1f\n", skyL);
+        check(skyL >= 0 && skyL < 45, "the night sky is dark (not the day's colours)");
+        if (!out.empty()) pc::saveShot((out + "/pitglow_night.ppm").c_str());
+        g.R.pitGlowOff = true; view();
+        double off = lum();
+        if (!out.empty()) pc::saveShot((out + "/pitglow_off.ppm").c_str());
+        g.R.pitGlowOff = false;
+        clockTo(13.0f); view();
+        g.R.pitGlowOff = true; view(); double dayOff = lum();
+        g.R.pitGlowOff = false; view(); double dayOn = lum();
+        printf("pitglow: lower half at night %.1f with the garage lights, %.1f without; by day %.1f / %.1f\n", on, off, dayOn, dayOff);
+        check(on > off * 1.25 && on - off > 3, "at night the garages light the pit lane");
+        check(fabs(dayOn - dayOff) < 0.5, "by day no garage glow");
+        remove(tmp.c_str());
+        g.leaveRace(); cfg = keepCfg;
+        printf("pitglow: %s\n", bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
+    }
     if (mode == "nightlight") {
         // nightlight <outdir|x>: Le Mans at 23:00, dry, our car driven by the AI (chase view). The night is dark
         // (the picture far darker than the same place at 13:00), the road in the headlights is bright next to

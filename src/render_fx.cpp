@@ -780,7 +780,40 @@ void Renderer::drawBeamFor(const Car& c, const Camera& cam, float k, bool pool) 
     gfx::setDepthWrite(true); gfx::setBlend(false);
 }
 
+// at night the garages' lights spill out of the open doors: a warm pool on each garage floor and on the
+// pit lane in front of it (the soft puff texture, flat on the ground, drawn after the darkness like the
+// beam). Cheap: 12 vertices a garage, only near the pit lane, PC and Vita alike
+void Renderer::drawPitGlow(const Race& r, const Camera& cam) {
+    float on = lampsOn(r);
+    if (on <= 0 || pitVerts.empty() || pitGlowOff) return;
+    const Track& t = r.track;
+    V3 mid = t.world(r.pitIn + PIT_BOX0 + GARAGES * 8.0f, r.boxD);
+    if (len(mid - cam.eye) > 500) return;
+    WorldVertex* v = (WorldVertex*)gfx::frameAlloc(GARAGES * 12 * sizeof(WorldVertex));
+    if (!v) return;
+    float garage = r.boxD + 3.6f;              // the garage door line (buildPit)
+    int o = 0;
+    auto pool = [&](float rel, float d, float z, float alongHalf, float acrossHalf, int alpha) {
+        V3 p0 = t.world(r.pitIn + rel - alongHalf, d - acrossHalf, z) - cam.eye, p1 = t.world(r.pitIn + rel + alongHalf, d - acrossHalf, z) - cam.eye;
+        V3 p2 = t.world(r.pitIn + rel + alongHalf, d + acrossHalf, z) - cam.eye, p3 = t.world(r.pitIn + rel - alongHalf, d + acrossHalf, z) - cam.eye;
+        u32 col = RGBA(255, 236, 196, alpha);
+        WorldVertex P0{0, 1, col, p0.x, p0.y, p0.z}, P1{1, 1, col, p1.x, p1.y, p1.z}, P2{1, 0, col, p2.x, p2.y, p2.z}, P3{0, 0, col, p3.x, p3.y, p3.z};
+        v[o++] = P0; v[o++] = P1; v[o++] = P2; v[o++] = P0; v[o++] = P2; v[o++] = P3;
+    };
+    for (int team = 0; team < GARAGES; team++) {
+        float rel = PIT_BOX0 + team * 16.0f;
+        pool(rel, garage + 6.0f, 0.08f, 8.5f, 7.0f, (int)(85 * on));      // the garage floor, under its lights
+        pool(rel, garage - 3.0f, 0.12f, 9.0f, 5.5f, (int)(62 * on));      // spilling out over the pit box
+    }
+    gfx::flushCache(v, o * (int)sizeof(WorldVertex));
+    gfx::bindTexture(&puff);
+    gfx::setBlend(true); gfx::setDepthWrite(false);
+    clip::drawWorld(v, o, M4::identity());
+    gfx::setDepthWrite(true); gfx::setBlend(false);
+}
+
 void Renderer::drawBeam(const Race& r, const Camera& cam) {
+    drawPitGlow(r, cam);                       // (the garages' lights: with real light too, they're not lamps)
     // headlights on the road (drawn after the darkness, so they light it up). With real light the lamps
     // light the road themselves (setLamps): no painted beam
     if (gfx::realLight() || lampsOff) return;

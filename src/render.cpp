@@ -601,8 +601,9 @@ static const HorizonLook HORIZON[] = {
 };
 
 void Renderer::drawHorizon(const Track& t, const Camera& cam, u32 haze) {
+    bool rebuilt = false;
     if (horizonTrack != (const void*)t.def || horizonHaze != haze || horizonV.empty()) {
-        horizonTrack = t.def; horizonHaze = haze;
+        horizonTrack = t.def; horizonHaze = haze; rebuilt = true;
         horizonV.clear();
         horizonBase = 0;
         for (int i = 0; i < t.n; i++) horizonBase += t.pts[i].p.z / t.n;
@@ -682,6 +683,8 @@ void Renderer::drawHorizon(const Track& t, const Camera& cam, u32 haze) {
         }
     }
     if (horizonV.empty()) return;
+    // (rebuilt in the night's haze: the PC must re-send its copy in video memory, see drawSkyDome)
+    if (rebuilt) gfx::flushCache(horizonV.data(), (int)horizonV.size() * (int)sizeof(WorldVertex));
     float base = horizonBase;
     gfx::setFog(false, 0, 1, 0);
     gfx::setDepthTest(false); gfx::setDepthWrite(false); gfx::setBlend(false);
@@ -778,6 +781,9 @@ void Renderer::drawSkyDome(const Race& r, u32 haze) {
     gfx::setFog(false, 0, 1, 0);
     gfx::setDepthTest(false); gfx::setDepthWrite(false); gfx::setBlend(false);
     gfx::bindTexture(nullptr);
+    // (its colours change with the time of day: the PC keeps a buffer in video memory per vertex array and
+    // re-sends it only when told -- without this the sky stayed the colour of its first frame, day at night)
+    gfx::flushCache(skyV.data(), (int)skyV.size() * (int)sizeof(WorldVertex));
     gfx::drawWorld(skyV.data(), (int)skyV.size(), PRIM_TRIANGLES, M4::identity());
 }
 

@@ -1,0 +1,10 @@
+// the sun's shadow at a point (the PC's sunVis, src/platform_desktop.cpp): s = the point in the shadow
+// map (x, y 0..1 across it, z its depth 0..1, the bias already taken off). One look-up: the RSX compares
+// the depth itself and blends the four texels round the point (soft edges for free). 1 lit, 0 in shadow;
+// fades to lit near the map's edge, and lit outside it.
+float sunVis(sampler2D sm, float3 s)
+{
+	float edge = max(abs(s.x - 0.5f), abs(s.y - 0.5f)) * 2.0f;
+	float v = tex2Dproj(sm, float4(s.xy, s.z, 1.0f)).x;
+	return (edge >= 1.0f || s.z >= 1.0f) ? 1.0f : lerp(v, 1.0f, smoothstep(0.8f, 1.0f, edge));
+}

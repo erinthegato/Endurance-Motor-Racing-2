@@ -1,0 +1,3 @@
+// the world in the sun with its shadows: world.fcg with WORLD_SHADOW
+#define WORLD_SHADOW 1
+#include "world.fcg"

@@ -9,6 +9,12 @@
 //    sun, a highlight, the sky reflected in the paint (the Vita's lit program);
 //  * the headlights at night (world_lamp, mesh_lamp; Settings > Display > Headlights): two lamps per
 //    pixel on the world and the cars. The beam's frame is worked out here once per lamp (lampFrame);
+//  * the sun's shadows (world_sh, mesh_sh; the PC's): what stands up near the camera is drawn as seen from
+//    the sun into a 2048 x 2048 depth picture (beginShadow / endShadow); the RSX compares against it
+//    itself when the world and the cars are drawn, blending four texels (soft edges);
+//  * the side mirrors and the glass (the PC's): each mirror's view is drawn into its own picture
+//    (beginMirrorView) and put on the mirror's glass; the Blender cars' glass is see-through (mesh_glass),
+//    the cabin drawn inside;
 //  * fragment program constants live inside the program's code on the RSX. Each draw that needs other
 //    values gets its own patched copy of the program in a ring of video memory (two halves, used on
 //    alternate frames, so the RSX never reads a copy the CPU is rewriting); copies are shared within a
@@ -61,6 +67,10 @@
 #include "world_lamp_fpo.h"
 #include "mesh_fpo.h"
 #include "mesh_lamp_fpo.h"
+#include "world_sh_fpo.h"
+#include "mesh_sh_fpo.h"
+#include "mesh_glass_fpo.h"
+#include "shadow_fpo.h"
 
 SYS_PROCESS_PARAM(1001, 0x100000);
 
@@ -148,18 +158,19 @@ void* vramAlloc(u32 bytes, u32 align, const char* what) {
 // ---- the programs
 struct VProg {
     rsxVertexProgram* vp = nullptr; void* ucode = nullptr;
-    rsxProgramConst *mvp = nullptr, *mv = nullptr, *model = nullptr, *prm = nullptr;
+    rsxProgramConst *mvp = nullptr, *mv = nullptr, *model = nullptr, *prm = nullptr, *shm = nullptr;
 };
 // a fragment program and the names of its float4 constants, in the order draw() passes their values
 const int FP_MAX_CONST = 20;
 struct FProg {
     const char* name = "";
     rsxFragmentProgram* fp = nullptr; void* ucode = nullptr; u32 size = 0;
-    int texUnit = 0;
+    int texUnit = 0, shadowUnit = -1;   // (-1: no shadow map)
     int nConst = 0; rsxProgramConst* c[FP_MAX_CONST] = {};
 };
 VProg vWorld, vMesh;
-FProg fWorld, fWorldLamp, fMesh, fMeshLamp;
+FProg fWorld, fWorldLamp, fMesh, fMeshLamp, fWorldSh, fMeshSh, fMeshGlass, fShadow;
+bool shadowProgs = false, glassProgs = false;
 const VProg* curVp = nullptr;
 bool lampsReady = false;          // the lamp programs are there (they always are on the PS3: built offline)
 
@@ -208,6 +219,23 @@ bool fogWanted = false; float fogEnd = 1e20f, fogInv = 1; float fogCol[4] = {0.7
 bool depthWanted = true, depthWriteOn = true, in2D = false, insetOn = false, blendOn = false;
 float vpX = 0, vpY = 0, vpW = 0, vpH = 0;       // the 3D viewport in screen pixels (full screen or the inset)
 float t2x = 0, t2y = 0, t2s = 1;                // set2DTransform
+u32 surfW = 1280, surfH = 720;                  // the picture being drawn into (the screen, a mirror, the shadow map)
+bool glassOn = false;                           // setGlass
+// ---- the sun's shadows
+const u32 SHADOW_N = 2048;                      // ~9 cm a texel over the PC's 180 m square
+void* shadowBuf = nullptr; u32 shadowOff = 0;
+bool shadowPass = false, shadowValid = false, lightShadows = true;
+u32 shadowFrame = 0;                            // the frame that last drew the map (the mirrors, drawn first, use the one before)
+M4 shadowLW = M4::identity();                   // world -> the shadow map's clip space
+V3 sceneEye;                                    // the camera's world position (positions arrive relative to it)
+M4 savedView, savedProj;
+float shadeTint[4] = {1, 1, 1, 1};              // the time of day where the sun does not reach
+// ---- the side mirrors: a picture each, one depth buffer
+struct MirrorRT { void* col = nullptr; u32 off = 0, pitch = 0; int w = 0, h = 0; };
+MirrorRT mirrorRT[2];
+void* mirrorDepth = nullptr; u32 mirrorDepthOff = 0, mirrorDepthPitch = 0; int mirrorDepthW = 0, mirrorDepthH = 0;
+bool mirrorPass = false;
+float mSaved[4];
 // the lighting (the Vita's numbers): the time of day on the baked circuit, the grade, the sun and sky
 float litTint[4] = {1, 1, 1, 1};
 bool litOn = false, lampsWanted = true;
@@ -217,6 +245,15 @@ float litGround[4] = {0.40f, 0.40f, 0.38f, 0}, litZenith[4] = {0.47f, 0.67f, 0.9
 int lampsN = 0;
 float lampW[2][2][4] = {};       // [lamp][0 position, 1 direction + brightness], the camera-centred world
 inline bool lampsOn() { return lampsReady && lampsWanted && lampsN > 0; }
+inline bool shadowsOn() { return shadowProgs && shadowValid && lightShadows && !shadowPass && frameNo - shadowFrame <= 1; }
+// the model's points -> the shadow map: x, y 0..1 across it (row 0 at the top, as the RSX draws it), z its
+// depth 0..1 less a small bias
+M4 shadowMatrix(const M4& model, float zBias) {
+    M4 b = M4::identity();
+    b.m[0] = 0.5f; b.m[5] = -0.5f; b.m[10] = 0.5f;
+    b.m[12] = 0.5f; b.m[13] = 0.5f; b.m[14] = 0.5f - zBias;
+    return b * shadowLW * M4::translate(sceneEye) * model;
+}
 const float LAMP_WORLD_K = 0.7f;   // (the world's colours are lit as they are, not in linear light)
 
 // ---- textures
@@ -452,12 +489,27 @@ void bindTex(int unit, const GpuTex* g) {
     rsxTextureFilter(ctx, unit, 0, g->levels > 1 ? GCM_TEXTURE_LINEAR_MIPMAP_LINEAR : GCM_TEXTURE_LINEAR, GCM_TEXTURE_LINEAR, GCM_TEXTURE_CONVOLUTION_QUINCUNX);
     rsxTextureWrapMode(ctx, unit, GCM_TEXTURE_REPEAT, GCM_TEXTURE_REPEAT, GCM_TEXTURE_CLAMP_TO_EDGE, 0, GCM_TEXTURE_ZFUNC_LESS, 0);
 }
-// a fragment program with these values, and its texture
+// the shadow map as a texture: 24-bit depth, compared by the RSX (lit where the point is no further from
+// the sun than what the map saw), the four nearest texels blended
+void bindShadowTex(int unit) {
+    gcmTexture t;
+    memset(&t, 0, sizeof t);
+    t.format = GCM_TEXTURE_FORMAT_DEPTH24_D8 | GCM_TEXTURE_FORMAT_LIN;
+    t.mipmap = 1; t.dimension = GCM_TEXTURE_DIMS_2D; t.cubemap = GCM_FALSE; t.remap = REMAP;
+    t.width = (u16)SHADOW_N; t.height = (u16)SHADOW_N; t.depth = 1;
+    t.location = GCM_LOCATION_RSX; t.pitch = SHADOW_N * 4; t.offset = shadowOff;
+    rsxLoadTexture(ctx, unit, &t);
+    rsxTextureControl(ctx, unit, GCM_TRUE, 0, 0, GCM_TEXTURE_MAX_ANISO_1);
+    rsxTextureFilter(ctx, unit, 0, GCM_TEXTURE_LINEAR, GCM_TEXTURE_LINEAR, GCM_TEXTURE_CONVOLUTION_QUINCUNX);
+    rsxTextureWrapMode(ctx, unit, GCM_TEXTURE_CLAMP_TO_EDGE, GCM_TEXTURE_CLAMP_TO_EDGE, GCM_TEXTURE_CLAMP_TO_EDGE, 0, GCM_TEXTURE_ZFUNC_LEQUAL, 0);
+}
+// a fragment program with these values, and its texture (and the shadow map, when it reads it)
 bool useFp(const FProg& f, const float (*val)[4], const GpuTex* tex) {
     u32 off;
     if (!fragmentCopy(f, val, off)) return false;
     rsxLoadFragmentProgramLocation(ctx, f.fp, off, GCM_LOCATION_RSX);
     bindTex(f.texUnit, tex ? tex : &whiteTex);
+    if (f.shadowUnit >= 0) bindShadowTex(f.shadowUnit);
     return true;
 }
 
@@ -499,12 +551,12 @@ void enter3D() {
 void enter2D() {
     if (in2D) return;
     in2D = true;
-    setViewport(0, 0, (float)dispW, (float)dispH);
+    setViewport(0, 0, (float)surfW, (float)surfH);
     rsxSetDepthTestEnable(ctx, GCM_FALSE);
 }
 
 // one draw of the world's vertices (WorldVertex floats): the matrices, the program and its values
-void drawFrom(u32 off, u32 loc, int count, u32 type, const M4& model, bool plain) {
+void drawFrom(u32 off, u32 loc, int count, u32 type, const M4& model, bool plain, const GpuTex* texOver = nullptr) {
     useVp(vWorld);
     float mvp[16], mv[16];
     M4 mvM = in2D ? model : viewM * model;
@@ -516,20 +568,28 @@ void drawFrom(u32 off, u32 loc, int count, u32 type, const M4& model, bool plain
     rsxSetVertexProgramParameter(ctx, vWorld.vp, vWorld.mv, mv);
     rsxSetVertexProgramParameter(ctx, vWorld.vp, vWorld.prm, prm);
     const bool lit = litOn && !in2D && !plain;
+    const bool sh = lit && shadowsOn() && !blendOn;
+    if (sh) { float shm[16]; rows(shadowMatrix(model, 0.0004f), shm); rsxSetVertexProgramParameter(ctx, vWorld.vp, vWorld.shm, shm); }
+    const GpuTex* tx = texOver ? texOver : (plain ? &whiteTex : curGpu);
     bool ok;
-    if (lit && lampsOn() && !blendOn) {
+    if (shadowPass) {                       // (into the shadow map: only the depth, and the alpha test)
+        float none[1][4] = {{0, 0, 0, 0}};
+        ok = useFp(fShadow, none, tx);
+    } else if (lit && lampsOn() && !blendOn) {
         float L[2][4][4], up[4];
         lampsEye(L, up);
         float v[12][4];
         memcpy(v[0], fogCol, 16); memcpy(v[1], GRADE, 16); memcpy(v[2], litTint, 16);
         memcpy(v[3], L[0], 64); memcpy(v[7], L[1], 64); memcpy(v[11], up, 16);
-        ok = useFp(fWorldLamp, v, plain ? &whiteTex : curGpu);
+        ok = useFp(fWorldLamp, v, tx);
     } else {
-        float v[3][4];
+        float v[4][4];
         memcpy(v[0], fogCol, 16);
         memcpy(v[1], (in2D || plain) ? NO_GRADE : GRADE, 16);
         memcpy(v[2], lit ? litTint : NO_TINT, 16);
-        ok = useFp(fWorld, v, plain ? &whiteTex : curGpu);
+        v[2][3] = glassOn && !plain ? 0.45f : 1.0f;     // (the .emm cars' see-through glass)
+        memcpy(v[3], shadeTint, 16);
+        ok = useFp(sh ? fWorldSh : fWorld, v, tx);
     }
     if (!ok) return;            // (the program ring is full this frame: skip rather than draw wrongly)
     const u32 S = sizeof(WorldVertex);
@@ -631,6 +691,7 @@ bool loadVp(VProg& v, const u8* blob, const char* name) {
     v.mv = rsxVertexProgramGetConst(v.vp, "mv");
     v.model = rsxVertexProgramGetConst(v.vp, "model");
     v.prm = rsxVertexProgramGetConst(v.vp, "prm");
+    v.shm = rsxVertexProgramGetConst(v.vp, "shm");
     if (!v.ucode || !v.mvp || !v.mv || !v.prm) { sys::log("rsx: vertex program %s is missing a constant\n", name); return false; }
     return true;
 }
@@ -640,13 +701,15 @@ bool loadFp(FProg& f, const u8* blob, const char* name, std::initializer_list<co
     rsxFragmentProgramGetUCode(f.fp, &f.ucode, &f.size);
     rsxProgramAttrib* tu = rsxFragmentProgramGetAttrib(f.fp, "tex");
     f.texUnit = tu ? tu->index : 0;
+    rsxProgramAttrib* su = rsxFragmentProgramGetAttrib(f.fp, "shadowMap");
+    f.shadowUnit = su ? (int)su->index : -1;
     f.nConst = 0;
     for (const char* c : consts) {
         if (f.nConst >= FP_MAX_CONST) return false;
         f.c[f.nConst++] = rsxFragmentProgramGetConst(f.fp, c);    // (null: compiled away, nothing to patch)
     }
     if (!f.ucode || !f.size) { sys::log("rsx: fragment program %s is empty\n", name); return false; }
-    sys::log("rsx: %s: %u bytes, texture unit %d\n", name, f.size, f.texUnit);
+    sys::log("rsx: %s: %u bytes, texture unit %d%s\n", name, f.size, f.texUnit, f.shadowUnit >= 0 ? " + the shadow map" : "");
     return true;
 }
 }
@@ -676,6 +739,8 @@ void beginFrame(u32 clear) {
     upUsed = 0;
     inFrame = true;
     setRenderTarget(curFb);
+    surfW = dispW; surfH = dispH;
+    shadowPass = false; mirrorPass = false;
     defaultState();
     insetOn = false;
     vpX = 0; vpY = 0; vpW = (float)dispW; vpH = (float)dispH;
@@ -864,7 +929,12 @@ void setLighting(const Lighting& l) {
         float t = 0.45f + 0.55f * raw;
         t = t < 0.45f ? 0.45f : (t > 1.15f ? 1.15f : t);
         litTint[i] = t * keep;
+        float rawA = l.worldA[i] / keep;            // (in the shadow: the sky's part only)
+        float ta = 0.45f + 0.55f * rawA;
+        ta = ta < 0.45f ? 0.45f : (ta > 1.15f ? 1.15f : ta);
+        shadeTint[i] = ta * keep;
     }
+    lightShadows = l.shadows;
     lampsN = l.lamps < 2 ? l.lamps : 2;
     for (int i = 0; i < 2; i++)
         for (int j = 0; j < 3; j++) {
@@ -876,15 +946,141 @@ void setLighting(const Lighting& l) {
 void setLit(bool on) { litOn = on; }
 bool realLight() { return lampsReady && lampsWanted; }
 void setRealLight(bool want) { lampsWanted = want; }
-void setEye(const V3&) {}
+void setEye(const V3& e) { sceneEye = e; }
 void setSurface(int) {}
-bool pcGlass() { return false; }
-void setGlass(bool) {}
-bool beginMirrorView(int, int, int, u32) { return false; }
-void endMirrorView() {}
-void drawMirrorGlass(int, const M4&, const float*) {}
-bool beginShadow(const V3&, const V3&, float) { return false; }
-void endShadow() {}
+// ---- the glass and the side mirrors (the PC's)
+bool pcGlass() { return glassProgs; }
+void setGlass(bool on) { glassOn = on; }
+// a surface to draw into: colour (X8R8G8B8, or none) and depth (Z24S8), w x h
+static void setSurfaceTo(u32 colOff, u32 colPitch, bool colour, u32 dOff, u32 dPitch, u32 w, u32 h) {
+    gcmSurface sf;
+    memset(&sf, 0, sizeof sf);
+    sf.colorFormat = GCM_SURFACE_X8R8G8B8;
+    sf.colorTarget = colour ? GCM_SURFACE_TARGET_0 : GCM_SURFACE_TARGET_NONE;
+    sf.colorLocation[0] = GCM_LOCATION_RSX; sf.colorOffset[0] = colour ? colOff : 0; sf.colorPitch[0] = colour ? colPitch : 64;
+    for (int k = 1; k < 4; k++) { sf.colorLocation[k] = GCM_LOCATION_RSX; sf.colorOffset[k] = 0; sf.colorPitch[k] = 64; }
+    sf.depthFormat = GCM_SURFACE_ZETA_Z24S8;
+    sf.depthLocation = GCM_LOCATION_RSX; sf.depthOffset = dOff; sf.depthPitch = dPitch;
+    sf.type = GCM_SURFACE_TYPE_LINEAR;
+    sf.antiAlias = GCM_SURFACE_CENTER_1;
+    sf.width = (u16)w; sf.height = (u16)h; sf.x = 0; sf.y = 0;
+    rsxSetSurface(ctx, &sf);
+    surfW = w; surfH = h;
+}
+// back to the screen after a mirror or the shadow map (the inset's scissor if one is open)
+static void backToScreen() {
+    setRenderTarget(curFb);
+    surfW = dispW; surfH = dispH;
+    if (insetOn) rsxSetScissor(ctx, (u16)vpX, (u16)vpY, (u16)vpW, (u16)vpH); else fullScissor();
+    if (in2D) setViewport(0, 0, (float)dispW, (float)dispH); else setViewport(vpX, vpY, vpW, vpH);
+    rsxInvalidateTextureCache(ctx, GCM_INVALIDATE_TEXTURE);   // (what was just drawn is read as a texture next)
+}
+static bool makeMirrorRT(MirrorRT& m, int w, int h) {
+    if (m.col && m.w == w && m.h == h) return true;
+    if (m.col) { freeLater(m.col, (int)(m.pitch * m.h / 1024)); m.col = nullptr; }
+    u32 pitch = ((u32)w * 4 + 63) & ~63u;
+    m.col = vramAlloc(pitch * (u32)h, 128, "mirror");
+    if (!m.col) return false;
+    m.pitch = pitch; m.w = w; m.h = h;
+    rsxAddressToOffset(m.col, &m.off);
+    if (!mirrorDepth || mirrorDepthW < w || mirrorDepthH < h) {
+        if (mirrorDepth) freeLater(mirrorDepth, (int)(mirrorDepthPitch * mirrorDepthH / 1024));
+        mirrorDepthW = w > mirrorDepthW ? w : mirrorDepthW; mirrorDepthH = h > mirrorDepthH ? h : mirrorDepthH;
+        mirrorDepthPitch = ((u32)mirrorDepthW * 4 + 63) & ~63u;
+        mirrorDepth = vramAlloc(mirrorDepthPitch * (u32)mirrorDepthH, 128, "mirror depth");
+        if (!mirrorDepth) return false;
+        rsxAddressToOffset(mirrorDepth, &mirrorDepthOff);
+    }
+    return true;
+}
+bool beginMirrorView(int i, int w, int h, u32 c) {
+    if (i < 0 || i > 1 || !glassProgs || mirrorPass || shadowPass || !inFrame || w < 8 || h < 8 || w > 1024 || h > 1024) return false;
+    if (!makeMirrorRT(mirrorRT[i], w, h)) return false;
+    enter3D();
+    mSaved[0] = vpX; mSaved[1] = vpY; mSaved[2] = vpW; mSaved[3] = vpH;
+    const MirrorRT& m = mirrorRT[i];
+    setSurfaceTo(m.off, m.pitch, true, mirrorDepthOff, mirrorDepthPitch, (u32)w, (u32)h);
+    vpX = 0; vpY = 0; vpW = (float)w; vpH = (float)h;
+    rsxSetScissor(ctx, 0, 0, (u16)w, (u16)h);
+    setViewport(0, 0, (float)w, (float)h);
+    rsxSetClearColor(ctx, 0xFF000000u | ((c & 255) << 16) | (c & 0xFF00) | ((c >> 16) & 255));
+    rsxSetDepthWriteEnable(ctx, GCM_TRUE);
+    rsxClearSurface(ctx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A | GCM_CLEAR_S | GCM_CLEAR_Z);
+    rsxSetDepthWriteEnable(ctx, depthWriteOn ? GCM_TRUE : GCM_FALSE);
+    mirrorPass = true;
+    return true;
+}
+void endMirrorView() {
+    if (!mirrorPass) return;
+    mirrorPass = false;
+    vpX = mSaved[0]; vpY = mSaved[1]; vpW = mSaved[2]; vpH = mSaved[3];
+    backToScreen();
+}
+// the mirror's glass: its picture on a quad facing back (-x in place's space); q = x, y, z, half width,
+// half height. (the picture's row 0 is its top: v 0 at the top of the glass)
+void drawMirrorGlass(int i, const M4& place, const float* q) {
+    if (i < 0 || i > 1 || !mirrorRT[i].col || mirrorPass || shadowPass || !inFrame) return;
+    const MirrorRT& m = mirrorRT[i];
+    GpuTex g;
+    g.levels = 1;
+    g.t.format = GCM_TEXTURE_FORMAT_A8R8G8B8 | GCM_TEXTURE_FORMAT_LIN;
+    g.t.mipmap = 1; g.t.dimension = GCM_TEXTURE_DIMS_2D; g.t.cubemap = GCM_FALSE;
+    g.t.remap = (REMAP & ~(3u << GCM_TEXTURE_REMAP_TYPE_A_SHIFT)) | (GCM_TEXTURE_REMAP_TYPE_ONE << GCM_TEXTURE_REMAP_TYPE_A_SHIFT);   // (X8: alpha 1)
+    g.t.width = (u16)m.w; g.t.height = (u16)m.h; g.t.depth = 1;
+    g.t.location = GCM_LOCATION_RSX; g.t.pitch = m.pitch; g.t.offset = m.off;
+    enter3D();
+    float x = q[0], y = q[1], z = q[2], hw = q[3], hh = q[4];
+    WorldVertex* v = (WorldVertex*)frameAlloc(6 * (int)sizeof(WorldVertex));
+    if (!v) return;
+    WorldVertex a{0, 1, 0xFFFFFFFFu, x, y + hw, z - hh}, b{1, 1, 0xFFFFFFFFu, x, y - hw, z - hh};
+    WorldVertex c{1, 0, 0xFFFFFFFFu, x, y - hw, z + hh}, d{0, 0, 0xFFFFFFFFu, x, y + hw, z + hh};
+    v[0] = a; v[1] = b; v[2] = c; v[3] = a; v[4] = c; v[5] = d;
+    u32 off; rsxAddressToOffset(v, &off);
+    drawFrom(off, GCM_LOCATION_CELL, 6, GCM_TYPE_TRIANGLES, place, true, &g);
+}
+// ---- the sun's shadows
+bool beginShadow(const V3& sun, const V3& centreRel, float radius) {
+    if (!shadowProgs || !shadowBuf || !lightShadows || shadowPass || mirrorPass || !inFrame) return false;
+    enter3D();
+    // the sun's view: a rotation only, then a box round the centre (snapped to whole texels so the shadow
+    // edges don't crawl as the camera moves) -- the PC's numbers
+    V3 sd = norm(sun);
+    M4 L = M4::lookDir(V3(0, 0, 0), sd * -1.0f, fabsf(sd.z) > 0.95f ? V3(1, 0, 0) : V3(0, 0, 1));
+    V3 c = L.point(sceneEye + centreRel);
+    float texel = 2 * radius / SHADOW_N;
+    c.x = floorf(c.x / texel) * texel; c.y = floorf(c.y / texel) * texel;
+    const float DEPTH = 350;
+    float l = c.x - radius, r = c.x + radius, b = c.y - radius, t = c.y + radius, n = -(c.z + DEPTH), f = -(c.z - DEPTH);
+    M4 P = M4::identity();
+    P.m[0] = 2 / (r - l); P.m[5] = 2 / (t - b); P.m[10] = -2 / (f - n);
+    P.m[12] = -(r + l) / (r - l); P.m[13] = -(t + b) / (t - b); P.m[14] = -(f + n) / (f - n);
+    shadowLW = P * L;
+    savedView = viewM; savedProj = projM;
+    viewM = L * M4::translate(sceneEye);
+    projM = P;
+    setSurfaceTo(0, 0, false, shadowOff, SHADOW_N * 4, SHADOW_N, SHADOW_N);
+    rsxSetScissor(ctx, 0, 0, (u16)SHADOW_N, (u16)SHADOW_N);
+    setViewport(0, 0, (float)SHADOW_N, (float)SHADOW_N);
+    rsxSetColorMask(ctx, 0);
+    rsxSetDepthTestEnable(ctx, GCM_TRUE);
+    rsxSetDepthWriteEnable(ctx, GCM_TRUE);
+    rsxClearSurface(ctx, GCM_CLEAR_Z | GCM_CLEAR_S);
+    rsxSetPolygonOffsetFillEnable(ctx, GCM_TRUE);
+    rsxSetPolygonOffset(ctx, 1.6f, 3.0f);
+    shadowPass = true;
+    return true;
+}
+void endShadow() {
+    if (!shadowPass) return;
+    shadowPass = false;
+    rsxSetPolygonOffsetFillEnable(ctx, GCM_FALSE);
+    rsxSetColorMask(ctx, GCM_COLOR_MASK_R | GCM_COLOR_MASK_G | GCM_COLOR_MASK_B | GCM_COLOR_MASK_A);
+    viewM = savedView; projM = savedProj;
+    backToScreen();
+    rsxSetDepthTestEnable(ctx, depthWanted && !in2D ? GCM_TRUE : GCM_FALSE);
+    rsxSetDepthWriteEnable(ctx, depthWriteOn ? GCM_TRUE : GCM_FALSE);
+    shadowValid = true; shadowFrame = frameNo;
+}
 void setMaterial(float spec, float gloss) { litMat[0] = spec; litMat[1] = gloss; }
 void attachNormals(const ModelVertex*, const int8_t*, int) {}
 
@@ -963,17 +1159,23 @@ void drawMesh(int mesh, int tex, int first, int count, const M4& model) {
     rsxSetVertexProgramParameter(ctx, vMesh.vp, vMesh.mv, mv);
     rsxSetVertexProgramParameter(ctx, vMesh.vp, vMesh.model, mdl);
     rsxSetVertexProgramParameter(ctx, vMesh.vp, vMesh.prm, prm);
+    const bool sh = shadowsOn() && !blendOn;
+    if (sh) { float shm[16]; rows(shadowMatrix(model, 0.0002f), shm); rsxSetVertexProgramParameter(ctx, vMesh.vp, vMesh.shm, shm); }
     float v[15][4];
     memcpy(v[0], fogCol, 16); memcpy(v[1], litSun, 16); memcpy(v[2], litSunCol, 16); memcpy(v[3], litSky, 16);
     memcpy(v[4], litGround, 16); memcpy(v[5], litZenith, 16); memcpy(v[6], litMat, 16);
     bool ok;
-    if (lampsOn() && !blendOn) {      // the headlights on the cars (not the glass): the camera-centred world, z up
+    if (shadowPass) {                 // (into the shadow map: only the depth)
+        float none[1][4] = {{0, 0, 0, 0}};
+        ok = useFp(fShadow, none, gt ? gt : &whiteTex);
+    } else if (glassOn && blendOn && glassProgs) ok = useFp(fMeshGlass, v, gt ? gt : &whiteTex);
+    else if (lampsOn() && !blendOn) {      // the headlights on the cars (not the glass): the camera-centred world, z up
         const float up[3] = {0, 0, 1};
         float L[2][4][4];
         for (int i = 0; i < 2; i++) lampFrame(lampW[i][0], lampW[i][1], i < lampsN ? lampW[i][1][3] : 0, up, L[i]);
         memcpy(v[7], L[0], 64); memcpy(v[11], L[1], 64);
         ok = useFp(fMeshLamp, v, gt ? gt : &whiteTex);
-    } else ok = useFp(fMesh, v, gt ? gt : &whiteTex);
+    } else ok = useFp(sh ? fMeshSh : fMesh, v, gt ? gt : &whiteTex);
     if (!ok) return;
     const u32 S = sizeof(PsMeshVertex);
     rsxBindVertexArrayAttrib(ctx, GCM_VERTEX_ATTRIB_POS, 0, m.vOff + offsetof(PsMeshVertex, x), S, 3, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
@@ -1125,9 +1327,19 @@ bool init() {
                  loadFp(fMeshLamp, mesh_lamp_fpo, "mesh_lamp", {"fog", "sun", "sunCol", "sky", "ground", "zenith", "mat",
                                                                 "lp0", "ld0", "ls0", "lu0", "lp1", "ld1", "ls1", "lu1"});
     if (!ok) { log("rsx: the programs did not load\n"); return false; }
+    // the sun's shadows and the PC's glass and mirrors (without them: the Vita's look)
+    glassProgs = loadFp(fMeshGlass, mesh_glass_fpo, "mesh_glass", {"fog", "sun", "sunCol", "sky", "ground", "zenith", "mat"});
+    shadowProgs = loadFp(fShadow, shadow_fpo, "shadow", {}) &&
+                  loadFp(fWorldSh, world_sh_fpo, "world_sh", {"fog", "grade", "tint", "shade"}) &&
+                  loadFp(fMeshSh, mesh_sh_fpo, "mesh_sh", {"fog", "sun", "sunCol", "sky", "ground", "zenith", "mat"}) &&
+                  fWorldSh.shadowUnit >= 0 && fMeshSh.shadowUnit >= 0 && vWorld.shm && vMesh.shm;
     fpRing = (u8*)vramAlloc(2 * FP_RING_HALF, 64, "program ring");
     if (!fpRing) return false;
     rsxAddressToOffset(fpRing, &fpRingOff);
+    if (shadowProgs) {
+        shadowBuf = vramAlloc(SHADOW_N * SHADOW_N * 4, 128, "shadow map");
+        if (shadowBuf) rsxAddressToOffset(shadowBuf, &shadowOff); else shadowProgs = false;
+    }
 
     // "no texture": 4 x 4 white
     {
@@ -1143,8 +1355,8 @@ bool init() {
     ioPadInit(7);
     sysUtilRegisterCallback(0, onSysutil, nullptr);
     mkdir(saveDir().c_str(), 0755);
-    log("Endurance Motor Racing 2.0 (PS3 edition): %ux%u, game folder %s, video memory %d KB used at start, lamps %s\n",
-        dispW, dispH, gameDir.c_str(), vramKB, lampsReady ? "on" : "OFF");
+    log("Endurance Motor Racing 2.0 (PS3 edition): %ux%u, game folder %s, video memory %d KB used at start, lamps %s, shadows %s, glass and mirrors %s\n",
+        dispW, dispH, gameDir.c_str(), vramKB, lampsReady ? "on" : "OFF", shadowProgs ? "on" : "OFF", glassProgs ? "on" : "OFF");
     return true;
 }
 void shutdown() {

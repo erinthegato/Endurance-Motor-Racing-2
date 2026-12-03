@@ -211,7 +211,7 @@ Both are handled in `src/platform_vita.cpp` (`saveDir`, `packRoot`).
 
 ---
 
-## 5b. The PS3 edition (branch `test-ps3`, 3 Dec 2026)
+## 5b. The PS3 edition (on main since 3 Dec 2026, v3.28)
 
 - `src/platform_ps3.cpp` (PSL1GHT) + `ps3/shaders` (Cg, compiled offline by `cgcomp`) + `ps3/Makefile`
   -> `EnduranceMotorRacing2-PS3.pkg`. CI job `ps3` builds it on every push; releases attach it when it
@@ -222,7 +222,11 @@ Both are handled in `src/platform_vita.cpp` (`saveDir`, `packRoot`).
   DXT1/DXT5 (`src/dxt.h`, tested by `emr_test dxtcheck`). Our car up to 2048 px, the others 512 (data.cpp).
 - Lighting: the Vita's programs (time-of-day tint, grade, lit cars, two headlights); the lamps' beam frames
   are built on the CPU (`lampFrame`). Fragment constants: a patched copy of the program per distinct set
-  of values, in a double-buffered video-memory ring (`fragmentCopy`). No shadows / mirrors / glass yet.
+  of values, in a double-buffered video-memory ring (`fragmentCopy`).
+- The PC's sun shadows, side mirrors and see-through glass (`pcGlass()` true): a 2048 x 2048 depth map
+  (`beginShadow`; the RSX compares and blends 4 texels itself: `shadow.cgh`), received by `world_sh` and
+  `mesh_sh`; each mirror drawn into its own picture (`beginMirrorView`), the glass `mesh_glass`. A shadow
+  map older than the last frame is not used. The Potato preset turns shadows and mirrors off.
 - Remote Play: `PARAM.SFO` `ATTRIBUTE` 128 (Vita, 852 x 480), set in `ps3/Makefile` (`REMOTE_PLAY`).
 - Controls: L1 / R1 brake / throttle (as on the Vita); L2 / R2 analogue brake / throttle (pressure).
 - **Not run on a PS3 or in RPCS3 yet.** Build locally: ps3toolchain tarball (see the CI job) + `libCg.so`

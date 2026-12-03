@@ -1,0 +1,3 @@
+// the Blender cars in the sun with its shadows: mesh.fcg with MESH_SHADOW
+#define MESH_SHADOW 1
+#include "mesh.fcg"

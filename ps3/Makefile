@@ -24,7 +24,7 @@ PKGFILES	:=	$(BUILD)/pkgfiles
 
 GAME		:=	data track race racecontrol launch reliability champ career settings menu sound render \
 				render_fx clip game intro trophies records setups setupeng walk loading hud interview platform_ps3
-SHADERS		:=	world.vpo mesh.vpo world.fpo world_lamp.fpo mesh.fpo mesh_lamp.fpo
+SHADERS		:=	world.vpo mesh.vpo world.fpo world_lamp.fpo world_sh.fpo mesh.fpo mesh_lamp.fpo mesh_sh.fpo mesh_glass.fpo shadow.fpo
 OFILES		:=	$(addprefix $(BUILD)/,$(addsuffix .o,$(SHADERS))) $(addprefix $(BUILD)/,$(addsuffix .o,$(GAME)))
 
 CXXFLAGS	:=	-O2 -std=gnu++17 -Wall -Wno-misleading-indentation -mcpu=cell $(MACHDEP) $(CXXFLAGS_INIT) \
@@ -46,7 +46,7 @@ $(BUILD):
 $(BUILD)/%.vpo: shaders/%.vcg | $(BUILD)
 	@echo $(notdir $<)
 	@$(CGCOMP) -v $< $@
-$(BUILD)/%.fpo: shaders/%.fcg shaders/lamp.cgh shaders/mesh.fcg | $(BUILD)
+$(BUILD)/%.fpo: shaders/%.fcg shaders/lamp.cgh shaders/shadow.cgh shaders/mesh.fcg shaders/world.fcg | $(BUILD)
 	@echo $(notdir $<)
 	@$(CGCOMP) -f $< $@
 $(BUILD)/%.vpo.o $(BUILD)/%.fpo.o: | $(BUILD)

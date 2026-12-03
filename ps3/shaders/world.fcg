@@ -1,10 +1,21 @@
 // the world: texture x vertex colour x the time of day (tint), the colour grade, the fog.
 // (the alpha test is the RSX's own fixed stage: greater than 8 / 255, as the Vita's discard)
 //   grade: x the contrast S-curve's strength, y the saturation (0, 1 in 2D: the HUD as it is)
+//   tint: rgb the time of day where the sun reaches, w a share of the alpha (the see-through glass of the
+//   .emm cars; 1 everywhere else)
+// WORLD_SHADOW (world_sh.fcg): the sun's shadows -- shade: the time of day where the sun does not reach
+#ifdef WORLD_SHADOW
+#include "shadow.cgh"
+#endif
 float4 main
 (
 	float4 vCol : COLOR0,
 	float3 vTex : TEXCOORD0,
+#ifdef WORLD_SHADOW
+	float3 vS   : TEXCOORD2,
+	uniform sampler2D shadowMap,
+	uniform float4 shade,
+#endif
 	uniform sampler2D tex,
 	uniform float4 fog,
 	uniform float4 grade,
@@ -12,7 +23,12 @@ float4 main
 ) : COLOR
 {
 	float4 c = tex2D(tex, vTex.xy) * vCol;
+#ifdef WORLD_SHADOW
+	c.rgb *= lerp(shade.rgb, tint.rgb, sunVis(shadowMap, vS));
+#else
 	c.rgb *= tint.rgb;
+#endif
+	c.a *= tint.w;
 	float3 g = saturate(c.rgb);
 	g = lerp(g, g * g * (3.0f - 2.0f * g), grade.x);
 	float l = dot(g, float3(0.299f, 0.587f, 0.114f));

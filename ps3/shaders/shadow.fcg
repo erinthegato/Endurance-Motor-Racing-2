@@ -1,0 +1,6 @@
+// drawing what throws a shadow into the sun's depth picture: only the alpha matters (the RSX's alpha
+// test leaves out the see-through texels -- tree leaves' gaps, fences)
+float4 main(float4 vCol : COLOR0, float3 vTex : TEXCOORD0, uniform sampler2D tex) : COLOR
+{
+	return tex2D(tex, vTex.xy) * vCol;
+}

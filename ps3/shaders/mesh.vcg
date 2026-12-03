@@ -12,12 +12,14 @@ void main
 	uniform float4x4 mv,
 	uniform float4x4 model,
 	uniform float4 prm,             // z the fog's end, w 1 / (end - start)
+	uniform float4x4 shm,           // the model's points -> the sun's shadow map
 
 	out float4 oPos : POSITION,
 	out float4 oCol : COLOR0,
 	out float3 oTex : TEXCOORD0,
 	out float3 oN   : TEXCOORD1,
-	out float3 oP   : TEXCOORD2
+	out float3 oP   : TEXCOORD2,
+	out float3 oS   : TEXCOORD3     // the point in the shadow map, pushed 6 cm out along the normal (no acne)
 )
 {
 	float4 p = float4(aPos.xyz, 1.0f);
@@ -27,4 +29,5 @@ void main
 	oTex = float3(aUv, saturate((prm.z - d) * prm.w));
 	oN = mul(model, float4(aNrm, 0.0f)).xyz;
 	oP = mul(model, p).xyz;
+	oS = mul(shm, float4(aPos.xyz + aNrm * 0.06f, 1.0f)).xyz;
 }

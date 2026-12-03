@@ -1,0 +1,3 @@
+// the Blender cars' see-through glass: mesh.fcg with MESH_GLASS
+#define MESH_GLASS 1
+#include "mesh.fcg"

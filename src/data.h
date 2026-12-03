@@ -3,6 +3,7 @@
 #pragma once
 #include "platform.h"
 #include <vector>
+#include <string>
 
 enum CarClass { CLASS_HYPER = 0, CLASS_GT3 = 1 };
 // Endurance Motor Racing 2.0: the two classes of the 2027 FIA WEC. Formula Legends' "eras" became the
@@ -120,7 +121,8 @@ struct CarMesh {
     enum { TEX_PLAIN = 0, TEX_LIVERY = 1, TEX_TYRE = 2, TEX_BOARD = 3 };
     enum { PART_BODY = 0, PART_FL, PART_FR, PART_RL, PART_RR, PART_DOOR_L, PART_DOOR_R, PART_COUNT };
     struct Mat { int tex = -1; float spec = 0.1f, gloss = 12; uint32_t flags = 0; };
-    struct Tex { int id = 0; int role = TEX_PLAIN; int arg = 0; int kb = 0; };
+    // (deferTextures) pending: not loaded yet, from `file`; wanted: to be loaded (loadWanted)
+    struct Tex { int id = 0; int role = TEX_PLAIN; int arg = 0; int kb = 0; std::string file; bool pending = false; mutable bool wanted = false; bool queued = false; };
     // gv: a glass group's own copy of its triangles in glassVerts (count of them, from gv), -1 for the rest
     struct Draw { int mat = 0, first = 0, count = 0; int gv = -1; };
     struct Part { int mesh = 0; int tris = 0; int drawFirst = 0, drawCount = 0; };
@@ -147,6 +149,16 @@ struct CarMesh {
     Door doors[2];
     int textureKB = 0;
     static bool smallTex;    // (Potato) the other cars' pictures halved once more: a quarter of the memory
+    // (the menus) load() leaves the pictures out: markWanted picks the ones a view needs, loadWanted loads
+    // them a few at a time over the next frames (the car select screen: no stall when the car changes,
+    // and the pictures it never shows -- other tyre compounds, other numbers -- are never loaded)
+    static bool deferTextures;
+    bool hdTex = false;
+    uint32_t loadGen = 0;    // (the worker's jobs: one from an earlier load is dropped)
+    void markWanted(int number, int compound);           // what level 0 draws for this number and compound
+    bool loadWanted(double budgetSec);                   // true: nothing wanted is left to load
+    bool loadTexture(Tex& t);                            // (one picture: shared, from the disk cache, or decoded)
+    int texIndexFor(const Mat& m, int number, int compound) const;   // (texFor's choice: index in texs, -1 none)
     // your career car: another car's model in your own livery and number board (made by the renderer,
     // Renderer::careerSkin); these replace the model's own pictures, which are then not loaded at all
     int skinLivery = 0, skinBoard = 0;

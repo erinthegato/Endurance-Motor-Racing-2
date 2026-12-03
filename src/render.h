@@ -173,6 +173,13 @@ struct Renderer {
 
     bool loadCommon();
     void loadCar(int idx);
+    // (the menus) a car loaded over a few frames: the first call loads its models with the Blender car's
+    // pictures left out and picks the ones level 0 shows for this number (medium tyres); later calls load
+    // them within the time budget. true: the car is complete (its pictures all in)
+    bool loadCarStep(int idx, int number, double budgetSec);
+    bool isCarLoaded(int idx) const { return idx >= 0 && idx < CAR_COUNT && carLoaded[idx]; }
+    // (the menus, each frame) pictures a draw found missing (another number, a tyre compound): loaded within the budget
+    void pumpCarTextures(double budgetSec);
     void freeCars();
 
     Camera camera(const Race& r, int mode, float dt, bool lookBack);

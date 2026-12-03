@@ -4175,6 +4175,29 @@ int main(int argc, char** argv) {
         return 0;
     }
 #endif
+    if (mode == "carselect") {   // carselect [teams]: the car select screen scrolled one team every 45 frames: each frame's time
+        // (update + draw), the worst frame after each change and the total spent over the 45. The real PC
+        // renderer (emr_gl) loads the Blender cars; the software one (emr_test) only the plain models
+        int teams = argc > 2 ? atoi(argv[2]) : 6;
+        g.screen = SCR_CAR; g.era = 0; g.sel = eraFirstCar(0); g.t = 0;
+        for (int f = 0; f < 90; f++) { Pad z{}; g.frame(1.0f / 60, z); }
+        double worstAll = 0, sumWorst = 0;
+        for (int k = 0; k < teams; k++) {
+            double worst = 0, total = 0; int slow = 0;
+            for (int f = 0; f < 45; f++) {
+                Pad pp{}; pp.down = f == 0;
+                double t0 = sys::timeSec();
+                g.frame(1.0f / 60, pp);
+                double ms = (sys::timeSec() - t0) * 1000;
+                worst = fmax(worst, ms); total += ms; if (ms > 33.3) slow++;
+            }
+            printf("carselect: team %d (%s)  worst frame %.1f ms  45 frames %.0f ms  frames over 33 ms: %d\n", k + 1, CARS[g.sel].id, worst, total, slow);
+            worstAll = fmax(worstAll, worst); sumWorst += worst;
+        }
+        printf("carselect: worst %.1f ms, average worst %.1f ms\n", worstAll, sumWorst / teams);
+        if (argc > 3) shot(g, argv[3]);         // (the last car, to look at)
+        return 0;
+    }
     if (mode == "padsteer") {   // padsteer <setting 0-2>: on a straight at speed, hold right 1 s, let go 1 s: the wheel angle
         int ps = atoi(argv[2]);
         g.set.track = 0; g.set.car = 3; g.set.laps = 3; g.set.opponents = 0;

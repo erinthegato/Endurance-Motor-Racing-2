@@ -1790,6 +1790,7 @@ void freeTextureRGBA(int tex) {
     gTexRGBA[tex - 1] = nullptr;
 }
 int textureKB(int tex) { return tex > 0 && tex <= (int)gTexRGBA.size() && gTexRGBA[tex - 1] ? gTexRGBA[tex - 1]->kb : 0; }
+int createTextureDXT(const u8*, int, int, int, bool) { return 0; }   // (the Vita's pictures: createTextureRGBA)
 int loadCachedTexture(uint64_t) { return 0; }   // (the PC only: the driver compresses there)
 void saveCachedTexture(int, uint64_t) {}
 void drawMesh(int mesh, int tex, int first, int count, const M4& model) {
@@ -2006,6 +2007,7 @@ static void messageScreen(std::initializer_list<const char*> lines) {
     sceKernelExitProcess(0);
 }
 
+namespace sys { bool startWorker(bool (*)()) { return false; } }   // (the Vita: the car pictures load on the main thread)
 namespace sys {
 static bool runningFlag = true;
 static bool fileExists(const char* p) { SceIoStat st; return sceIoGetstat(p, &st) >= 0; }

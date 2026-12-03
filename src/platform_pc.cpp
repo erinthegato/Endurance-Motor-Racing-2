@@ -187,6 +187,7 @@ bool meshesSupported() { return false; }
 int createMesh(const MeshVertex*, int, const uint32_t*, int) { return 0; }
 void freeMesh(int) {}
 int createTextureRGBA(const u8*, int, int) { return 0; }
+int createTextureDXT(const u8*, int, int, int, bool) { return 0; }
 void freeTextureRGBA(int) {}
 int loadCachedTexture(uint64_t) { return 0; }   // (the PC only: the driver compresses there)
 void saveCachedTexture(int, uint64_t) {}
@@ -359,6 +360,7 @@ void start(MixFn fn) { mixFn = fn; }
 void stop() { mixFn = nullptr; }
 }
 
+namespace sys { bool startWorker(bool (*)()) { return false; } }
 namespace sys {
 static auto t0 = std::chrono::steady_clock::now();
 bool init() { return true; }

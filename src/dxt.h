@@ -20,7 +20,7 @@ inline void put16(uint8_t* o, uint16_t v) { o[0] = (uint8_t)v; o[1] = (uint8_t)(
 inline void put32(uint8_t* o, uint32_t v) { o[0] = (uint8_t)v; o[1] = (uint8_t)(v >> 8); o[2] = (uint8_t)(v >> 16); o[3] = (uint8_t)(v >> 24); }
 
 // px: 16 texels, bytes R G B A. out: 8 bytes. (opaque only: DXT1's four-colour mode)
-void colourBlock(const uint8_t* px, uint8_t* out) {
+inline void colourBlock(const uint8_t* px, uint8_t* out) {
     int mn[3] = {255, 255, 255}, mx[3] = {0, 0, 0};
     long mean[3] = {0, 0, 0};
     for (int i = 0; i < 16; i++)
@@ -63,7 +63,7 @@ void colourBlock(const uint8_t* px, uint8_t* out) {
     put16(out, c0); put16(out + 2, c1); put32(out + 4, idx);
 }
 // DXT5's alpha block: 8 bytes (the two ends, then 16 three-bit indices)
-void alphaBlock(const uint8_t* px, uint8_t* out) {
+inline void alphaBlock(const uint8_t* px, uint8_t* out) {
     int a0 = 0, a1 = 255;
     for (int i = 0; i < 16; i++) { int a = px[i * 4 + 3]; if (a > a0) a0 = a; if (a < a1) a1 = a; }
     out[0] = (uint8_t)a0; out[1] = (uint8_t)a1;
@@ -80,7 +80,7 @@ void alphaBlock(const uint8_t* px, uint8_t* out) {
     for (int k = 0; k < 6; k++) out[2 + k] = (uint8_t)(bits >> (k * 8));
 }
 // a whole level: w, h at least 4 (smaller levels are padded by repeating the edge). rgba: R G B A bytes
-void compress(const uint8_t* rgba, int w, int h, bool alpha, uint8_t* out) {
+inline void compress(const uint8_t* rgba, int w, int h, bool alpha, uint8_t* out) {
     uint8_t blk[64];
     for (int by = 0; by < (h + 3) / 4; by++)
         for (int bx = 0; bx < (w + 3) / 4; bx++) {

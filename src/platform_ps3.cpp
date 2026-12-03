@@ -274,7 +274,7 @@ M4 shadowMatrix(const M4& model, float zBias) {
 const float LAMP_WORLD_K = 0.7f;   // (the world's colours are lit as they are, not in linear light)
 
 // ---- textures
-struct GpuTex { void* mem = nullptr; gcmTexture t; int levels = 1; int kb = 0; bool opaque = true; bool low = false; };
+struct GpuTex { void* mem = nullptr; gcmTexture t; int levels = 1; int kb = 0; bool opaque = true; bool low = false; u32 bytes = 0; bool dxt = false; };
 GpuTex whiteTex, noiseTex;
 // RSX copies of the game's palette textures, found by (pixels, palette, size)
 struct PalTex { const u8* pix; const u32* pal; int w, h; GpuTex g; };
@@ -326,7 +326,7 @@ bool buildTexture(std::vector<u8>& rgba, int w, int h, bool opaque, bool compres
     if (!pow2) { pitch = ((u32)w * 4 + 63) & ~63u; bytes = (size_t)pitch * h; }
     g.mem = vramAlloc((u32)bytes, 128, what);
     if (!g.mem) return false;
-    g.kb = (int)(bytes / 1024); g.levels = levels; g.opaque = opaque;
+    g.kb = (int)(bytes / 1024); g.levels = levels; g.opaque = opaque; g.bytes = (u32)bytes; g.dxt = dxt;
     u8* dst = (u8*)g.mem;
     if (pow2) {
         std::vector<u8> tmp;
@@ -1281,8 +1281,62 @@ void freeTextureRGBA(int tex) {
     gTexRGBA[tex - 1] = nullptr;
 }
 int textureKB(int tex) { return tex > 0 && tex <= (int)gTexRGBA.size() && gTexRGBA[tex - 1] ? gTexRGBA[tex - 1]->kb : 0; }
-int loadCachedTexture(uint64_t) { return 0; }
-void saveCachedTexture(int, uint64_t) {}
+// already compressed (the car pictures' worker thread, or the disk cache): copied straight to video memory
+static int addTextureRGBA(GpuTex* t) {
+    for (size_t i = 0; i < gTexRGBA.size(); i++) if (!gTexRGBA[i]) { gTexRGBA[i] = t; return (int)i + 1; }
+    gTexRGBA.push_back(t);
+    return (int)gTexRGBA.size();
+}
+int createTextureDXT(const u8* blocks, int w, int h, int levels, bool alpha) {
+    if (!ctx || !blocks || w < 16 || h < 16 || (w & (w - 1)) || (h & (h - 1)) || w > 4096 || h > 4096 || levels < 1 || levels > 13) return 0;
+    size_t bytes = 0;
+    for (int l = 0, lw = w, lh = h; l < levels; l++, lw = lw > 1 ? lw / 2 : 1, lh = lh > 1 ? lh / 2 : 1) bytes += dxt::levelBytes(lw, lh, alpha);
+    GpuTex* g = new GpuTex();
+    g->mem = vramAlloc((u32)bytes, 128, "car texture");
+    if (!g->mem) { delete g; return 0; }
+    memcpy(g->mem, blocks, bytes);
+    g->kb = (int)(bytes / 1024); g->levels = levels; g->opaque = !alpha; g->bytes = (u32)bytes; g->dxt = true;
+    u32 off = 0; rsxAddressToOffset(g->mem, &off);
+    g->t.format = (alpha ? GCM_TEXTURE_FORMAT_DXT45 : GCM_TEXTURE_FORMAT_DXT1) | GCM_TEXTURE_FORMAT_SWZ;
+    g->t.mipmap = (u8)levels; g->t.dimension = GCM_TEXTURE_DIMS_2D; g->t.cubemap = GCM_FALSE; g->t.remap = REMAP;
+    g->t.width = (u16)w; g->t.height = (u16)h; g->t.depth = 1;
+    g->t.location = GCM_LOCATION_RSX; g->t.pitch = 0; g->t.offset = off;
+    rsxInvalidateTextureCache(ctx, GCM_INVALIDATE_TEXTURE);
+    return addTextureRGBA(g);
+}
+// The car pictures, compressed, kept on the hard disk (USRDIR/save/texcache/<key>.pxc): made once, then
+// read straight back -- no PNG decoding or compressing on later visits (the PC does the same).
+// 'PXC1', version, alpha, width, height, levels, bytes; then the blocks
+static std::string texCachePath(uint64_t key) {
+    char n[48]; snprintf(n, sizeof n, "/texcache/%016llx.pxc", (unsigned long long)key);
+    return saveDir() + n;
+}
+int loadCachedTexture(uint64_t key) {
+    FILE* f = fopen(texCachePath(key).c_str(), "rb");
+    if (!f) return 0;
+    uint32_t h[7] = {};
+    int id = 0;
+    if (fread(h, 4, 7, f) == 7 && !memcmp(h, "PXC1", 4) && h[1] == 1 && h[6] > 0 && h[6] < (64u << 20)) {
+        std::vector<u8> b(h[6]);
+        if (fread(b.data(), 1, h[6], f) == h[6]) id = createTextureDXT(b.data(), (int)h[3], (int)h[4], (int)h[5], h[2] != 0);
+    }
+    fclose(f);
+    return id;
+}
+void saveCachedTexture(int tex, uint64_t key) {
+    if (tex <= 0 || tex > (int)gTexRGBA.size() || !gTexRGBA[tex - 1] || !gTexRGBA[tex - 1]->dxt) return;
+    const GpuTex& g = *gTexRGBA[tex - 1];
+    std::string path = texCachePath(key), tmp = path + ".tmp";
+    FILE* f = fopen(tmp.c_str(), "wb");
+    if (!f) return;
+    uint32_t h[7] = {0, 1, g.opaque ? 0u : 1u, g.t.width, g.t.height, (uint32_t)g.levels, g.bytes};
+    memcpy(h, "PXC1", 4);
+    std::vector<u8> b(g.bytes);
+    memcpy(b.data(), g.mem, g.bytes);              // (one read of video memory)
+    bool ok = fwrite(h, 4, 7, f) == 7 && fwrite(b.data(), 1, g.bytes, f) == g.bytes;
+    fclose(f);
+    if (ok) rename(tmp.c_str(), path.c_str()); else remove(tmp.c_str());
+}
 // the lit programs (the Blender cars, the PC set's models with normals): the matrices, the program for
 // what is being drawn (the shadow map, glass, the headlights, the sun's shadows, plain) and its values,
 // the vertex arrays (PsMeshVertex at `off` in `loc`)
@@ -1475,6 +1529,17 @@ void stop() {
 
 // ---------------------------------------------------------------- system
 namespace sys {
+// the worker thread (the car pictures): on the Cell's second hardware thread, a little below the game's
+// priority; it runs until the program ends, resting 2 ms whenever it has nothing to do
+static bool (*workerFn)() = nullptr;
+static sys_ppu_thread_t workerThread;
+static void workerMain(void*) { for (;;) if (!workerFn()) usleep(2000); }
+bool startWorker(bool (*step)()) {
+    if (!step || workerFn) return workerFn != nullptr;
+    workerFn = step;
+    if (sysThreadCreate(&workerThread, workerMain, nullptr, 1500, 0x40000, 0, (char*)"emr_textures") != 0) { workerFn = nullptr; return false; }
+    return true;
+}
 long filesRead = 0, bytesRead = 0;
 bool init() {
     // the RSX: mapped main memory for its commands and the per-frame vertices, two screens and a depth buffer
@@ -1559,6 +1624,7 @@ bool init() {
     ioPadInit(7);
     sysUtilRegisterCallback(0, onSysutil, nullptr);
     mkdir(saveDir().c_str(), 0755);
+    mkdir((saveDir() + "/texcache").c_str(), 0755);
     log("Endurance Motor Racing 2.0 (PS3 edition): %ux%u (%s), game folder %s, video memory %d KB used at start, lamps %s, shadows %s, glass and mirrors %s, ground detail %s\n",
         dispW, dispH, RES[resNow].name, gameDir.c_str(), vramKB, lampsReady ? "on" : "OFF", shadowProgs ? "on" : "OFF", glassProgs ? "on" : "OFF", groundProgs ? "on" : "OFF");
     return true;

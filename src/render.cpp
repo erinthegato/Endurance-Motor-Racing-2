@@ -196,6 +196,27 @@ void Renderer::loadCar(int idx) {
     }
 }
 
+bool Renderer::loadCarStep(int idx, int number, double budgetSec) {
+    if (idx < 0 || idx >= CAR_COUNT) return true;
+    if (!carLoaded[idx]) {
+        CarMesh::deferTextures = true;
+        loadCar(idx);
+        CarMesh::deferTextures = false;
+        if (carLoaded[idx] && carMesh[idx].loaded()) carMesh[idx].markWanted(number, 1);   // (TY_MEDIUM: the menus' tyres)
+        return !carMesh[idx].loaded();             // (the models are this frame's work; the pictures from the next)
+    }
+    return !carMesh[idx].loaded() || carMesh[idx].loadWanted(budgetSec);
+}
+void Renderer::pumpCarTextures(double budgetSec) {
+    double t0 = sys::timeSec();
+    for (int i = 0; i < CAR_COUNT; i++) {
+        if (!carLoaded[i] || !carMesh[i].loaded()) continue;
+        double left = budgetSec - (sys::timeSec() - t0);
+        if (left <= 0) return;
+        carMesh[i].loadWanted(left);
+    }
+}
+
 void Renderer::setLivery(int idx, int style, u32 a, u32 b, u32 c) {
     if (idx < 0 || idx >= CAR_COUNT || !CARS[idx].career) return;
     int k = idx - CAR_PICK;

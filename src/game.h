@@ -83,6 +83,7 @@ struct Game {
     void debugLogFrame(float dt, double updMs, double drawMs);
     double perfUpd = 0, perfDraw = 0, perfGpu = 0, perfWait = 0; float perfWorst = 0, perfT = 0; int perfN = 0, memPeak = 0, scenePeak = 0;   // (scenePeak: the benchmark scene's own high-water mark)
     int menuCarShown = -1;              // the one car the menu garage holds (-1 none)
+    int menuCarWant = -1; float menuWantT = 0;   // the car asked for (loading over a few frames), since when
     void perfFrame(float dt, double updMs, double drawMs);
     // automatic quality: in a race, if the frame rate stays low the detail steps down (effects, scenery,
     // then draw distance); when there is plenty of spare time again it steps back up, slowly

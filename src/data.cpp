@@ -6,6 +6,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <atomic>
+#include <string>
+#include <zlib.h>
+#include "dxt.h"
 
 static u32 C(float r, float g, float b) { return RGBA((int)(r * 255), (int)(g * 255), (int)(b * 255)); }
 
@@ -216,8 +220,247 @@ uint64_t texKey(const void* p, int n, bool hd) {
 }
 }
 bool CarMesh::smallTex = false;
+bool CarMesh::deferTextures = false;
+
+// ---- the car pictures' worker thread (the menus' deferred pictures, where the platform has one: the PC,
+// the PS3). A job goes: the main thread asks for a file (JOB_READ); the worker reads it and works out its
+// key (JOB_READ_DONE); the main thread looks in the shared pictures and the disk cache, and only if it is
+// in neither asks for it to be made (JOB_SQUEEZE); the worker decodes, sizes and compresses it with its
+// mipmaps (JOB_DONE); the main thread hands the blocks to the GPU (a copy: ~1 ms). Each job's state is the
+// one thing both threads touch; the main thread owns a job in FREE / READ_DONE / DONE / FAILED, the worker
+// in READ / SQUEEZE / BUSY.
+namespace {
+enum { JOB_FREE, JOB_READ, JOB_BUSY, JOB_READ_DONE, JOB_SQUEEZE, JOB_DONE, JOB_FAILED };
+struct TexJob {
+    std::atomic<int> state{JOB_FREE};
+    std::atomic<bool> cancelled{false};          // (its car let go: the worker drops what it makes)
+    CarMesh* owner = nullptr; uint32_t gen = 0; int tex = -1;
+    std::string file; bool hd = false, small = false;
+    std::vector<uint8_t> bytes;                  // the file
+    uint64_t key = 0;
+    std::vector<uint8_t> out; int w = 0, h = 0, levels = 0; bool alpha = false, dxt = false;   // (dxt false: out is R G B A)
+    void clear() { std::vector<uint8_t>().swap(bytes); std::vector<uint8_t>().swap(out); owner = nullptr; tex = -1; cancelled = false; }
+};
+const int JOBS = 8;
+TexJob jobs[JOBS];
+int workerState = -1;                            // -1 not tried, 0 none (the main thread does it all), 1 running
+
+// a whole file (no gfx calls: the worker can't touch the GPU's caches). 'FLZ1' files unpacked
+bool readWhole(const char* path, std::vector<uint8_t>& out) {
+    FILE* f = fopen(path, "rb");
+    if (!f) return false;
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    if (n <= 0) { fclose(f); return false; }
+    out.resize((size_t)n);
+    bool ok = fread(out.data(), 1, (size_t)n, f) == (size_t)n;
+    fclose(f);
+    if (ok && n >= 8 && !memcmp(out.data(), "FLZ1", 4)) {
+        uint32_t raw = endian::le32((const char*)out.data() + 4);
+        std::vector<uint8_t> u(raw);
+        uLongf got = raw;
+        ok = uncompress(u.data(), &got, out.data() + 8, (uLong)(n - 8)) == Z_OK && got == raw;
+        if (ok) out.swap(u);
+    }
+    return ok;
+}
+// how big a car picture is made: the other cars' halved (see loadTexture)
+void sizeForUse(std::vector<uint8_t>& px, int& w, int& h, bool hd, bool small) {
+#if PLATFORM_VITA
+    const int HALVE_FROM = 512;
+#else
+    const int HALVE_FROM = 2048;
+#endif
+    if (!hd && w >= HALVE_FROM && h >= HALVE_FROM) png::halve(px, w, h);
+#if PLATFORM_PS3
+    while (!hd && (w > 512 || h > 512) && w >= 8 && h >= 8) png::halve(px, w, h);
+    while (w > 2048 || h > 2048) png::halve(px, w, h);          // (the PS3's largest)
+#endif
+    if (!hd && small && w >= 256 && h >= 256) png::halve(px, w, h);
+}
+bool workerStep() {
+    for (TexJob& j : jobs) {
+        int s = j.state.load();
+        if (s != JOB_READ && s != JOB_SQUEEZE) continue;
+        j.state = JOB_BUSY;
+        bool ok;
+        if (s == JOB_READ) {
+            ok = readWhole(j.file.c_str(), j.bytes);
+            if (ok) {
+                uint64_t h = 1469598103934665603ull ^ (uint64_t)j.bytes.size() ^ (j.hd ? 0x9e3779b97f4a7c15ull : 0);
+                for (uint8_t b : j.bytes) { h ^= b; h *= 1099511628211ull; }
+                j.key = h ^ (!j.hd && j.small ? 0x5bd1e995ull : 0);      // (as texKey)
+            }
+        } else {
+            std::vector<uint8_t> px; int w = 0, h = 0;
+            ok = png::decode(j.bytes.data(), j.bytes.size(), px, w, h);
+            std::vector<uint8_t>().swap(j.bytes);
+            if (ok) {
+                sizeForUse(px, w, h, j.hd, j.small);
+                bool alpha = false;
+                for (size_t i = 3; i < px.size() && !alpha; i += 4) alpha = px[i] < 255;
+                j.w = w; j.h = h; j.alpha = alpha;
+                bool pow2 = !(w & (w - 1)) && !(h & (h - 1));
+                j.dxt = pow2 && w >= 16 && h >= 16;
+                if (j.dxt) {
+                    // every mipmap down to 1 x 1, one after another
+                    size_t total = 0; int levels = 0;
+                    for (int lw = w, lh = h;; lw = lw > 1 ? lw / 2 : 1, lh = lh > 1 ? lh / 2 : 1) { total += dxt::levelBytes(lw, lh, alpha); levels++; if (lw == 1 && lh == 1) break; }
+                    j.out.resize(total); j.levels = levels;
+                    size_t at = 0;
+                    for (int l = 0; l < levels; l++) {
+                        dxt::compress(px.data(), w, h, alpha, j.out.data() + at);
+                        at += dxt::levelBytes(w, h, alpha);
+                        if (l + 1 < levels) png::halve(px, w, h);
+                    }
+                } else { j.out.swap(px); j.levels = 1; }
+            }
+        }
+        if (j.cancelled) { j.clear(); j.state = JOB_FREE; return true; }
+        j.state = ok ? (s == JOB_READ ? JOB_READ_DONE : JOB_DONE) : JOB_FAILED;
+        return true;
+    }
+    return false;
+}
+bool useWorker() {
+    if (workerState < 0) {
+        workerState = 0;
+        // (the platform must take compressed pictures: a 4 x 4 test one)
+        uint8_t b[8] = {};
+        int id = gfx::createTextureDXT(b, 4, 4, 1, false);
+        if (id) { gfx::freeTextureRGBA(id); workerState = sys::startWorker(workerStep) ? 1 : 0; }
+        sys::log("car pictures: %s\n", workerState ? "decoded and compressed on a worker thread" : "made on the main thread");
+    }
+    return workerState == 1;
+}
+// jobs whose car was let go and that are back in the main thread's hands: freed
+void reapJobs() {
+    for (TexJob& j : jobs) {
+        int s = j.state.load();
+        if ((s == JOB_READ_DONE || s == JOB_DONE || s == JOB_FAILED) && (j.cancelled || !j.owner || j.owner->loadGen != j.gen)) { j.clear(); j.state = JOB_FREE; }
+    }
+}
+}
+// one picture of the model: shared with a car that has the same file, or compressed on an earlier run
+// and kept on disk, or decoded (and halved for the other cars) and sent to the GPU
+bool CarMesh::loadTexture(Tex& t) {
+    const char* tp = t.file.c_str();
+    const bool hd = hdTex;
+    int ts = 0; void* tb = sys::loadFile(tp, &ts);
+    // the same picture twice (the liveries' per-level copies, a class's tyres on every car): one texture
+    uint64_t key = tb ? texKey(tb, ts, hd) ^ (!hd && smallTex ? 0x5bd1e995ull : 0) : 0;
+    if (tb) { auto it = texCache().find(key); if (it != texCache().end()) { it->second.refs++; t.id = it->second.id; sys::freeFile(tb); return true; } }
+    // (the PC) compressed on an earlier run and kept on disk: no decoding, no compressing
+    if (tb && (t.id = gfx::loadCachedTexture(key)) != 0) {
+        t.kb = gfx::textureKB(t.id); textureKB += t.kb;
+        texCache()[key] = SharedTex{t.id, 1};
+        sys::freeFile(tb);
+        return true;
+    }
+    std::vector<uint8_t> px; int w = 0, h = 0;
+    if (tb && png::decode(tb, (size_t)ts, px, w, h)) {
+        // the AI cars' pictures at half size (mipmaps would never reach the top level anyway). The PC's
+        // come at 2048-4096 px; the Vita's set (HD/cars) is made at 512-1024 px and halved from 512
+#if PLATFORM_VITA
+        const int HALVE_FROM = 512;
+#else
+        const int HALVE_FROM = 2048;
+#endif
+        if (!hd && w >= HALVE_FROM && h >= HALVE_FROM) png::halve(px, w, h);
+#if PLATFORM_PS3
+        // the PS3 (256 MB of video memory for up to 40 cars): the other cars' pictures at 512 px at
+        // most; ours keeps the PC set's 2048 (the platform compresses both to DXT)
+        while (!hd && (w > 512 || h > 512) && w >= 8 && h >= 8) png::halve(px, w, h);
+#endif
+        if (!hd && smallTex && w >= 256 && h >= 256) png::halve(px, w, h);
+        t.id = gfx::createTextureRGBA(px.data(), w, h);
+        t.kb = gfx::textureKB(t.id); textureKB += t.kb;
+        if (t.id) { texCache()[key] = SharedTex{t.id, 1}; gfx::saveCachedTexture(t.id, key); }
+    } else sys::log("car texture %s missing or not a PNG this reader takes\n", tp);
+    if (tb) sys::freeFile(tb);
+    return t.id != 0;
+}
+int CarMesh::texIndexFor(const Mat& m, int number, int compound) const {
+    int want = (m.flags & MAT_LIVERY) ? TEX_LIVERY : (m.flags & MAT_BOARD) ? TEX_BOARD : (m.flags & MAT_TYRE) ? TEX_TYRE : -1;
+    if (want < 0 && (m.flags & MAT_HELMET) && m.tex >= 0 && m.tex < (int)texs.size() && texs[m.tex].role == TEX_LIVERY) want = TEX_LIVERY;
+    if (want >= 0) {
+        int fam = (want == TEX_LIVERY && m.tex >= 0 && m.tex < (int)texs.size()) ? (texs[m.tex].arg >> 16) : 0;
+        int arg = want == TEX_TYRE ? compound : (number | fam << 16);
+        for (size_t i = 0; i < texs.size(); i++) if (texs[i].role == want && texs[i].arg == arg && (texs[i].id || texs[i].pending)) return (int)i;
+    }
+    return m.tex >= 0 && m.tex < (int)texs.size() ? m.tex : -1;
+}
+void CarMesh::markWanted(int number, int compound) {
+    if (!lodCount) return;
+    for (int p = 0; p < PART_COUNT; p++) {
+        const Part& pt = lod[0].part[p];
+        int comp = p >= PART_FL && p <= PART_RR ? compound : 1;    // (as the renderer: the body asks for compound 1)
+        for (int d = pt.drawFirst; d < pt.drawFirst + pt.drawCount; d++) {
+            int i = texIndexFor(mats[draws[d].mat], number, comp);
+            if (i >= 0) texs[i].wanted = true;
+        }
+    }
+}
+bool CarMesh::loadWanted(double budgetSec) {
+    reapJobs();
+    bool left = false;
+    if (useWorker()) {
+        // finished work, this car's
+        for (TexJob& j : jobs) {
+            if (j.owner != this || j.gen != loadGen || j.tex < 0 || j.tex >= (int)texs.size()) continue;
+            int s = j.state.load();
+            Tex& t = texs[j.tex];
+            if (s == JOB_READ_DONE) {
+                // already made (shared with another car, or compressed on an earlier run): no decoding
+                auto it = texCache().find(j.key);
+                if (it != texCache().end()) { it->second.refs++; t.id = it->second.id; }
+                else if ((t.id = gfx::loadCachedTexture(j.key)) != 0) { t.kb = gfx::textureKB(t.id); textureKB += t.kb; texCache()[j.key] = SharedTex{t.id, 1}; }
+                else { std::vector<uint8_t>().swap(j.out); j.state = JOB_SQUEEZE; continue; }
+                t.pending = false; j.clear(); j.state = JOB_FREE;
+            } else if (s == JOB_DONE) {
+                auto it = texCache().find(j.key);
+                if (it != texCache().end()) { it->second.refs++; t.id = it->second.id; }
+                else {
+                    t.id = j.dxt ? gfx::createTextureDXT(j.out.data(), j.w, j.h, j.levels, j.alpha) : gfx::createTextureRGBA(j.out.data(), j.w, j.h);
+                    t.kb = gfx::textureKB(t.id); textureKB += t.kb;
+                    if (t.id) { texCache()[j.key] = SharedTex{t.id, 1}; gfx::saveCachedTexture(t.id, j.key); }
+                }
+                t.pending = false; j.clear(); j.state = JOB_FREE;
+            } else if (s == JOB_FAILED) {
+                sys::log("car texture %s missing or not a PNG this reader takes\n", t.file.c_str());
+                t.pending = false; j.clear(); j.state = JOB_FREE;
+            }
+        }
+        // the wanted pictures not asked for yet: to the worker while there are free jobs
+        for (int i = 0; i < (int)texs.size(); i++) {
+            Tex& t = texs[i];
+            if (!t.pending || !t.wanted) continue;
+            left = true;
+            if (t.queued) continue;
+            for (TexJob& j : jobs) {
+                if (j.state.load() != JOB_FREE) continue;
+                j.clear(); j.owner = this; j.gen = loadGen; j.tex = i; j.file = t.file; j.hd = hdTex; j.small = smallTex;
+                t.queued = true;
+                j.state = JOB_READ;
+                break;
+            }
+        }
+        return !left;
+    }
+    // (no worker: one at a time on this thread, while there is time)
+    double t0 = sys::timeSec();
+    bool did = false;
+    for (Tex& t : texs) {
+        if (!t.pending || !t.wanted) continue;
+        if (did && sys::timeSec() - t0 > budgetSec) return false;
+        t.pending = false;
+        loadTexture(t);
+        did = true;
+    }
+    return true;
+}
 bool CarMesh::load(const char* id, bool hd, bool ownSkin) {
     unload();
+    hdTex = hd;
     if (!gfx::meshesSupported()) return false;
     char path[160];
     snprintf(path, sizeof path, "DATA/cars/%s/%s.ecm", id, id);
@@ -242,38 +485,9 @@ bool CarMesh::load(const char* id, bool hd, bool ownSkin) {
             if (!r.ok || n > 120) { good = false; break; }
             if (ownSkin && (t.role == TEX_LIVERY || t.role == TEX_BOARD)) continue;   // (the career car's own)
             char tp[300]; snprintf(tp, sizeof tp, "DATA/cars/%s/%.*s", id, (int)n, (const char*)name);
-            int ts = 0; void* tb = sys::loadFile(tp, &ts);
-            // the same picture twice (the liveries' per-level copies, a class's tyres on every car): one texture
-            uint64_t key = tb ? texKey(tb, ts, hd) ^ (!hd && smallTex ? 0x5bd1e995ull : 0) : 0;
-            if (tb) { auto it = texCache().find(key); if (it != texCache().end()) { it->second.refs++; t.id = it->second.id; sys::freeFile(tb); continue; } }
-            // (the PC) compressed on an earlier run and kept on disk: no decoding, no compressing
-            if (tb && (t.id = gfx::loadCachedTexture(key)) != 0) {
-                t.kb = gfx::textureKB(t.id); textureKB += t.kb;
-                texCache()[key] = SharedTex{t.id, 1};
-                sys::freeFile(tb);
-                continue;
-            }
-            std::vector<uint8_t> px; int w = 0, h = 0;
-            if (tb && png::decode(tb, (size_t)ts, px, w, h)) {
-                // the AI cars' pictures at half size (mipmaps would never reach the top level anyway). The PC's
-                // come at 2048-4096 px; the Vita's set (HD/cars) is made at 512-1024 px and halved from 512
-#if PLATFORM_VITA
-                const int HALVE_FROM = 512;
-#else
-                const int HALVE_FROM = 2048;
-#endif
-                if (!hd && w >= HALVE_FROM && h >= HALVE_FROM) png::halve(px, w, h);
-#if PLATFORM_PS3
-                // the PS3 (256 MB of video memory for up to 40 cars): the other cars' pictures at 512 px at
-                // most; ours keeps the PC set's 2048 (the platform compresses both to DXT)
-                while (!hd && (w > 512 || h > 512) && w >= 8 && h >= 8) png::halve(px, w, h);
-#endif
-                if (!hd && smallTex && w >= 256 && h >= 256) png::halve(px, w, h);
-                t.id = gfx::createTextureRGBA(px.data(), w, h);
-                t.kb = gfx::textureKB(t.id); textureKB += t.kb;
-                if (t.id) { texCache()[key] = SharedTex{t.id, 1}; gfx::saveCachedTexture(t.id, key); }
-            } else sys::log("car %s: texture %s missing or not a PNG this reader takes\n", id, tp);
-            if (tb) sys::freeFile(tb);
+            t.file = tp;
+            if (deferTextures) { t.pending = true; continue; }       // (the menus: loadWanted, later)
+            loadTexture(t);
         }
     }
     if (good) {
@@ -345,6 +559,9 @@ bool CarMesh::load(const char* id, bool hd, bool ownSkin) {
     return true;
 }
 void CarMesh::unload() {
+    loadGen++;
+    for (TexJob& j : jobs) if (j.owner == this && j.state.load() != JOB_FREE) j.cancelled = true;
+    reapJobs();
     for (Lod& l : lod) { for (Part& p : l.part) { if (p.mesh) gfx::freeMesh(p.mesh); p = Part(); } l.tris = 0; }
     for (Tex& t : texs) if (t.id) {
         for (auto it = texCache().begin(); it != texCache().end(); ++it)
@@ -361,19 +578,15 @@ void CarMesh::setSkin(int livery, int board) {
     skinLivery = livery; skinBoard = board;
 }
 int CarMesh::texFor(const Mat& m, int number, int compound) const {
-    int want = (m.flags & MAT_LIVERY) ? TEX_LIVERY : (m.flags & MAT_BOARD) ? TEX_BOARD : (m.flags & MAT_TYRE) ? TEX_TYRE : -1;
-    // (the career cars' helmets: painted from the livery's colour cells, so they wear your re-tinted livery)
+    int want = (m.flags & MAT_LIVERY) ? TEX_LIVERY : (m.flags & MAT_BOARD) ? TEX_BOARD : -1;
     if (want < 0 && (m.flags & MAT_HELMET) && m.tex >= 0 && m.tex < (int)texs.size() && texs[m.tex].role == TEX_LIVERY) want = TEX_LIVERY;
     if (want == TEX_LIVERY && skinLivery) return skinLivery;
     if (want == TEX_BOARD && skinBoard) return skinBoard;
-    if (want >= 0) {
-        // a livery baked for one level of detail carries that level in its arg's high bits (number |
-        // level << 16): the other car numbers' pictures of the same level go with this material
-        int fam = (want == TEX_LIVERY && m.tex >= 0 && m.tex < (int)texs.size()) ? (texs[m.tex].arg >> 16) : 0;
-        int arg = want == TEX_TYRE ? compound : (number | fam << 16);
-        for (const Tex& t : texs) if (t.role == want && t.arg == arg && t.id) return t.id;
-    }
-    return m.tex >= 0 && m.tex < (int)texs.size() ? texs[m.tex].id : 0;
+    int i = texIndexFor(m, number, compound);
+    if (i < 0) return 0;
+    const Tex& t = texs[i];
+    if (t.pending) { t.wanted = true; return 0; }      // (not loaded yet: loadWanted will, next frames)
+    return t.id;
 }
 
 bool TexFile::load(const char* path) {

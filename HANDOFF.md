@@ -244,6 +244,14 @@ Both are handled in `src/platform_vita.cpp` (`saveDir`, `packRoot`).
   `gfx::SafeOff` for 3D-placed 2D (sun glare, rain). Test `safearea` writes the two pictures.
 - PS3 resolution (Settings > Display > Resolution, `gfx::resolution*`): 720p, 1080p at 1280 / 1600 wide
   (the PS3's scaler) or 1920; default 1600 x 1080; kept in save/video.cfg, used from the next start.
+- The menus' car (car select, showroom): a change waits 0.15 s, then loads over a few frames while the
+  old car stays up (`Renderer::loadCarStep`, menu.cpp). Its Blender pictures are deferred
+  (`CarMesh::deferTextures`): only those level 0 shows for numbers[0] and medium tyres are loaded
+  (`markWanted`; a draw that finds one missing marks it, `pumpCarTextures`). Where the platform has
+  `createTextureDXT` + `sys::startWorker` (PC, PS3) the worker thread reads, decodes, sizes and
+  compresses them (`workerStep`, data.cpp; job states JOB_*); the main thread only uploads. PS3: disk
+  cache save/texcache/*.pxc. Test `carselect [teams] [shot]` (emr_gl: frame times; EMR_NOWORKER /
+  EMR_NOTEXCACHE to compare). PC llvmpipe: worst frame 1800 -> ~65 ms (normal ~43).
 - Remote Play: `PARAM.SFO` `ATTRIBUTE` 128 (Vita, 852 x 480), set in `ps3/Makefile` (`REMOTE_PLAY`).
 - Controls: L1 / R1 brake / throttle (as on the Vita); L2 / R2 analogue brake / throttle (pressure).
 - **Not run on a PS3 or in RPCS3 yet.** Build locally: ps3toolchain tarball (see the CI job) + `libCg.so`

@@ -168,6 +168,10 @@ int createMesh(const MeshVertex* v, int vertCount, const uint32_t* indices, int 
 void freeMesh(int mesh);
 // RGBA, rows top to bottom, any power-of-two size: mipmapped, S3TC-compressed where the card has it
 int createTextureRGBA(const u8* rgba, int w, int h);   // 0: failed
+// the same picture already compressed (src/dxt.h's blocks: DXT5 with see-through texels, else DXT1), its
+// `levels` mipmaps one after another down to 1 x 1. Cheap: nothing left to work out. 0: not on this
+// machine (the Vita, the tests) -- use createTextureRGBA
+int createTextureDXT(const u8* blocks, int w, int h, int levels, bool alpha);
 void freeTextureRGBA(int tex);
 int textureKB(int tex);                                // video memory it takes (for the performance log)
 // (the PC) the compressed texture kept on disk under a key, with its mipmaps: 0 when there is none (or the
@@ -218,6 +222,10 @@ void stop();
 }
 
 namespace sys {
+// a second thread calling step() over and over (resting ~2 ms whenever it returns false): the car
+// pictures' decoding and compressing, off the frame. false: no such thread here (the work stays on the
+// main thread). Started once; step() must touch nothing the main thread uses unguarded
+bool startWorker(bool (*step)());
 bool init();
 void shutdown();
 bool running();

@@ -26,6 +26,9 @@
 #include <map>
 #include <cstddef>
 #include <zlib.h>
+#include <thread>
+#include <chrono>
+#include <atomic>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -1339,6 +1342,33 @@ void freeTextureRGBA(int tex) {
     curTex = nullptr;
 }
 int textureKB(int tex) { return tex > 0 && tex <= (int)gTexRGBA.size() ? gTexRGBA[tex - 1].kb : 0; }
+// already compressed (the car pictures' worker thread): each level straight in, nothing for the driver to do
+int createTextureDXT(const u8* blocks, int w, int h, int levels, bool alpha) {
+    if (!blocks || w <= 0 || h <= 0 || levels < 1 || !haveS3TC || !fl_glCompressedTexImage2D) return 0;
+    GLuint id = 0;
+    glGenTextures(1, &id);
+    glBindTexture(GL_TEXTURE_2D, id);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, levels > 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, 0x813D /*GL_TEXTURE_MAX_LEVEL*/, levels - 1);
+    if (anisotropy > 1) glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, anisotropy);
+    GLenum fmt = alpha ? GL_COMPRESSED_RGBA_S3TC_DXT5_EXT : GL_COMPRESSED_RGB_S3TC_DXT1_EXT;
+    size_t total = 0;
+    for (int l = 0, lw = w, lh = h; l < levels; l++, lw = lw > 1 ? lw / 2 : 1, lh = lh > 1 ? lh / 2 : 1) {
+        size_t n = (size_t)((lw + 3) / 4) * ((lh + 3) / 4) * (alpha ? 16 : 8);
+        fl_glCompressedTexImage2D(GL_TEXTURE_2D, l, fmt, lw, lh, 0, (GLsizei)n, blocks + total);
+        total += n;
+    }
+    glBindTexture(GL_TEXTURE_2D, 0);
+    curTex = nullptr;
+    if (glGetError() != 0 /*GL_NO_ERROR*/) { glDeleteTextures(1, &id); return 0; }
+    GTexRGBA t; t.id = id; t.kb = (int)(total / 1024);
+    for (size_t i = 0; i < gTexRGBA.size(); i++) if (!gTexRGBA[i].id) { gTexRGBA[i] = t; return (int)i + 1; }
+    gTexRGBA.push_back(t);
+    return (int)gTexRGBA.size();
+}
 
 // The cars' textures, compressed (S3TC) with their mipmaps, kept on disk (texcache/ in the save folder):
 // the driver's compression is what made loading a full field slow, and a cached picture needs no PNG
@@ -1615,6 +1645,14 @@ void stop() {
 }
 
 // ---------------------------------------------------------------- system
+namespace sys {
+// the worker thread (the car pictures): runs until the program ends (it only ever rests between jobs)
+bool startWorker(bool (*step)()) {
+    if (!step || getenv("EMR_NOWORKER")) return false;
+    std::thread([step] { for (;;) if (!step()) std::this_thread::sleep_for(std::chrono::milliseconds(2)); }).detach();
+    return true;
+}
+}
 namespace sys {
 static bool runningFlag = true;
 static Uint64 t0 = 0;

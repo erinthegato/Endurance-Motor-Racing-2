@@ -384,8 +384,24 @@ void Game::drawMenus(float dt) {
     bool careerScreen = screen == SCR_CAREER || screen == SCR_LIVERY || (screen == SCR_CAREER_NEW && career.active);
     if (careerScreen && career.active) showCar = career.carIndex();
     if (showCar < 0 || showCar >= CAR_COUNT) showCar = eraFirstCar(era % ERA_COUNT);
-    if (showCar != menuCarShown) { R.freeCarsExcept(showCar); menuCarShown = showCar; }
-    R.loadCar(showCar);
+    // The car on show. Coming into the menus it loads at once. A change (the car select screen, the
+    // showroom) waits until the choice has rested a moment (scrolling past a team loads nothing), then
+    // loads over a few frames -- its models first, then only the pictures this view shows (one number,
+    // the medium tyres), a little each frame -- while the car before stays on show; then they swap.
+    // (Where memory is tight -- the Vita -- the old car goes first and the stand is empty meanwhile)
+    if (showCar != menuCarWant) { menuCarWant = showCar; menuWantT = 0; }
+    menuWantT += dt;
+    if (menuCarShown == -1 || (menuCarShown >= 0 && !R.isCarLoaded(menuCarShown))) {
+        // coming into the menus (or the car was let go elsewhere): at once
+        R.freeCarsExcept(showCar); R.loadCar(showCar); menuCarShown = menuCarWant = showCar;
+    } else if (menuCarWant != menuCarShown && menuWantT >= 0.15f) {
+        bool room = sys::memLimitKB() == 0 || sys::memUsedKB() < sys::memLimitKB() - 24 * 1024;
+        if (menuCarShown >= 0 && !room) { R.freeCarsExcept(menuCarWant); menuCarShown = -2; }   // (-2: let go for room)
+        if (R.loadCarStep(menuCarWant, CARS[menuCarWant].numbers[0], 0.006)) { R.freeCarsExcept(menuCarWant); menuCarShown = menuCarWant; }
+    }
+    R.pumpCarTextures(0.004);          // (anything a draw found missing: another number, another compound)
+    const int drawCar = menuCarShown >= 0 && R.isCarLoaded(menuCarShown) ? menuCarShown : -1;
+    if (drawCar >= 0) showCar = drawCar;   // (the garage's stripe, the team name and the crew go with the car on show)
     Car boxCar;
     {
         float a = 0.32f + (screen == SCR_CAR ? sinf(t * 0.4f) * 0.25f : 0) + (screen == SCR_LIVERY ? t * 0.45f : 0);   // the livery editor turns the car round
@@ -430,7 +446,7 @@ void Game::drawMenus(float dt) {
     R.camRight = norm(cross(fwd, Z)); R.camUp = cross(R.camRight, fwd);
     float tanV = tanf(menuFov * 3.14159f / 360.0f), tanH = tanV * SCREEN_W / SCREEN_H;
 
-    if (!seated) R.drawCarAt(boxCar, eye, fwd, tanH, tanV);
+    if (!seated && drawCar >= 0) R.drawCarAt(boxCar, eye, fwd, tanH, tanV);
     // team stripe along the walls in the car's colour, the name of the game above it
     {
         u32 col = CARS[showCar].colour | 0xFF000000u;

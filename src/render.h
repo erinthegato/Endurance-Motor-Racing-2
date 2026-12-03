@@ -213,6 +213,12 @@ struct Renderer {
     void setLamps(const Race& r, const Camera& cam, gfx::Lighting& L) const;
     static float lampsOn(const Race& r);       // 0..1: how much the headlights matter (the dark)
     bool lampsOff = false;                     // (the tests) no headlights: what the night is without them
+    // Settings > Cars shown: each view draws only the nearest cfg.carsShown cars (ours always among them);
+    // the rest pop in as they come near. pickShownCars works it out for the view drawScene is drawing
+    std::vector<char> carVis;
+    void pickShownCars(const Race& r, const Camera& cam);
+    bool carShown(const Race& r, const Car& c) const { int i = (int)(&c - &r.cars[0]); return i < 0 || i >= (int)carVis.size() || carVis[i]; }
+    int viewCars = 0;                          // (the tests) the cars drawScene's last view drew
     void drawBeamFor(const Car& c, const Camera& cam, float k, bool pool);
     float brakeHeat[64] = {}; float heatLastT = -1;   // glowing brake discs (per car, 0..1)
     void drawWeather(const Race& r, bool cockpit);

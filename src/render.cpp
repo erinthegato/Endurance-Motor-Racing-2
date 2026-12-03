@@ -731,6 +731,7 @@ static gfx::Lighting sceneLight(const Race& r) {
             float m = 1 + (moon[i] - 1) * n;
             L.sky[i] *= keep * m; L.ground[i] *= keep * m; L.worldA[i] *= keep * m;
         }
+        L.ambientKeep = keep;
     }
     return L;
 }
@@ -796,7 +797,7 @@ void Renderer::drawCarShadows(const Race& r, const Camera& cam, float tanH, floa
     if (!v) return;
     int o = 0;
     for (const Car& c : r.cars) {
-        if (hiddenInGarage(c)) continue;          // [walk] (its car is not drawn either)
+        if (hiddenInGarage(c) || !carShown(r, c)) continue;   // [walk] (its car is not drawn either); Cars shown
         if ((int)(&c - &r.cars[0]) == hideCar) continue;
         V3 rel = c.pos - cam.eye;
         if (dot(rel, rel) > 80.0f * 80.0f) continue;
@@ -904,7 +905,7 @@ void Renderer::drawShadows(const Race& r, const Camera& cam) {
     // cars (the player's too, from the cockpit: its roof shades the cabin): body without glass, wheels
     for (const Car& car : r.cars) {
         int idx = (int)(car.def - CARS);
-        if (!carLoaded[idx] || !near(car.pos, 4)) continue;
+        if (!carLoaded[idx] || !near(car.pos, 4) || !carShown(r, car)) continue;
         const Model& m = carModel[idx];
         V3 rel = car.pos - cam.eye;
         if (carMesh[idx].loaded()) {          // (the PC's Blender cars: a lighter level is plenty for a shadow)
@@ -1075,6 +1076,24 @@ void Renderer::drawSideMirrors(const Race& r, const Car& me, const Camera& view,
     mirrorsLive = any;
 }
 
+// Settings > Cars shown: the nearest cfg.carsShown cars to this view's camera (ours always one of them);
+// 0 shows them all
+void Renderer::pickShownCars(const Race& r, const Camera& cam) {
+    int n = (int)r.cars.size();
+    carVis.assign(n, 1);
+    int lim = cfg.carsShown;
+    if (lim <= 0 || n <= lim) return;
+    static std::vector<std::pair<float, int>> d;
+    d.clear();
+    for (int i = 0; i < n; i++) {
+        const Car& c = r.cars[i];
+        V3 rel = c.pos - cam.eye;
+        d.push_back({c.player ? -1.0f : dot(rel, rel), i});
+    }
+    std::nth_element(d.begin(), d.begin() + lim, d.end());
+    for (int k = lim; k < n; k++) carVis[d[k].second] = 0;
+}
+
 void Renderer::drawScene(const Race& r, const Camera& cam, bool hidePlayer) {
     const Track& t = r.track;
     M4 proj = M4::perspective(cam.fov, sceneAspect, sceneNear, 1600.0f), view = M4::lookDir(V3(0, 0, 0), cam.fwd, cam.up);
@@ -1100,6 +1119,7 @@ void Renderer::drawScene(const Race& r, const Camera& cam, bool hidePlayer) {
     if (gfx::realLight()) setLamps(r, cam, glassLight);
     gfx::setLighting(glassLight);
     gfx::setEye(cam.eye);
+    pickShownCars(r, cam);                       // (Settings > Cars shown: before the shadows, which skip the hidden ones too)
     if (!sceneLite && !sceneSide && !perf.potato) drawShadows(r, cam);      // (the mirrors use the main view's; potato: none)
     glassQueue.clear();
     gfx::setLit(true);
@@ -1178,9 +1198,11 @@ void Renderer::drawScene(const Race& r, const Camera& cam, bool hidePlayer) {
     if (!sceneLite) { drawBoards(r, cam, tanH, tanV); drawPit(r, cam); if (!perf.potato) drawTrackLife(r, cam); }
     if (!shadowsLive && !sceneLite && !perf.potato) drawCarShadows(r, cam, tanH, tanV);   // (EMR HD: the Vita)
     // cars
+    viewCars = 0;
     for (const Car& c : r.cars) {
         if ((hidePlayer && c.player) || (int)(&c - &r.cars[0]) == hideCar) continue;
         if (hiddenInGarage(c)) continue;          // [walk] behind our garage's walls
+        if (!carShown(r, c)) continue;            // Settings > Cars shown: not among the nearest
         if (!c.player) {
             // a car right on our tail can swallow the chase camera: skip it while the camera is inside
             // (or within a hand's width of) its body, instead of filling the screen with its inside
@@ -1189,6 +1211,7 @@ void Renderer::drawScene(const Race& r, const Camera& cam, bool hidePlayer) {
             if (fabsf(dot(e, c.fwd)) < half && fabsf(dot(e, c.left)) < 1.35f && dot(e, c.up) < 1.9f && dot(e, c.up) > -0.5f) continue;
         }
         drawCar(c, cam.eye, cam.fwd, tanH, tanV);
+        viewCars++;
         if (r.session == SES_RACE && r.countdown > 4.0f && false && !r.formation) drawGridGirl(r, c, cam);   // (no grid girls in WEC)
     }
     drawGlassQueue();

@@ -1355,7 +1355,7 @@ void Game::screenOptions(Panel& P) {
     header(P, "SETTINGS");
     static const char* PRESET[5] = {"Quality", "Balanced", "Performance", "Custom", "Potato"};
     static const char* DISTN[3] = {"Far", "Medium", "Near"};
-    char v[30][56];
+    char v[33][56];
     auto vol = [](char* o, const char* name, int x) {
         char bar[12]; for (int i = 0; i < 10; i++) bar[i] = i < x ? '|' : '.'; bar[10] = 0;
         snprintf(o, 56, "%-9s < %s >  %d", name, bar, x);
@@ -1390,6 +1390,10 @@ void Game::screenOptions(Panel& P) {
     snprintf(v[22], 56, "Look to apex:  < %s >", cfg.lookApex ? "On" : "Off");
     snprintf(v[23], 56, "Cockpit rumble:  < %s >", cfg.rumble ? "On" : "Off");
     snprintf(v[24], 56, "Proximity indicator:  < %s >", cfg.proximity ? "On" : "Off");
+    snprintf(v[30], 56, "Headlights:  < %s >", cfg.lamps ? (gfx::realLight() ? "Real light" : "Real light (not available)") : "Classic");
+    if (cfg.carsShown > 0) snprintf(v[31], 56, "Cars shown:  < Nearest %d >", cfg.carsShown);
+    else snprintf(v[31], 56, "Cars shown:  < All >");
+    snprintf(v[32], 56, "Debug log:  < %s >", cfg.debugLog ? "On" : "Off");
     if (optCat < 0) {
         // the categories
         static const char* SUB[OPT_CATS] = {"Volumes, music, the engineer on a bad day, captions",
@@ -1413,25 +1417,35 @@ void Game::screenOptions(Panel& P) {
         P.textC(240, 255, resetAsk ? "" : "X open     O back", DIM, 0.7f);
         return;
     }
-    int ids[12]; int n = optRows(ids);
+    int ids[16]; int n = optRows(ids);
     P.text(20, 40, OPT_CAT_NAME[optCat], ACC, 0.7f);
+    // (a long list -- Display has twelve rows -- sits a little tighter so the tip line stays clear)
+    const bool tight = n > 9;
+    const float y0 = tight ? 50 : 56, step = tight ? 15.5f : 19, rs = tight ? 0.74f : 0.82f;
     for (int k = 0; k < n; k++) {
         int i = ids[k];
-        float y = 56 + k * 19 + (i == 16 ? 6 : 0);
-        if (k == sel) P.fill(40, y - 2, 400, 17, RGBA(255, 150, 40, 230));
-        P.text(52, y, v[i], k == sel ? INK : ((i == 18 && cfg.hideWheel) ? DIM : WHITE), 0.82f);
+        float y = y0 + k * step + (i == 16 ? 6 : 0);
+        if (k == sel) P.fill(40, y - 2, 400, step - 2, RGBA(255, 150, 40, 230));
+        P.text(52, y, v[i], k == sel ? INK : ((i == 18 && cfg.hideWheel) ? DIM : WHITE), rs);
     }
-    if (n > 0 && sel >= 0 && sel < n && ids[sel] == 28) P.textC(240, 240, "The words of every voice line on the screen: the engineer, the team principal", DIM, 0.6f);
-    if (n > 0 && sel >= 0 && sel < n && ids[sel] == 26) P.textC(240, 240, "Move, resize, show or hide the HUD elements (snap to a grid)", DIM, 0.6f);
+    const float tipY = tight ? 243 : 240;
+    if (n > 0 && sel >= 0 && sel < n && ids[sel] == 28) P.textC(240, tipY, "The words of every voice line on the screen: the engineer, the team principal", DIM, 0.6f);
+    if (n > 0 && sel >= 0 && sel < n && ids[sel] == 26) P.textC(240, tipY, "Move, resize, show or hide the HUD elements (snap to a grid)", DIM, 0.6f);
     if (n > 0 && sel >= 0 && sel < n && ids[sel] == 21)
-        P.textC(240, 240, noteT > 0 ? note : "Back to the standard layout", noteT > 0 ? GOLD : DIM, 0.6f);
+        P.textC(240, tipY, noteT > 0 ? note : "Back to the standard layout", noteT > 0 ? GOLD : DIM, 0.6f);
     // Optimisation: what the chosen level means
     if (n > 0 && sel >= 0 && sel < n && ids[sel] == 5) {
         static const char* PTIP[5] = {"Everything on: the best looks", "A shorter view, less smoke and spray",
             "30 frames a second, the near scenery only", "Your own mix of the settings below",
             "Potato: the plainest cars, no shadows, smoke or mirror, a short view. The least memory, the most frames"};
-        P.textC(240, 240, PTIP[cfg.preset < 0 || cfg.preset > 4 ? 0 : cfg.preset], DIM, 0.6f);
+        P.textC(240, tipY, PTIP[cfg.preset < 0 || cfg.preset > 4 ? 0 : cfg.preset], DIM, 0.6f);
     }
+    if (n > 0 && sel >= 0 && sel < n && ids[sel] == 30)
+        P.textC(240, tipY, "Real light: dark nights, headlights light the road. Classic: the old night", DIM, 0.6f);
+    if (n > 0 && sel >= 0 && sel < n && ids[sel] == 31)
+        P.textC(240, tipY, "Fewer cars drawn, more frames: the others appear as they come near", DIM, 0.6f);
+    if (n > 0 && sel >= 0 && sel < n && ids[sel] == 32)
+        P.textC(240, tipY, "Writes log.txt (frame rate, lighting, each session) to send if something goes wrong", DIM, 0.6f);
     P.textC(240, 255, "LEFT/RIGHT change     X select     O back", DIM, 0.75f);
 }
 

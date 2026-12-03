@@ -237,7 +237,7 @@ void Game::updateHudEdit(float dt, const Pad& p) {
     if (!mx && !my) hudMoveAcc[0] = hudMoveAcc[1] = 0;
     if (done) {
         cfg.save(); hudEdit = false;
-        if (hudFromMenu) { int ids[12]; int n = optRows(ids); for (int k = 0; k < n; k++) if (ids[k] == 26) sel = k; hudFromMenu = false; }
+        if (hudFromMenu) { int ids[16]; int n = optRows(ids); for (int k = 0; k < n; k++) if (ids[k] == 26) sel = k; hudFromMenu = false; }
         else sel = 9;
     }
 }

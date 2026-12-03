@@ -37,6 +37,7 @@
 #endif
 #include "platform.h"
 #include "game.h"
+#include "dlog.h"
 
 // ---------------------------------------------------------------- OpenGL past 1.1
 // Windows' opengl32.dll only exports OpenGL 1.1; buffers (1.5) and mipmap generation (3.0, or the
@@ -1157,7 +1158,9 @@ static void applySync() {
 }
 bool highDetail() { return true; }
 void setLighting(const Lighting& l) { light = l; light.sun = norm(l.sun); lightDirty = true; }
-bool realLight() { return litProg != 0; }
+static bool lampWant = true;
+bool realLight() { return litProg != 0 && lampWant; }
+void setRealLight(bool want) { lampWant = want; }
 void setSurface(int kind) { surfKind = (float)kind; }
 bool pcGlass() { return litProg != 0 && !getenv("EMR_NOGLASS"); }
 void setGlass(bool on) { glassMode = on; }
@@ -1752,6 +1755,7 @@ static Game game;
 int main(int argc, char** argv) {
     sys::parseArgs(argc, argv);
     if (!sys::init()) return 1;
+    dlog::keepPrevious();            // (the last run's log, kept as log_prev.txt: a crash's log survives the restart)
     remove("log.txt");
     if (!game.init()) {
         sys::log("DATA folder missing or incomplete\n");

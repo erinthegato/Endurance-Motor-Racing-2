@@ -20,6 +20,7 @@ u32 fb[SCREEN_W * SCREEN_H];
 float zb[SCREEN_W * SCREEN_H];
 Pad pad;
 bool touchUi = getenv("EMR_TOUCH") != nullptr;   // tests: draw the Vita's touch targets
+const char* logFile = nullptr;   // tests: sys::log also appends here
 audio::MixFn mixFn = nullptr;
 long trisDrawn = 0, drawCalls = 0, vertsSent = 0;
 }
@@ -166,6 +167,7 @@ bool gpuClips() { return false; }
 bool highDetail() { return ::pc::touchUi; }      // (the PC test plays the Vita when it plays the touch screen)
 void setLighting(const Lighting&) {}
 bool realLight() { return false; }
+void setRealLight(bool) {}
 void setLit(bool) {}
 void setEye(const V3&) {}
 void setSurface(int) {}
@@ -378,7 +380,13 @@ void* loadFile(const char* path, int* size) {
     return p;
 }
 void freeFile(void* p) { free(p); }
-void log(const char* fmt, ...) { va_list a; va_start(a, fmt); vfprintf(stderr, fmt, a); va_end(a); }
+void log(const char* fmt, ...) {
+    va_list a; va_start(a, fmt); vfprintf(stderr, fmt, a); va_end(a);
+    if (::pc::logFile) {   // (the tests: also to a file, as the game writes log.txt)
+        FILE* f = fopen(::pc::logFile, "a");
+        if (f) { va_start(a, fmt); vfprintf(f, fmt, a); va_end(a); fclose(f); }
+    }
+}
 }
 
 // The picture the frame that just ended drew (gfx::readFrame): the software renderer keeps it, so it is

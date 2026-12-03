@@ -28,6 +28,7 @@
 #include "platform.h"
 #include <zlib.h>
 #include "game.h"
+#include "dlog.h"
 #include "data.h"
 
 extern "C" {
@@ -513,6 +514,153 @@ float4 main(
     return c;
 }
 )";
+// ---- the headlights (gfx::Lighting's lamps; Settings > Headlights). A second set of programs, used only
+// for the lit 3D world while lamps are on (the night): the plain world / models, the ground, and the
+// Blender cars. Each one is the program above with the time-of-day tint moved into the fragment and the
+// lamps' light added to it per pixel. Two lamps (ours and the nearest other car in view). Optional: if
+// any of them fails to compile (log.txt says which), the night stays the old overlay.
+//   uLampP*: a lamp's position (eye space for the world and the ground, the camera-centred world for the
+//   cars); uLampD*: its direction, w its brightness (0: off); uUp: which way is up in the same space
+const char* LAMP_FN = R"(
+float3 lampOne(float3 P, float3 N, float wrap, float4 lp, float4 ld, float3 up)
+{
+    float3 d = lp.xyz - P;
+    float dist = length(d);
+    float3 l = d / max(dist, 0.001f);
+    float3 dir = ld.xyz;
+    float3 side = normalize(cross(dir, up));
+    float3 upL = cross(side, dir);
+    float fwd = dot(-l, dir);
+    float inv = 1.0f / max(fwd, 0.001f);
+    float ax = dot(-l, side) * inv / 0.42f;
+    float ay = dot(-l, upL) * inv / 0.13f;
+    float spread = sqrt(ax * ax + ay * ay);
+    float cone = fwd > 0.0f ? 1.0f - smoothstep(0.45f, 1.0f, spread) : 0.0f;
+    float att = (1.0f - smoothstep(110.0f, 170.0f, dist)) / (1.0f + dist * dist / 1100.0f);
+    float nl = lerp(max(dot(N, l), 0.0f), 1.0f, wrap);
+    return float3(1.0f, 0.93f, 0.80f) * (ld.w * cone * att * nl);
+}
+)";
+const char* LAMP_VERT_SRC = R"(
+void main(
+    float3 aPos,
+    float4 aCol,
+    float2 aUv,
+    uniform float4x4 uMvp,
+    uniform float4x4 uMv,
+    uniform float4 uPrm,
+    float4 out vPos : POSITION,
+    float4 out vCol : COLOR0,
+    float3 out vTex : TEXCOORD0,
+    float3 out vP : TEXCOORD1)
+{
+    float4 p = float4(aPos * uPrm.x, 1.0f);
+    vPos = mul(p, uMvp);
+    float3 e = mul(p, uMv).xyz;
+    float d = abs(e.z);
+    vCol = aCol;
+    vTex = float3(aUv * uPrm.y, saturate((uPrm.z - d) * uPrm.w));
+    vP = e;
+}
+)";
+const char* LAMP_FRAG_BODY = R"(
+float4 main(
+    float4 vCol : COLOR0,
+    float3 vTex : TEXCOORD0,
+    float3 vP : TEXCOORD1,
+    uniform sampler2D uTex,
+    uniform float4 uFog,
+    uniform float4 uGrade,
+    uniform float4 uTint,
+    uniform float4 uLampP0,
+    uniform float4 uLampD0,
+    uniform float4 uLampP1,
+    uniform float4 uLampD1,
+    uniform float4 uUp) : COLOR
+{
+    float4 c = tex2D(uTex, vTex.xy) * vCol;
+    if (c.a <= 0.0314f) discard;
+    float3 lamp = lampOne(vP, uUp.xyz, 0.8f, uLampP0, uLampD0, uUp.xyz) + lampOne(vP, uUp.xyz, 0.8f, uLampP1, uLampD1, uUp.xyz);
+    c.rgb = c.rgb * (uTint.rgb + lamp);
+    float3 g = saturate(c.rgb);
+    g = lerp(g, g * g * (3.0f - 2.0f * g), uGrade.x);
+    float l = dot(g, float3(0.299f, 0.587f, 0.114f));
+    c.rgb = saturate(lerp(float3(l, l, l), g, uGrade.y));
+    c.rgb = lerp(uFog.rgb, c.rgb, vTex.z);
+    return c;
+}
+)";
+const char* GLAMP_VERT_SRC = R"(
+void main(
+    float3 aPos,
+    float4 aCol,
+    float2 aUv,
+    uniform float4x4 uMvp,
+    uniform float4x4 uMv,
+    uniform float4 uPrm,
+    uniform float4 uDet,
+    float4 out vPos : POSITION,
+    float4 out vCol : COLOR0,
+    float3 out vTex : TEXCOORD0,
+    float3 out vDet : TEXCOORD1,
+    float3 out vP : TEXCOORD2)
+{
+    float4 p = float4(aPos * uPrm.x, 1.0f);
+    vPos = mul(p, uMvp);
+    float3 e = mul(p, uMv).xyz;
+    float d = abs(e.z);
+    vCol = aCol;
+    vTex = float3(aUv * uPrm.y, saturate((uPrm.z - d) * uPrm.w));
+    vDet = float3((p.xy + uDet.xy) * uDet.z, saturate(1.0f - d * uDet.w));
+    vP = e;
+}
+)";
+const char* GLAMP_FRAG_BODY = R"(
+float4 main(
+    float4 vCol : COLOR0,
+    float3 vTex : TEXCOORD0,
+    float3 vDet : TEXCOORD1,
+    float3 vP : TEXCOORD2,
+    uniform sampler2D uTex,
+    uniform sampler2D uDetTex,
+    uniform float4 uFog,
+    uniform float4 uGrade,
+    uniform float4 uMask,
+    uniform float4 uTint,
+    uniform float4 uLampP0,
+    uniform float4 uLampD0,
+    uniform float4 uLampP1,
+    uniform float4 uLampD1,
+    uniform float4 uUp) : COLOR
+{
+    float4 c = tex2D(uTex, vTex.xy) * vCol;
+    float k = dot(tex2D(uDetTex, vDet.xy).rgb, uMask.rgb) - uMask.a;
+    c.rgb = c.rgb * (1.0f + k * vDet.z);
+    float3 lamp = lampOne(vP, uUp.xyz, 0.8f, uLampP0, uLampD0, uUp.xyz) + lampOne(vP, uUp.xyz, 0.8f, uLampP1, uLampD1, uUp.xyz);
+    c.rgb = c.rgb * (uTint.rgb + lamp);
+    float3 g = saturate(c.rgb);
+    g = lerp(g, g * g * (3.0f - 2.0f * g), uGrade.x);
+    float l = dot(g, float3(0.299f, 0.587f, 0.114f));
+    c.rgb = saturate(lerp(float3(l, l, l), g, uGrade.y));
+    c.rgb = lerp(uFog.rgb, c.rgb, vTex.z);
+    return c;
+}
+)";
+// the lamp programs: built by startLamps, used by draw() / drawMesh while lampsOn
+const char* LAMP_U[6] = {"uTint", "uLampP0", "uLampD0", "uLampP1", "uLampD1", "uUp"};
+struct LampFrag { SceGxmFragmentProgram* fp = nullptr; const SceGxmProgramParameter* fog = nullptr; const SceGxmProgramParameter* grade = nullptr;
+                  const SceGxmProgramParameter* mask = nullptr; const SceGxmProgramParameter* u[6] = {}; };
+SceGxmVertexProgram *vpWorldL = nullptr, *vpModelL = nullptr, *vpGroundL = nullptr;
+const SceGxmProgramParameter *wlMvp = nullptr, *wlMv = nullptr, *wlPrm = nullptr;
+const SceGxmProgramParameter *glMvp = nullptr, *glMv = nullptr, *glPrm = nullptr, *glDet = nullptr;
+LampFrag lfOpaque, lfOpaqueND, lfGround;          // the world (with / without the discard), the ground
+LampFrag lfLit, lfLitND;                          // the cars (lit): lFrag's seven, then the lamps
+const SceGxmProgramParameter* lfLitU[2][7] = {};
+SceGxmVertexProgram* vpMeshL = nullptr;
+bool lampsReady = false, lampsWanted = true;
+int lampsN = 0;                                   // this scene's lamps (setLighting), at most 2 used here
+float lampW[2][2][4] = {};                        // [lamp][0 position, 1 direction + brightness], camera-centred world
+bool lampsOn() { return lampsReady && lampsWanted && lampsN > 0; }
 const SceGxmProgramParameter *gMvp = nullptr, *gMv = nullptr, *gPrm = nullptr, *gTint = nullptr, *gDet = nullptr;
 const SceGxmProgramParameter *gFog = nullptr, *gGrade = nullptr, *gMask = nullptr;
 SceGxmVertexProgram* vpGround = nullptr;
@@ -539,6 +687,7 @@ SceGxmFragmentProgram* fpLitND = nullptr;                // (opaque meshes: no d
 float litSun[4] = {0.45f, 0.35f, 0.82f, 0}, litSunCol[4] = {0.6f, 0.58f, 0.52f, 0}, litSky[4] = {0.66f, 0.72f, 0.82f, 0};
 float litGround[4] = {0.40f, 0.40f, 0.38f, 0}, litZenith[4] = {0.47f, 0.67f, 0.90f, 0}, litMat[4] = {0.08f, 12, 0, 0};
 bool meshReady = false;
+SceGxmShaderPatcherId litVid;                            // (the lit vertex program, for the lamps' versions)
 
 // the same shader without its alpha test (see fpOpaqueND)
 std::string noDiscard(const char* src) {
@@ -803,6 +952,56 @@ M4 ortho2D() {
     return r;
 }
 
+// (the headlights) the lamps into eye space for the world's programs (the view turns the camera-centred
+// world: the lamps were given there), and which way is up there
+const float LAMP_WORLD_K = 0.7f;                         // (the world's colours are lit as they are, not in linear light)
+void lampsEye(float L[2][2][4], float up[4]) {
+    const float* m = viewM.m;
+    for (int i = 0; i < 2; i++) {
+        const float* p = lampW[i][0]; const float* d = lampW[i][1];
+        for (int j = 0; j < 3; j++) {
+            L[i][0][j] = m[j] * p[0] + m[4 + j] * p[1] + m[8 + j] * p[2] + m[12 + j];
+            L[i][1][j] = m[j] * d[0] + m[4 + j] * d[1] + m[8 + j] * d[2];
+        }
+        L[i][0][3] = 0; L[i][1][3] = i < lampsN ? d[3] * LAMP_WORLD_K : 0;
+    }
+    up[0] = m[8]; up[1] = m[9]; up[2] = m[10]; up[3] = 0;
+}
+// a draw of the lit 3D world with the lamps on (draw() sends it here): the lamp programs
+void drawLamp(const void* verts, bool model, bool ground, SceGxmPrimitiveType prim, const uint32_t* idx, unsigned n,
+              const M4& mvp, const M4& mv, bool fog) {
+    float L[2][2][4], up[4];
+    lampsEye(L, up);
+    const LampFrag& lf = ground ? lfGround : ((curOpaque || curGxmTex == &whiteTex) ? lfOpaqueND : lfOpaque);
+    sceGxmSetVertexProgram(ctx, ground ? vpGroundL : (model ? vpModelL : vpWorldL));
+    sceGxmSetFragmentProgram(ctx, lf.fp);
+    sceGxmSetFragmentTexture(ctx, ground ? gTexUnit : 0, curGxmTex ? curGxmTex : &whiteTex);
+    if (ground) sceGxmSetFragmentTexture(ctx, gDetUnit, &detTex);
+    void* vb = nullptr;
+    sceGxmReserveVertexDefaultUniformBuffer(ctx, &vb);
+    sceGxmSetUniformDataF(vb, ground ? glMvp : wlMvp, 0, 16, mvp.m);
+    sceGxmSetUniformDataF(vb, ground ? glMv : wlMv, 0, 16, mv.m);
+    const float k = model ? 1.0f / 32768.0f : 1.0f;
+    bool fogNow = fog && fogWanted;
+    float prm[4] = {k, k, fogNow ? fogEnd : 1e20f, fogNow ? fogInv : 1.0f};
+    sceGxmSetUniformDataF(vb, ground ? glPrm : wlPrm, 0, 4, prm);
+    if (ground) {
+        float det[4] = {groundOff[0], groundOff[1], 1.0f / DET_TILE, 1.0f / DET_FADE};
+        sceGxmSetUniformDataF(vb, glDet, 0, 4, det);
+    }
+    void* fb = nullptr;
+    sceGxmReserveFragmentDefaultUniformBuffer(ctx, &fb);
+    sceGxmSetUniformDataF(fb, lf.fog, 0, 4, fogCol);
+    sceGxmSetUniformDataF(fb, lf.grade, 0, 4, GRADE);
+    if (ground) sceGxmSetUniformDataF(fb, lf.mask, 0, 4, DET_MASK[surfNow]);
+    sceGxmSetUniformDataF(fb, lf.u[0], 0, 4, litTint);
+    sceGxmSetUniformDataF(fb, lf.u[1], 0, 4, L[0][0]); sceGxmSetUniformDataF(fb, lf.u[2], 0, 4, L[0][1]);
+    sceGxmSetUniformDataF(fb, lf.u[3], 0, 4, L[1][0]); sceGxmSetUniformDataF(fb, lf.u[4], 0, 4, L[1][1]);
+    sceGxmSetUniformDataF(fb, lf.u[5], 0, 4, up);
+    sceGxmSetVertexStream(ctx, 0, verts);
+    sceGxmDraw(ctx, prim, SCE_GXM_INDEX_FORMAT_U32, idx ? idx : linearIdx, n);
+}
+
 // one draw: vertices the GPU can read, the matrices, then the state above
 void draw(const void* verts, bool model, SceGxmPrimitiveType prim, const uint32_t* idx, unsigned n,
           const M4& mvp, const M4& mv, SceGxmFragmentProgram* fp = nullptr, bool fog = true) {
@@ -810,6 +1009,8 @@ void draw(const void* verts, bool model, SceGxmPrimitiveType prim, const uint32_
     // (EMR HD) the ground with its close-up detail: an opaque, textured world draw while a surface is set
     bool ground = groundReady && surfNow > 0 && surfNow < 5 && !model && !fp && !in2D && !blendOn && curOpaque &&
                   curGxmTex && curGxmTex != &whiteTex;
+    // the headlights: the lit 3D world (not blended, not a clear) with the lamp programs
+    if (!fp && lampsOn() && litOn && !in2D && !blendOn) { drawLamp(verts, model, ground, prim, idx, n, mvp, mv, fog); return; }
     sceGxmSetVertexProgram(ctx, ground ? vpGround : (model ? vpModel : vpWorld));
     if (ground) fp = fpGround;
     if (!fp) {
@@ -989,6 +1190,115 @@ static void startGround() {
     sys::log("gpu: ground detail on (texture units %u, %u)\n", gTexUnit, gDetUnit);
 }
 
+// the headlights' programs (see LAMP_FN). Every step is checked and said in log.txt; anything missing and
+// lampsReady stays false: the night is the old overlay and the painted beam, as before
+static bool lampFrag(const SceGxmProgram* f, const SceGxmProgram* v, LampFrag& out, bool ground, const char* what) {
+    SceGxmShaderPatcherId id;
+    if (!f || sceGxmShaderPatcherRegisterProgram(patcher, f, &id) < 0) { sys::log("gpu: lamps: %s did not compile\n", what); return false; }
+    out.fog = sceGxmProgramFindParameterByName(f, "uFog");
+    out.grade = sceGxmProgramFindParameterByName(f, "uGrade");
+    if (ground) out.mask = sceGxmProgramFindParameterByName(f, "uMask");
+    for (int k = 0; k < 6; k++) out.u[k] = sceGxmProgramFindParameterByName(f, LAMP_U[k]);
+    bool ok = out.fog && out.grade && (!ground || out.mask);
+    for (int k = 0; k < 6; k++) ok = ok && out.u[k];
+    if (!ok) { sys::log("gpu: lamps: %s has missing parameters\n", what); return false; }
+    if (sceGxmShaderPatcherCreateFragmentProgram(patcher, id, SCE_GXM_OUTPUT_REGISTER_FORMAT_UCHAR4, SCE_GXM_MULTISAMPLE_2X, nullptr, v, &out.fp) < 0) {
+        sys::log("gpu: lamps: %s could not be made\n", what); return false;
+    }
+    return true;
+}
+static void startLamps() {
+    std::string fn = LAMP_FN;
+    const SceGxmProgram* vL = compile(LAMP_VERT_SRC, true);
+    std::string wf = fn + LAMP_FRAG_BODY;
+    const SceGxmProgram* fL = compile(wf.c_str(), false);
+    const SceGxmProgram* fLND = compile(noDiscard(wf.c_str()).c_str(), false);
+    sys::log("gpu: lamps: world programs %s %s %s\n", vL ? "ok" : "FAILED", fL ? "ok" : "FAILED", fLND ? "ok" : "FAILED");
+    if (!vL || !fL || !fLND) return;
+    SceGxmShaderPatcherId vId;
+    if (sceGxmShaderPatcherRegisterProgram(patcher, vL, &vId) < 0) { sys::log("gpu: lamps: world vertex program refused\n"); return; }
+    const SceGxmProgramParameter* aPos = sceGxmProgramFindParameterByName(vL, "aPos");
+    const SceGxmProgramParameter* aCol = sceGxmProgramFindParameterByName(vL, "aCol");
+    const SceGxmProgramParameter* aUv = sceGxmProgramFindParameterByName(vL, "aUv");
+    wlMvp = sceGxmProgramFindParameterByName(vL, "uMvp"); wlMv = sceGxmProgramFindParameterByName(vL, "uMv"); wlPrm = sceGxmProgramFindParameterByName(vL, "uPrm");
+    if (!aPos || !aCol || !aUv || !wlMvp || !wlMv || !wlPrm) { sys::log("gpu: lamps: world vertex parameters missing\n"); return; }
+    auto reg = [](const SceGxmProgramParameter* p) { return (uint16_t)sceGxmProgramParameterGetResourceIndex(p); };
+    {   // WorldVertex, as vpWorld
+        SceGxmVertexAttribute at[3];
+        at[0].streamIndex = 0; at[0].offset = 12; at[0].format = SCE_GXM_ATTRIBUTE_FORMAT_F32; at[0].componentCount = 3; at[0].regIndex = reg(aPos);
+        at[1].streamIndex = 0; at[1].offset = 8; at[1].format = SCE_GXM_ATTRIBUTE_FORMAT_U8N; at[1].componentCount = 4; at[1].regIndex = reg(aCol);
+        at[2].streamIndex = 0; at[2].offset = 0; at[2].format = SCE_GXM_ATTRIBUTE_FORMAT_F32; at[2].componentCount = 2; at[2].regIndex = reg(aUv);
+        SceGxmVertexStream st; st.stride = sizeof(WorldVertex); st.indexSource = SCE_GXM_INDEX_SOURCE_INDEX_32BIT;
+        if (sceGxmShaderPatcherCreateVertexProgram(patcher, vId, at, 3, &st, 1, &vpWorldL) < 0) { sys::log("gpu: lamps: world vertex program could not be made\n"); return; }
+    }
+    {   // ModelVertex, as vpModel
+        SceGxmVertexAttribute at[3];
+        at[0].streamIndex = 0; at[0].offset = 8; at[0].format = SCE_GXM_ATTRIBUTE_FORMAT_S16; at[0].componentCount = 3; at[0].regIndex = reg(aPos);
+        at[1].streamIndex = 0; at[1].offset = 4; at[1].format = SCE_GXM_ATTRIBUTE_FORMAT_U8N; at[1].componentCount = 4; at[1].regIndex = reg(aCol);
+        at[2].streamIndex = 0; at[2].offset = 0; at[2].format = SCE_GXM_ATTRIBUTE_FORMAT_U16; at[2].componentCount = 2; at[2].regIndex = reg(aUv);
+        SceGxmVertexStream st; st.stride = sizeof(ModelVertex); st.indexSource = SCE_GXM_INDEX_SOURCE_INDEX_32BIT;
+        if (sceGxmShaderPatcherCreateVertexProgram(patcher, vId, at, 3, &st, 1, &vpModelL) < 0) { sys::log("gpu: lamps: model vertex program could not be made\n"); return; }
+    }
+    if (!lampFrag(fL, vL, lfOpaque, false, "world") || !lampFrag(fLND, vL, lfOpaqueND, false, "world (no discard)")) return;
+    // the ground (only with the ground's own pair: without it the ground draws with the world's)
+    if (groundReady) {
+        const SceGxmProgram* gv = compile(GLAMP_VERT_SRC, true);
+        std::string gfs = fn + GLAMP_FRAG_BODY;
+        const SceGxmProgram* gf = compile(gfs.c_str(), false);
+        sys::log("gpu: lamps: ground programs %s %s\n", gv ? "ok" : "FAILED", gf ? "ok" : "FAILED");
+        SceGxmShaderPatcherId gId;
+        if (!gv || !gf || sceGxmShaderPatcherRegisterProgram(patcher, gv, &gId) < 0) return;
+        const SceGxmProgramParameter* bPos = sceGxmProgramFindParameterByName(gv, "aPos");
+        const SceGxmProgramParameter* bCol = sceGxmProgramFindParameterByName(gv, "aCol");
+        const SceGxmProgramParameter* bUv = sceGxmProgramFindParameterByName(gv, "aUv");
+        glMvp = sceGxmProgramFindParameterByName(gv, "uMvp"); glMv = sceGxmProgramFindParameterByName(gv, "uMv");
+        glPrm = sceGxmProgramFindParameterByName(gv, "uPrm"); glDet = sceGxmProgramFindParameterByName(gv, "uDet");
+        if (!bPos || !bCol || !bUv || !glMvp || !glMv || !glPrm || !glDet) { sys::log("gpu: lamps: ground vertex parameters missing\n"); return; }
+        SceGxmVertexAttribute at[3];
+        at[0].streamIndex = 0; at[0].offset = 12; at[0].format = SCE_GXM_ATTRIBUTE_FORMAT_F32; at[0].componentCount = 3; at[0].regIndex = reg(bPos);
+        at[1].streamIndex = 0; at[1].offset = 8; at[1].format = SCE_GXM_ATTRIBUTE_FORMAT_U8N; at[1].componentCount = 4; at[1].regIndex = reg(bCol);
+        at[2].streamIndex = 0; at[2].offset = 0; at[2].format = SCE_GXM_ATTRIBUTE_FORMAT_F32; at[2].componentCount = 2; at[2].regIndex = reg(bUv);
+        SceGxmVertexStream st; st.stride = sizeof(WorldVertex); st.indexSource = SCE_GXM_INDEX_SOURCE_INDEX_32BIT;
+        if (sceGxmShaderPatcherCreateVertexProgram(patcher, gId, at, 3, &st, 1, &vpGroundL) < 0) { sys::log("gpu: lamps: ground vertex program could not be made\n"); return; }
+        if (!lampFrag(gf, gv, lfGround, true, "ground")) return;
+        // (the ground's two textures sit on the same units as in its own pair: checked)
+        const SceGxmProgramParameter* sTex = sceGxmProgramFindParameterByName(gf, "uTex");
+        const SceGxmProgramParameter* sDet = sceGxmProgramFindParameterByName(gf, "uDetTex");
+        if (!sTex || !sDet || sceGxmProgramParameterGetResourceIndex(sTex) != gTexUnit || sceGxmProgramParameterGetResourceIndex(sDet) != gDetUnit) {
+            sys::log("gpu: lamps: ground texture units differ\n"); return;
+        }
+    }
+    // the cars (only with the lit pair): its fragment program with the lamps added to the light
+    if (meshReady) {
+        std::string lit = LIT_FRAG_SRC;
+        const char* A = "uniform float4 uMat) : COLOR";
+        const char* B = "float3 diff = lin(c.rgb) * (lin(amb) * 2.2f + lin(uSunCol.rgb) * d * 1.6f) * 0.62f;";
+        size_t a = lit.find(A), b = lit.find(B);
+        if (a == std::string::npos || b == std::string::npos) { sys::log("gpu: lamps: the car program changed shape\n"); return; }
+        lit.replace(b, strlen(B), "float3 lamp = lampOne(vP, N, 0.15f, uLampP0, uLampD0, uUp.xyz) + lampOne(vP, N, 0.15f, uLampP1, uLampD1, uUp.xyz);\n"
+                                  "    float3 diff = lin(c.rgb) * (lin(amb) * 2.2f + lin(uSunCol.rgb) * d * 1.6f + lamp * 1.6f) * 0.62f;");
+        lit.replace(a, strlen(A), "uniform float4 uMat, uniform float4 uLampP0, uniform float4 uLampD0, uniform float4 uLampP1, uniform float4 uLampD1, uniform float4 uUp) : COLOR");
+        lit = fn + lit;
+        const SceGxmProgram* lf = compile(lit.c_str(), false);
+        const SceGxmProgram* lfND = compile(noDiscard(lit.c_str()).c_str(), false);
+        sys::log("gpu: lamps: car programs %s %s\n", lf ? "ok" : "FAILED", lfND ? "ok" : "FAILED");
+        static const char* FN[7] = {"uFog", "uSun", "uSunCol", "uSky", "uGround", "uZenith", "uMat"};
+        for (int v = 0; v < 2; v++) {
+            const SceGxmProgram* f = v ? lfND : lf;
+            SceGxmShaderPatcherId id;
+            if (!f || sceGxmShaderPatcherRegisterProgram(patcher, f, &id) < 0) return;
+            bool ok = true;
+            for (int k = 0; k < 7; k++) { lfLitU[v][k] = sceGxmProgramFindParameterByName(f, FN[k]); ok = ok && lfLitU[v][k]; }
+            LampFrag& o = v ? lfLitND : lfLit;
+            for (int k = 1; k < 6; k++) { o.u[k] = sceGxmProgramFindParameterByName(f, LAMP_U[k]); ok = ok && o.u[k]; }
+            if (!ok) { sys::log("gpu: lamps: car program parameters missing\n"); return; }
+            if (sceGxmShaderPatcherCreateFragmentProgram(patcher, id, SCE_GXM_OUTPUT_REGISTER_FORMAT_UCHAR4, SCE_GXM_MULTISAMPLE_2X, nullptr, vLitProg, &o.fp) < 0) return;
+        }
+    }
+    lampsReady = true;
+    sys::log("gpu: lamps: ready (world%s%s)\n", groundReady ? ", ground" : "", meshReady ? ", cars" : "");
+}
+
 bool startGpu() {
     SceGxmInitializeParams ip;
     memset(&ip, 0, sizeof ip);
@@ -1126,6 +1436,7 @@ bool startGpu() {
         bool ok = sceGxmShaderPatcherRegisterProgram(patcher, vLitProg, &lv) >= 0 && sceGxmShaderPatcherRegisterProgram(patcher, fLitProg, &lf) >= 0
                && sceGxmShaderPatcherRegisterProgram(patcher, fLitND, &lfND) >= 0;
         if (ok) {
+            litVid = lv;
             bPos = sceGxmProgramFindParameterByName(vLitProg, "aPos"); bNrm = sceGxmProgramFindParameterByName(vLitProg, "aNrm");
             bCol = sceGxmProgramFindParameterByName(vLitProg, "aCol"); bUv = sceGxmProgramFindParameterByName(vLitProg, "aUv");
             lMvp = sceGxmProgramFindParameterByName(vLitProg, "uMvp"); lMv = sceGxmProgramFindParameterByName(vLitProg, "uMv");
@@ -1189,6 +1500,7 @@ bool startGpu() {
     sceGxmTextureInitLinear(&whiteTex, white, SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR, 1, 1, 1);
     curGxmTex = &whiteTex;
     startGround();                                       // (EMR HD: optional, see GROUND_VERT_SRC)
+    startLamps();                                        // (optional, see LAMP_FN)
 
     notifyAddr = sceGxmGetNotificationRegion();
     *notifyAddr = 0;
@@ -1393,15 +1705,28 @@ void setLighting(const Lighting& l) {
     litSun[0] = l.sun.x / n; litSun[1] = l.sun.y / n; litSun[2] = l.sun.z / n;
     for (int i = 0; i < 3; i++) { litSunCol[i] = l.sunCol[i]; litSky[i] = l.sky[i]; litGround[i] = l.ground[i]; litZenith[i] = l.zenith[i]; }
     // EMR HD: the circuit's colours were baked for a high sun; follow the time of day, softened so dusk and
-    // the rain stay readable (the night itself is still drawNight's overlay)
+    // the rain stay readable. With the headlights (realLight) the night is in the light too: the day's tint
+    // times the share the night leaves (ambientKeep); without them the night is drawNight's overlay
+    float keep = realLight() ? (l.ambientKeep > 0.01f ? l.ambientKeep : 0.01f) : 1.0f;
     for (int i = 0; i < 3; i++) {
-        float raw = l.worldA[i] + l.worldB[i];
+        float raw = (l.worldA[i] + l.worldB[i]) / keep;      // (what the day part would be)
         float t = 0.45f + 0.55f * raw;
-        litTint[i] = t < 0.45f ? 0.45f : (t > 1.15f ? 1.15f : t);
+        t = t < 0.45f ? 0.45f : (t > 1.15f ? 1.15f : t);
+        litTint[i] = t * keep;
     }
+    // the lamps (camera-centred world), the first two: ours first (Renderer::setLamps)
+    lampsN = l.lamps < 2 ? l.lamps : 2;
+    for (int i = 0; i < 2; i++)
+        for (int j = 0; j < 3; j++) {
+            lampW[i][0][j] = i < lampsN ? l.lampPos[i][j] : 0;
+            lampW[i][1][j] = i < lampsN ? l.lampDir[i][j] : (j == 0 ? 1.0f : 0.0f);
+        }
+    for (int i = 0; i < 2; i++) { lampW[i][0][3] = 0; lampW[i][1][3] = i < lampsN ? l.lampK[i] : 0; }
 }
 void setLit(bool on) { litOn = on; }
-bool realLight() { return false; }        // (the night: drawNight's overlay and the beams)
+// the headlights' programs are there (they compiled) and Settings > Headlights is on
+bool realLight() { return lampsReady && lampsWanted; }
+void setRealLight(bool want) { lampsWanted = want; }
 void setEye(const V3& e) { eyeW[0] = e.x; eyeW[1] = e.y; eyeW[2] = e.z; }
 void setSurface(int kind) { surfNow = kind; }
 bool pcGlass() { return false; }
@@ -1468,9 +1793,10 @@ void drawMesh(int mesh, int tex, int first, int count, const M4& model) {
     const GTexRGBA* gt = tex > 0 && tex <= (int)gTexRGBA.size() ? gTexRGBA[tex - 1] : nullptr;
     const SceGxmTexture* t = gt ? &gt->tex : &whiteTex;
     const int v = (!blendOn && (!gt || gt->opaque)) ? 1 : 0;      // (opaque: the program without the discard)
+    const bool lamp = lampsOn() && !blendOn;                      // the headlights on the cars (not the glass)
     M4 mv = viewM * model, mvp = projM * mv;
     sceGxmSetVertexProgram(ctx, vpMesh);
-    sceGxmSetFragmentProgram(ctx, blendOn ? fpLitBlend : (v ? fpLitND : fpLit));
+    sceGxmSetFragmentProgram(ctx, lamp ? (v ? lfLitND.fp : lfLit.fp) : (blendOn ? fpLitBlend : (v ? fpLitND : fpLit)));
     sceGxmSetFragmentTexture(ctx, 0, t);
     void* vb = nullptr;
     sceGxmReserveVertexDefaultUniformBuffer(ctx, &vb);
@@ -1482,6 +1808,16 @@ void drawMesh(int mesh, int tex, int first, int count, const M4& model) {
     void* fb = nullptr;
     sceGxmReserveFragmentDefaultUniformBuffer(ctx, &fb);
     const float* vals[7] = {fogCol, litSun, litSunCol, litSky, litGround, litZenith, litMat};
+    if (lamp) {   // (the cars' program works in the camera-centred world: the lamps as given, up is up)
+        const LampFrag& o = v ? lfLitND : lfLit;
+        for (int k = 0; k < 7; k++) sceGxmSetUniformDataF(fb, lfLitU[v][k], 0, 4, vals[k]);
+        float d0[4] = {lampW[0][1][0], lampW[0][1][1], lampW[0][1][2], lampsN > 0 ? lampW[0][1][3] : 0};
+        float d1[4] = {lampW[1][1][0], lampW[1][1][1], lampW[1][1][2], lampsN > 1 ? lampW[1][1][3] : 0};
+        const float upW[4] = {0, 0, 1, 0};
+        sceGxmSetUniformDataF(fb, o.u[1], 0, 4, lampW[0][0]); sceGxmSetUniformDataF(fb, o.u[2], 0, 4, d0);
+        sceGxmSetUniformDataF(fb, o.u[3], 0, 4, lampW[1][0]); sceGxmSetUniformDataF(fb, o.u[4], 0, 4, d1);
+        sceGxmSetUniformDataF(fb, o.u[5], 0, 4, upW);
+    } else
     for (int k = 0; k < 7; k++) sceGxmSetUniformDataF(fb, lFrag[v][k], 0, 4, vals[k]);
     sceGxmSetVertexStream(ctx, 0, m.verts);
     sceGxmDraw(ctx, SCE_GXM_PRIMITIVE_TRIANGLES, SCE_GXM_INDEX_FORMAT_U32, m.idx + first, (unsigned)count);
@@ -1763,6 +2099,7 @@ void log(const char* fmt, ...) {
 // ---------------------------------------------------------------- main
 static Game game;
 int main(int, char**) {
+    dlog::keepPrevious();            // (the last run's log, kept as log_prev.txt: a crash's log survives the restart)
     remove("log.txt");               // (before starting up, so the start-up's own notes stay in the new log)
     sys::init();
     if (!game.init()) sys::log("DATA folder missing or incomplete\n");

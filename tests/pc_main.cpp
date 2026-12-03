@@ -12,6 +12,7 @@
 // race times, writes 8 s of the engine mix to race_audio.wav and prints the lap times.
 #include "../src/game.h"
 #include "../src/savebak.h"
+#include "../src/dlog.h"
 #include "../src/setups.h"
 #include "../src/endian.h"
 #include "../src/png.h"
@@ -28,7 +29,7 @@ namespace perfstat { extern long calls, verts, arena, arenaMiss; }
 #else
 namespace perfstat { static long calls = 0, verts = 0, arena = 0, arenaMiss = 0; }
 #endif
-namespace pc { extern Pad pad; extern audio::MixFn mixFn; extern long trisDrawn, drawCalls, vertsSent; void saveShot(const char*); }
+namespace pc { extern Pad pad; extern audio::MixFn mixFn; extern long trisDrawn, drawCalls, vertsSent; void saveShot(const char*); extern const char* logFile; }
 
 extern long statVerts[6];
 static void shot(Game& g, const std::string& path, float dt = 1.0f / 60) {
@@ -236,7 +237,7 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 8; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_settings");
         g.sel = OC_SOUND;
         press(g, &Pad::cross);                     // (the Sound page on the real screen)
-        { int ids[12]; int n = g.optRows(ids); for (int i = 0; i < n; i++) if (ids[i] == 27) g.sel = i; }
+        { int ids[16]; int n = g.optRows(ids); for (int i = 0; i < n; i++) if (ids[i] == 27) g.sel = i; }
         press(g, &Pad::cross);                     // (Music)
         for (int i = 0; i < 8; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_music");
         g.screen = SCR_HQ; g.walkMenus = true; g.hqMenu = false;   // (back to the room after the settings)
@@ -393,7 +394,7 @@ int main(int argc, char** argv) {
         check(g.screen == SCR_OPTIONS, "and comes back");
         g.sel = OC_SOUND;
         frame(&Pad::cross);                       // (the Sound page)
-        { int ids[12]; int n = g.optRows(ids); for (int i = 0; i < n; i++) if (ids[i] == 27) g.sel = i; }
+        { int ids[16]; int n = g.optRows(ids); for (int i = 0; i < n; i++) if (ids[i] == 27) g.sel = i; }
         frame(&Pad::cross);
         check(g.screen == SCR_MUSIC, "Music opens from the headquarters");
         frame(&Pad::circle);                      // (back to the Sound page)
@@ -1675,7 +1676,7 @@ int main(int argc, char** argv) {
         auto check = [&](bool c, const char* what) { printf("  %s %s\n", c ? "ok  " : "FAIL", what); if (!c) bad++; };
         Pad z{};
         g.screen = SCR_TITLE; g.optionsFrom = SCR_TITLE; g.screen = SCR_OPTIONS; g.optCat = OC_SOUND; g.sel = 0;
-        int ids[12]; int n = g.optRows(ids), mrow = -1, hrow = -1;
+        int ids[16]; int n = g.optRows(ids), mrow = -1, hrow = -1;
         for (int k = 0; k < n; k++) if (ids[k] == 27) mrow = k;
         check(mrow >= 0, "Sound has a Music row");
         g.sel = mrow; press(g, &Pad::cross);
@@ -4193,6 +4194,89 @@ int main(int argc, char** argv) {
         if (g.race.player().driver == drvBefore || g.race.player().driver == 0 || !g.race.managing() || g.mgrCam != 0) bad++;
         shot(g, out + "/team_wall.ppm", 0);
         printf("teamswap: %s\n", bad ? "FAILED" : "ok");
+        return bad ? 1 : 0;
+    }
+    if (mode == "debuglog") {
+        // debuglog x: Settings > Display > Debug log. On: log.txt gets the session (where, the lighting) and a
+        // frame-rate line every 10 s; the last run's log is kept as log_prev.txt; the three new settings
+        // (headlights, cars shown, debug log) are kept in settings.cfg
+        int bad = 0;
+        auto check = [&](bool okc, const char* what) { printf("debuglog: %s %s\n", okc ? "ok  " : "FAIL", what); if (!okc) bad++; };
+        Config keep = cfg;
+        auto count = [&](const char* path, const char* what) {
+            FILE* f = fopen(path, "rb"); if (!f) return -1;
+            char line[1024]; int n = 0;
+            while (fgets(line, sizeof line, f)) if (strstr(line, what)) n++;
+            fclose(f); return n;
+        };
+        { FILE* f = fopen("log.txt", "wb"); if (f) { fputs("an old run's line\n", f); fclose(f); } }
+        dlog::keepPrevious(); remove("log.txt");
+        check(count("log_prev.txt", "an old run's line") == 1, "the last run's log kept as log_prev.txt");
+#ifndef EMR_HEADLESS
+        pc::logFile = "log.txt";                  // (the test build's log goes to the console; here to the file too)
+#endif
+        cfg.debugLog = false;
+        dlog::note("not written");
+        check(count("log.txt", "not written") <= 0, "off: nothing written");
+        cfg.debugLog = true;
+        for (int t = 0; t < TRACK_COUNT; t++) if (!strcmp(TRACKS[t].id, "lemans")) g.set.track = t;
+        g.set.car = 4; g.set.opponents = 5; g.set.raceMin = 30; g.set.weather = WX_DRY; g.set.weekend = false;
+        g.mgrMode = false; g.aiDrivesPlayer = true;
+        g.startRace();
+        { Pad z{}; for (int i = 0; i < 30 * 12; i++) g.frame(1.0f / 30, z); }
+        int ses = count("log.txt", "session race at lemans"), st = count("log.txt", "settings: headlights"), fps = count("log.txt", "] fps ");
+        printf("debuglog: %d session lines, %d settings lines, %d frame-rate lines\n", ses, st, fps);
+        check(ses == 1 && st == 1, "the session and its lighting settings in the log");
+        check(fps >= 1, "a frame-rate line every 10 s");
+        g.leaveRace();
+        cfg.lamps = false; cfg.carsShown = 7; cfg.debugLog = true; cfg.save();
+        cfg.lamps = true; cfg.carsShown = 0; cfg.debugLog = false; cfg.load();
+        check(!cfg.lamps && cfg.carsShown == 7 && cfg.debugLog, "headlights, cars shown and the debug log kept in settings.cfg");
+        cfg = keep; cfg.save();
+        if (getenv("EMR_KEEPLOG")) { FILE* a = fopen("log.txt", "rb"); FILE* b = fopen(getenv("EMR_KEEPLOG"), "wb"); char buf[4096]; size_t n;
+                                     if (a && b) while ((n = fread(buf, 1, sizeof buf, a)) > 0) fwrite(buf, 1, n, b); if (a) fclose(a); if (b) fclose(b); }
+        remove("log_prev.txt"); remove("log.txt");
+#ifndef EMR_HEADLESS
+        pc::logFile = nullptr;
+#endif
+        if (bad) printf("debuglog: FAIL (%d bad)\n", bad); else printf("debuglog: ok\n");
+        return bad ? 1 : 0;
+    }
+    if (mode == "carsshown") {
+        // carsshown <outdir|x>: Settings > Display > Cars shown. A 20-car race seen from behind ours: at 6 only
+        // the nearest 6 (ours one of them) are drawn, at All every one in view; the far ones pop in as they
+        // come near
+        std::string out = argv[2]; bool shots = out != "x";
+        int bad = 0;
+        auto check = [&](bool okc, const char* what) { printf("carsshown: %s %s\n", okc ? "ok  " : "FAIL", what); if (!okc) bad++; };
+        Config keep = cfg;
+        for (int t = 0; t < TRACK_COUNT; t++) if (!strcmp(TRACKS[t].id, "imola")) g.set.track = t;
+        g.set.car = 4; g.set.opponents = 19; g.set.raceMin = 30; g.set.weather = WX_DRY; g.set.weekend = false;
+        g.mgrMode = false; g.aiDrivesPlayer = true;
+        g.startRace();
+        for (float simT = 0; simT < 8; simT += 1.0f / 30) { Pad z{}; g.step(1.0f / 30, z); }   // (on the grid / just away: the field all around)
+        g.cam = CAM_FAR; g.R.camInit = false;
+        auto view = [&](int lim) { cfg.carsShown = lim; Pad z{}; for (int i = 0; i < 4; i++) g.frame(1.0f / 60, z); return g.R.viewCars; };
+        int all = view(0);
+        if (shots) pc::saveShot((out + "/carsshown_all.ppm").c_str());
+        int six = view(6);
+        if (shots) pc::saveShot((out + "/carsshown_6.ppm").c_str());
+        int twelve = view(12);
+        bool ours = g.R.carShown(g.race, g.race.player());
+        int shownAt6 = 0; view(6); for (char v : g.R.carVis) shownAt6 += v;
+        printf("carsshown: %d cars; drawn: All %d, nearest 12 -> %d, nearest 6 -> %d (marked %d)\n", (int)g.race.cars.size(), all, twelve, six, shownAt6);
+        check(shownAt6 == 6 && six <= 6, "Nearest 6: no more than six cars drawn");
+        check(twelve <= 12 && twelve >= six, "Nearest 12: up to twelve");
+        check(all > 6, "All: more than six in view at the start");
+        check(ours && g.R.carShown(g.race, g.race.player()), "ours is always one of them");
+        g.leaveRace();
+        if (shots) {   // the Display settings with the three new rows, on Cars shown
+            g.screen = SCR_OPTIONS; g.optionsFrom = SCR_TITLE; g.optCat = OC_DISPLAY;
+            int ids[16]; int n = g.optRows(ids); for (int i = 0; i < n; i++) if (ids[i] == 31) g.sel = i;
+            Pad z{}; g.frame(1.0f / 30, z); pc::saveShot((out + "/carsshown_settings.ppm").c_str());
+        }
+        cfg = keep;
+        if (bad) printf("carsshown: FAIL (%d bad)\n", bad); else printf("carsshown: ok\n");
         return bad ? 1 : 0;
     }
     if (mode == "nightlight") {

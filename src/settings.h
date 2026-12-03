@@ -42,6 +42,13 @@ struct Config {
     HudElem hud[HUD_COUNT];
     bool hudGrid = true;     // Customise HUD: moves snap to an 8-pixel grid
     bool captions = false;   // Settings > Sound: every voice line's words on the screen (Game::caption)
+    bool lamps = true;       // Settings > Display > Headlights: real lights (gfx::setRealLight); off: the old night overlay
+#ifdef PLATFORM_DESKTOP
+    int carsShown = 12;      // Settings > Display > Cars shown: the nearest this many (0: all); the rest pop in
+#else
+    int carsShown = 10;
+#endif
+    bool debugLog = false;   // Settings > Display > Debug log: log.txt notes the frame rate, the lighting and each session
     int steps = 7;           // Settings > Sound > Footsteps: the footsteps on foot and the stairs' steps, 0..10 (7: as made)
     bool hudOn(int id) const { return id == HUD_MIRROR ? mirror : (hud[id].on < 0 ? hudDefaultOn(id) : hud[id].on != 0); }
     void resetHud() { for (HudElem& e : hud) e = HudElem(); mirror = true; }

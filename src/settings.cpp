@@ -48,6 +48,7 @@ void Config::setPreset(int p) {
 }
 
 void Config::apply(int autoLevel) const {
+    gfx::setRealLight(lamps);
     sound::setMaster(master / 10.0f * 1.1f);
     sound::setVolumes(music / 10.0f, engine / 10.0f, effects / 10.0f, radio / 10.0f);
 #ifdef PLATFORM_DESKTOP
@@ -103,6 +104,7 @@ void Config::save() const {
     fprintf(f, "\nhudgrid %d\nmusicoff %s\n", (int)hudGrid, sound::musicOffList());
     fprintf(f, "captions %d\n", (int)captions);
     fprintf(f, "steps %d\n", steps);
+    fprintf(f, "lamps %d\ncarsshown %d\ndebuglog %d\n", (int)lamps, carsShown, (int)debugLog);
     for (int k = 0; k < HUD_SLOTS; k++) {
         if (!slotSaved[k]) continue;
         fprintf(f, "hudslot %d %d %d", k, slotMirror[k], HUD_COUNT);
@@ -203,6 +205,12 @@ bool Config::loadFile(const char* path) {
     if (ok && fscanf(f, "\ncaptions %d", &cap) == 1) c.captions = cap != 0;   // (optional line: off in older files)
     int stp = 7;
     if (ok && fscanf(f, "\nsteps %d", &stp) == 1) c.steps = stp < 0 ? 0 : (stp > 10 ? 10 : stp);   // (optional line: 7 in older files)
+    {   // (optional lines) headlights, cars shown, the debug log: older files keep the defaults
+        int lm = 1, cs = c.carsShown, dl = 0;
+        if (ok && fscanf(f, "\nlamps %d\ncarsshown %d\ndebuglog %d", &lm, &cs, &dl) == 3) {
+            c.lamps = lm != 0; c.carsShown = cs == 0 ? 0 : (cs < 6 ? 6 : (cs > 12 ? 12 : cs)); c.debugLog = dl != 0;
+        }
+    }
     // the named HUD layouts that have been saved (optional lines, one each)
     for (int tries = 0; ok && tries < HUD_SLOTS; tries++) {
         int k = -1, mir = 1, n = 0;

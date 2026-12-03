@@ -2,6 +2,7 @@
 #include "records.h"
 #include "setups.h"
 #include "game.h"
+#include "dlog.h"
 #include "savebak.h"
 #include "clip.h"
 #include "png.h"
@@ -140,6 +141,15 @@ Session Game::sessionPrep(Session ses, RaceSettings& s, std::vector<int>& grid) 
 
 // the session is loaded: the ghost, the manager, into the garage or onto the grid
 void Game::sessionFinish(Session ses) {
+    {   // (Settings > Debug log) what this session is, and how it will be lit
+        static const char* SES[] = {"practice", "qualifying", "race"};
+        dlog::note("session %s at %s (%s), car %s, %d cars, weather %d, clock %02d:%02d, night %.2f, rain %.2f",
+                   (int)ses >= 0 && (int)ses < 3 ? SES[(int)ses] : "?", TRACKS[set.track].id, TRACKS[set.track].name, CARS[set.car].id,
+                   (int)race.cars.size(), (int)race.set.weather, (int)race.clockHour(), (int)(race.clockHour() * 60) % 60, race.nightLevel(), race.rain);
+        dlog::note("settings: headlights %s (real light %s), cars shown %d, preset %d, fps cap %s, draw distance %d, auto quality %s, high detail %s",
+                   cfg.lamps ? "on" : "off", gfx::realLight() ? "yes" : "no", cfg.carsShown, cfg.preset, cfg.fps ? "30" : "60",
+                   cfg.distance, cfg.autoQuality ? "on" : "off", gfx::highDetail() ? "yes" : "no");
+    }
     if (ttMode) {
         char gp[64]; ghostPath(gp, sizeof gp);
         // a ghost from before the records table: its lap goes in as the time trial record
@@ -376,7 +386,29 @@ static const char* screenName(int s) {
     return s >= 0 && s < (int)(sizeof N / sizeof N[0]) ? N[s] : "?";
 }
 
+// Settings > Debug log: every 10 s the frame rate (average and worst frame), the time updating and drawing,
+// the heap, where we are, the night and the headlights, how many cars are drawn; and each change of screen
+void Game::debugLogFrame(float dt, double updMs, double drawMs) {
+    if (!dlog::on()) { dlN = 0; dlT = 0; return; }
+    if ((int)screen != dlScreen) {
+        dlog::note("screen %s (%d)%s%s", screenName(screen), (int)screen, raceLoaded ? "  track " : "", raceLoaded ? TRACKS[race.set.track].id : "");
+        dlScreen = (int)screen;
+    }
+    dlUpd += updMs; dlDraw += drawMs; dlN++; dlT += dt;
+    if (dt > dlWorst) dlWorst = dt;
+    if (dlT < 10.0f || dlN <= 0) return;
+    char where[96] = "-";
+    if (raceLoaded) snprintf(where, sizeof where, "%s %02d:%02d night %.2f rain %.2f cam %d", TRACKS[race.set.track].id,
+                             (int)race.clockHour(), (int)(race.clockHour() * 60) % 60, race.nightLevel(), race.rain, cam);
+    dlog::note("fps %.1f (worst frame %.1f ms)  update %.2f ms  draw %.2f ms  heap %d KB  vram %d KB  %s  light %s, lamps %s  cars %d/%d drawn (setting %d)  auto %d",
+               dlN / dlT, dlWorst * 1000, dlUpd / dlN, dlDraw / dlN, sys::memUsedKB(), gfx::vramUsedKB(), where,
+               gfx::realLight() ? "real" : "classic", cfg.lamps ? "on" : "off", R.viewCars, raceLoaded ? (int)race.cars.size() : 0,
+               cfg.carsShown, autoLevel);
+    dlUpd = dlDraw = 0; dlN = 0; dlT = 0; dlWorst = 0;
+}
+
 void Game::perfFrame(float dt, double updMs, double drawMs) {
+    debugLogFrame(dt, updMs, drawMs);
     int mem = sys::memUsedKB();
     if (mem > scenePeak) scenePeak = mem;
     if (mem > memPeak) {
@@ -1888,7 +1920,7 @@ void Game::updateOptions(const Pad& p, int dx, int dy, bool ok, bool back) {
         }
         return;
     }
-    int ids[12]; int nRows = optRows(ids);
+    int ids[16]; int nRows = optRows(ids);
     sel = (sel + dy + nRows) % nRows;
     int id = ids[sel];
     if (back || (ok && id == 16)) { cfg.save(); sel = optCat; optCat = -1; return; }
@@ -1905,6 +1937,8 @@ void Game::updateOptions(const Pad& p, int dx, int dy, bool ok, bool back) {
     if ((dx || ok) && id == 22) { cfg.lookApex = !cfg.lookApex; cfg.save(); return; }
     if ((dx || ok) && id == 23) { cfg.rumble = !cfg.rumble; cfg.save(); return; }
     if ((dx || ok) && id == 24) { cfg.proximity = !cfg.proximity; cfg.save(); return; }
+    if (ok && !dx && id == 30) { cfg.lamps = !cfg.lamps; cfg.apply(autoLevel); cfg.save(); return; }
+    if (ok && !dx && id == 32) { cfg.debugLog = !cfg.debugLog; dlog::note("debug log %s", cfg.debugLog ? "on" : "off"); cfg.save(); return; }
     if (dx) {
         auto step = [&](int& v, int lo, int hi) { v += dx; if (v < lo) v = lo; if (v > hi) v = hi; };
         bool custom = false;
@@ -1928,6 +1962,14 @@ void Game::updateOptions(const Pad& p, int dx, int dy, bool ok, bool back) {
             case 9: cfg.scenery = !cfg.scenery; custom = true; break;
             case 10: cfg.effects3d = !cfg.effects3d; custom = true; break;
             case 11: cfg.showFps = !cfg.showFps; break;
+            case 30: cfg.lamps = !cfg.lamps; break;            // (apply() below hands it to the renderer)
+            case 31: {                                       // All, then the nearest 12 .. 6
+                static const int CS[8] = {0, 12, 11, 10, 9, 8, 7, 6};
+                int k = 0; for (int i = 0; i < 8; i++) if (CS[i] == cfg.carsShown) k = i;
+                cfg.carsShown = CS[(k + dx + 8) % 8];
+                break;
+            }
+            case 32: cfg.debugLog = !cfg.debugLog; dlog::note("debug log %s", cfg.debugLog ? "on" : "off"); break;
             case 12: cfg.autoQuality = !cfg.autoQuality; if (!cfg.autoQuality) autoLevel = 0; break;
             case 14: cfg.pitCam ^= 1; break;
             case 25: step(cfg.trackMusic, 0, 10); break;     // Off, then the PA's level 1..10
@@ -1953,7 +1995,7 @@ void Game::updateMusic(const Pad& p, int dy, bool ok, bool back) {
     int n = sound::musicCount();
     if (back || pressed(p, &Pad::start)) {
         cfg.save(); screen = SCR_OPTIONS;
-        int ids[12]; int nr = optRows(ids); for (int k = 0; k < nr; k++) if (ids[k] == 27) sel = k;
+        int ids[16]; int nr = optRows(ids); for (int k = 0; k < nr; k++) if (ids[k] == 27) sel = k;
         return;
     }
     if (n <= 0) return;
@@ -1976,7 +2018,7 @@ void Game::updateMusic(const Pad& p, int dy, bool ok, bool back) {
 int Game::optRows(int* ids) const {
     int n = 0;
     if (optCat == OC_SOUND) { for (int i = 0; i <= 4; i++) ids[n++] = i; ids[n++] = 29; ids[n++] = 27; ids[n++] = 25; ids[n++] = 20; ids[n++] = 28; }
-    if (optCat == OC_DISPLAY) for (int i = 5; i <= 12; i++) ids[n++] = i;
+    if (optCat == OC_DISPLAY) { for (int i = 5; i <= 12; i++) ids[n++] = i; ids[n++] = 30; ids[n++] = 31; ids[n++] = 32; }
     if (optCat == OC_CAMERA) { ids[n++] = 13; ids[n++] = 14; ids[n++] = 22; ids[n++] = 23; ids[n++] = 26; ids[n++] = 21; ids[n++] = 24; ids[n++] = 17; ids[n++] = 18; if (gfx::highDetail()) ids[n++] = 19; }
     ids[n++] = 16;   // Back
     return n;

@@ -783,6 +783,7 @@ void Race::physics(Car& c, float dt) {
         // the tank is sized to the race (Race::start); a little more on the Attack map
         if (real.on(real.fuel)) c.fuel = fmaxf(0, c.fuel - ds / (tankKmOf(c) * 1000) * consumeScale * (0.6f + 0.4f * c.throttle) * MAP_FUEL[map] / 0.95f);
         c.stint += dt * consumeScale;          // driving time: same clock as fuel and tyres (a tank ~65 min)
+        c.sinceStop += dt * consumeScale;      // (and since the last stop: the pit wall's stint timer)
     }
 
     // ---- ground contact (Realism): hammering the kerbs and the gravel knocks the floor and suspension

@@ -1688,8 +1688,16 @@ void Game::drawPitWall(const Camera& cam) {
         y += 12;
         { char nm[24]; Race::driverName(c, c.driver, nm, sizeof nm); const Driver& d = c.drv[c.driver];
           P.text(4, y, nm, W, 0.62f); bar(84, y + 3, 40, d.fatigue, d.fatigue < 0.45f ? RGBA(80, 220, 90) : (d.fatigue < 0.7f ? RGBA(250, 200, 40) : RGBA(250, 60, 40)));
-          snprintf(b, sizeof b, "%d:%02d", (int)c.stint / 3600, ((int)c.stint / 60) % 60);
+          // the driver's time in the car against the stint limit (orange in its last half hour)
+          snprintf(b, sizeof b, "%d:%02d/%dh", (int)c.stint / 3600, ((int)c.stint / 60) % 60, (int)MAX_STINT_H);
           P.textR(P.vw - 4, y, b, c.stint > (MAX_STINT_H - 0.5f) * 3600 ? RGBA(255, 120, 60) : D, 0.62f); }
+        y += 12;
+        {   // the stint timer: the run since the last stop (race time, h:mm:ss) and its laps
+            int s = (int)c.sinceStop, laps = c.lap - c.stopLap; if (laps < 0) laps = 0;
+            P.text(4, y, "STINT", D, 0.62f);
+            snprintf(b, sizeof b, "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60); P.text(38, y, b, W, 0.62f);
+            snprintf(b, sizeof b, "%d LAP%s", laps, laps == 1 ? "" : "S"); P.textR(P.vw - 4, y, b, D, 0.62f);
+        }
         y += 12;
         if (c.pit != PIT_NONE) snprintf(b, sizeof b, "%s", c.pit == PIT_STOP ? "IN THE BOX" : "PIT LANE");
         else if (c.lastLap > 0) { char t1[16]; formatTime(t1, c.lastLap); snprintf(b, sizeof b, "LAST %s  DMG %d%%", t1, (int)(c.damage() * 100)); }

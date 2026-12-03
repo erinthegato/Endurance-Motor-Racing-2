@@ -185,6 +185,8 @@ struct Car {
     MgrOrders mgr;                // (save version 9) our team's cars: the manager's orders
     Chassis ch;                   // (save version 10) ride height, differential, tyre pressures
     float tyreWear[4] = {0, 0, 0, 0};   // (save version 10) each tyre's wear (wear = their average)
+    // (save version 11) the run since the last stop: race-clock seconds on the move, and the lap it began on
+    float sinceStop = 0; int stopLap = 0;
 
     float damage() const { float m = 0; for (float x : dmg) m = m > x ? m : x; return m; }
 };

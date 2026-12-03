@@ -4339,6 +4339,22 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 30 * 60 && g.race.player().pit != PIT_NONE; i++) { Pad z{}; g.step(1.0f / 30, z); }
         for (int i = 0; i < 60; i++) { Pad z{}; g.step(1.0f / 30, z); }
         check(g.race.managing(), "a team-mate drives: managing");
+        {   // the stint timer: started again at the stop, running on the race clock since
+            const Car& me = g.race.player();
+            float s0 = me.sinceStop; int lap0 = me.lap;
+            printf("mgrhud: stint %.1f s since the stop (lap %d, stopped on lap %d), driver %.1f s\n", s0, me.lap, me.stopLap, me.stint);
+            check(s0 < 120 * g.race.consumeScale + 1 && me.stopLap <= lap0 && lap0 - me.stopLap <= 1, "the stint timer started again at the stop");
+            for (int i = 0; i < 30 * 20; i++) { Pad z{}; g.step(1.0f / 30, z); }
+            float grew = me.sinceStop - s0;
+            printf("mgrhud: 20 s later: +%.1f s (race clock x%.2f)\n", grew, g.race.consumeScale);
+            check(grew > 20 * g.race.consumeScale * 0.9f && grew < 20 * g.race.consumeScale * 1.1f + 0.5f, "it runs on the race clock");
+            // kept in a race save (version 11)
+            float keep = me.sinceStop; int keepLap = me.stopLap;
+            check(g.race.save("mgrhud_race.sav"), "the race saved");
+            Race back; bool ok = back.load("mgrhud_race.sav");
+            check(ok && fabsf(back.player().sinceStop - keep) < 0.01f && back.player().stopLap == keepLap, "the stint timer kept in the race save");
+            remove("mgrhud_race.sav"); remove(savebak::name("mgrhud_race.sav"));
+        }
         for (int v = 0; v < 3; v++) {
             g.mgrCam = v;
             for (int i = 0; i < 10; i++) { Pad z{}; g.frame(1.0f / 30, z); }

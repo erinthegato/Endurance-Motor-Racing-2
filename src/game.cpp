@@ -1622,7 +1622,7 @@ void Game::drawManage(bool wall) {
         gfx::setBlend(false);
         return;
     }
-    gfx::drawFill2D(SCREEN_W - 150, 72, 144, 156, RGBA(0, 0, 0, 150));
+    gfx::drawFill2D(SCREEN_W - 150, 72, 144, 170, RGBA(0, 0, 0, 150));
     int wi = race.teamCar(mgrSel); if (wi < 0) wi = race.playerIdx;
     const Car& w = race.cars[wi];
     R.font.draw(SCREEN_W - 144, 74, "TEAM VIEW", ACC, 0.8f);
@@ -1645,6 +1645,13 @@ void Game::drawManage(bool wall) {
       static const char* PACE[MAP_COUNT] = {"SAVE", "NORMAL", "PUSH"};
       snprintf(b, sizeof b, "%s %d%%  %s%s", nm, (int)(w.drv[w.driver].fatigue * 100), PACE[w.su.map], w.wantPit ? "  BOX" : ""); }
     R.font.draw(SCREEN_W - 144, 212, b, DIM, 0.62f);
+    {   // the stint timer: the run since the last stop, its laps, and the driver's time against the limit
+        int s = (int)w.sinceStop, laps = w.lap - w.stopLap; if (laps < 0) laps = 0;
+        snprintf(b, sizeof b, "STINT %d:%02d:%02d %dL", s / 3600, (s / 60) % 60, s % 60, laps);
+        R.font.draw(SCREEN_W - 144, 226, b, WHITE, 0.62f);
+        snprintf(b, sizeof b, "DRV %d:%02d", (int)w.stint / 3600, ((int)w.stint / 60) % 60);
+        R.font.drawRight(SCREEN_W - 10, 226, b, w.stint > (MAX_STINT_H - 0.5f) * 3600 ? RGBA(255, 120, 60) : DIM, 0.62f);
+    }
     gfx::drawFill2D(0, SCREEN_H - 18, SCREEN_W, 18, RGBA(0, 0, 0, 150));
     snprintf(b, sizeof b, "LEFT RIGHT car   UP DOWN order   X SQUARE change   TRIANGLE x%d   SELECT %s   O pause", (int)race.timeAccel, mgrCam == 2 ? "PIT WALL" : "DASHCAM");
     R.font.drawCentre(SCREEN_W / 2, SCREEN_H - 17, b, DIM, 0.6f);

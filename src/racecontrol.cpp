@@ -158,7 +158,7 @@ void Race::crewDrivers(Car& c) {
         d.fatigue = 0; d.hours = 0;
     }
     if (c.player) { c.drv[0].pace = 1; c.drv[0].stamina = 1.0f; }
-    c.driver = 0; c.stint = 0;
+    c.driver = 0; c.stint = 0; c.sinceStop = 0; c.stopLap = c.lap;
 }
 
 void Race::driverName(const Car& c, int k, char* out, int n, bool full) {
@@ -1161,6 +1161,7 @@ bool Race::pitDrive(Car& c, float dt) {
             }
         } else if (r >= rb - 0.6f) {
             c.pit = PIT_STOP; c.v = 0; c.pitTimer = 0; c.pitTotal = 0;
+            c.sinceStop = 0; c.stopLap = c.lap;  // a new stint starts from this stop
             if (session != SES_RACE) { c.pitPhase = -4; return true; }     // practice / qualifying: into the garage
             bool ours = c.player && !c.plan.aiDrives;
             c.pitPhase = ours ? -2 : 0;         // the player's team screen opens (managing: the crew gets on with it)
@@ -1520,7 +1521,7 @@ bool Race::save(const char* path) const {
     FILE* f = fopen(path, "wb");
     if (!f) return false;
     SaveHead h; memset((void*)&h, 0, sizeof h);
-    memcpy(h.magic, "EMS1", 4); h.version = 10;   // v10: Chassis and per-tyre wear at the end of the Car record; v9: the manager's orders (MgrOrders) at the end of the Car record; v8: CarRel (temperatures, failures, retirement) at the end of the Car record; v7: the body on its springs (CarBody) at the end of the Car record; v6: tyre temperatures at the end of the Car record; v5: spins, slow zones, hybrid
+    memcpy(h.magic, "EMS1", 4); h.version = 11;   // v11: the time and lap since the last stop at the end of the Car record; v10: Chassis and per-tyre wear at the end of the Car record; v9: the manager's orders (MgrOrders) at the end of the Car record; v8: CarRel (temperatures, failures, retirement) at the end of the Car record; v7: the body on its springs (CarBody) at the end of the Car record; v6: tyre temperatures at the end of the Car record; v5: spins, slow zones, hybrid
     h.set = set; h.session = session; h.playerIdx = playerIdx; h.carCount = (int)cars.size();
     h.time = time; h.countdown = countdown; h.timeScale = timeScale; h.consumeScale = consumeScale; h.startHour = startHour; h.timeAccel = timeAccel; h.greenTime = greenTime;
     h.rain = rain; h.wet = wet; h.rainTarget = rainTarget; h.rainTimer = rainTimer; h.scCooldown = scCooldown;
@@ -1550,18 +1551,19 @@ bool Race::loadFile(const char* path) {
     FILE* f = fopen(path, "rb");
     if (!f) return false;
     SaveHead h;
-    if (fread(&h, sizeof h, 1, f) != 1 || memcmp(h.magic, "EMS1", 4) || (h.version < 5 || h.version > 10) || h.carCount <= 0 || h.carCount > 64) { fclose(f); return false; }
+    if (fread(&h, sizeof h, 1, f) != 1 || memcmp(h.magic, "EMS1", 4) || (h.version < 5 || h.version > 11) || h.carCount <= 0 || h.carCount > 64) { fclose(f); return false; }
     std::vector<Car> cs(h.carCount);
     for (auto& c : cs) {
         int def = 0;
         // version 5: no tyre temperatures; 6: no CarBody (it starts on the road)
-        size_t recSize = h.version == 10 ? sizeof(Car) : h.version == 9 ? offsetof(Car, ch) : h.version == 8 ? offsetof(Car, mgr) : h.version == 7 ? offsetof(Car, rel) : (h.version == 6 ? offsetof(Car, body) : offsetof(Car, tyreT));
+        size_t recSize = h.version == 11 ? sizeof(Car) : h.version == 10 ? offsetof(Car, sinceStop) : h.version == 9 ? offsetof(Car, ch) : h.version == 8 ? offsetof(Car, mgr) : h.version == 7 ? offsetof(Car, rel) : (h.version == 6 ? offsetof(Car, body) : offsetof(Car, tyreT));
         if (fread(&def, 4, 1, f) != 1 || fread(&c, recSize, 1, f) != 1 || def < 0 || def >= CAR_COUNT) { fclose(f); return false; }
         if (h.version == 5) for (float& t : c.tyreT) t = 80;
         if (h.version < 7) c.body = CarBody();
         if (h.version < 8) c.rel = CarRel();
         if (h.version < 9) c.mgr = MgrOrders();
         if (h.version < 10) { c.ch = Chassis(); for (float& w : c.tyreWear) w = c.wear; }
+        if (h.version < 11) { c.sinceStop = c.stint; c.stopLap = c.lap; }   // (the best guess: the driver's stint)
         c.def = &CARS[def];
     }
     fclose(f);

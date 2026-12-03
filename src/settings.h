@@ -56,6 +56,7 @@ struct Config {
     bool sideMirrors = true; // the side mirrors' live pictures
     bool groundDetail = true;// the ground's patches and grain, the road's sheen (wet in the rain)
     bool litScenery = true;  // the PC set's models with normals lit by the sun and the headlights (off: their baked look)
+    int safeArea = 100;      // Settings > Display > Safe area: the HUD and the menus at this % of the screen (80..100; the PC, the PS3)
     int vibration = 2;       // Settings > Camera and cockpit > Vibration: 0 off, 1 light, 2 normal, 3 strong (input::rumble)
     int steps = 7;           // Settings > Sound > Footsteps: the footsteps on foot and the stairs' steps, 0..10 (7: as made)
     bool hudOn(int id) const { return id == HUD_MIRROR ? mirror : (hud[id].on < 0 ? hudDefaultOn(id) : hud[id].on != 0); }

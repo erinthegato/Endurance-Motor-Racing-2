@@ -1017,6 +1017,7 @@ void endFrame() {
 }
 void clearDepth() { glDepthMask(GL_TRUE); glClear(GL_DEPTH_BUFFER_BIT); }
 bool beginInset(float x, float y, float w, float h, u32 c) {
+    { float x1 = x + w, y1 = y + h; safeRect(x, y, x1, y1); w = x1 - x; h = y1 - y; }   // (the safe area)
     float kx = vpW / (float)SCREEN_W, ky = vpH / (float)SCREEN_H;   // (the two can differ a little: layoutViewport)
     int sx = vpX + (int)(x * kx), sy = vpY + (int)((SCREEN_H - y - h) * ky), sw = (int)(w * kx), sh = (int)(h * ky);
     glViewport(sx, sy, sw, sh);
@@ -1095,6 +1096,7 @@ void drawSprites2D(const Sprite2D* s, int n) {
     for (int i = 0; i < n; i++) {
         const Sprite2D& r = s[i];
         float x0 = tx + r.x * ts, y0 = ty + r.y * ts, x1 = x0 + r.w * ts, y1 = y0 + r.h * ts;
+        safeRect(x0, y0, x1, y1);
         WorldVertex a{r.u0, r.v0, r.color, x0, y0, 0}, b{r.u1, r.v0, r.color, x1, y0, 0};
         WorldVertex c{r.u1, r.v1, r.color, x1, y1, 0}, d{r.u0, r.v1, r.color, x0, y1, 0};
         WorldVertex* q = w + i * 6;
@@ -1165,6 +1167,11 @@ void setLighting(const Lighting& l) { light = l; light.sun = norm(l.sun); lightD
 static bool lampWant = true;
 bool realLight() { return litProg != 0 && lampWant; }
 void setRealLight(bool want) { lampWant = want; }
+int resolutionCount() { return 0; }
+const char* resolutionName(int) { return ""; }
+int resolutionWanted() { return 0; }
+int resolutionNow() { return 0; }
+void setResolution(int) {}
 void setSurface(int kind) { surfKind = (float)kind; }
 bool pcGlass() { return litProg != 0 && !getenv("EMR_NOGLASS"); }
 void setGlass(bool on) { glassMode = on; }

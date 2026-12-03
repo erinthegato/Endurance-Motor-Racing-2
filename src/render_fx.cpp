@@ -885,6 +885,7 @@ void Renderer::drawBeam(const Race& r, const Camera& cam) {
 // rain streaks over the view. In the cockpit this is drawn before the cabin, so the rain is only seen
 // outside the car (through the glass); the drops on the windscreen are drawWindscreen's.
 void Renderer::drawRain(const Race& r, bool cockpit) {
+    gfx::SafeOff fullScreen;        // (the rain falls over the whole picture, safe area or not)
     gfx::setDepthTest(false); gfx::setBlend(true);
     rainDrops = 0;
     if (r.rain > 0.05f && !sheltered) {

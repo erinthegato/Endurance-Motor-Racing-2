@@ -239,6 +239,11 @@ Both are handled in `src/platform_vita.cpp` (`saveDir`, `packRoot`).
   kerbs, grass / gravel, the plank, sausage kerbs, knocks (`Race::Handling::jolt`, set in collide / wallHit),
   flat spots, lock-ups, wheelspin, the rev limiter, gear changes. Settings > Camera and cockpit > Vibration
   (Off / Light / Normal / Strong), settings.cfg `vibration` line. Test `haptics`. The Vita: PS TV pads only.
+- Safe area (Settings > Display, PC and PS3: `cfg.safeArea` 80-100 %, `gfx::setSafeArea`): every platform's
+  drawSprites2D / beginInset pull 2D in round the middle (`gfx::safeRect`); full-screen rectangles stay;
+  `gfx::SafeOff` for 3D-placed 2D (sun glare, rain). Test `safearea` writes the two pictures.
+- PS3 resolution (Settings > Display > Resolution, `gfx::resolution*`): 720p, 1080p at 1280 / 1600 wide
+  (the PS3's scaler) or 1920; default 1600 x 1080; kept in save/video.cfg, used from the next start.
 - Remote Play: `PARAM.SFO` `ATTRIBUTE` 128 (Vita, 852 x 480), set in `ps3/Makefile` (`REMOTE_PLAY`).
 - Controls: L1 / R1 brake / throttle (as on the Vita); L2 / R2 analogue brake / throttle (pressure).
 - **Not run on a PS3 or in RPCS3 yet.** Build locally: ps3toolchain tarball (see the CI job) + `libCg.so`

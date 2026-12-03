@@ -49,6 +49,7 @@ void Config::setPreset(int p) {
 
 void Config::apply(int autoLevel) const {
     gfx::setRealLight(lamps);
+    gfx::setSafeArea(safeArea / 100.0f);
     sound::setMaster(master / 10.0f * 1.1f);
     sound::setVolumes(music / 10.0f, engine / 10.0f, effects / 10.0f, radio / 10.0f);
 #ifdef PLATFORM_DESKTOP
@@ -118,7 +119,8 @@ void Config::save() const {
         fprintf(f, "\n");
     }
     fprintf(f, "gfx %d %d %d %d\n", (int)shadows, (int)sideMirrors, (int)groundDetail, (int)litScenery);   // (optional)
-    fprintf(f, "vibration %d\n", vibration);   // (optional, last)
+    fprintf(f, "vibration %d\n", vibration);   // (optional)
+    fprintf(f, "safearea %d\n", safeArea);     // (optional, last)
     fclose(f);
 }
 
@@ -241,6 +243,8 @@ bool Config::loadFile(const char* path) {
         if (ok && fscanf(f, "\ngfx %d %d %d %d", &a, &b, &g, &l) == 4) { c.shadows = a != 0; c.sideMirrors = b != 0; c.groundDetail = g != 0; c.litScenery = l != 0; }
         int vb = 2;
         if (ok && fscanf(f, "\nvibration %d", &vb) == 1) c.vibration = vb < 0 ? 0 : (vb > 3 ? 3 : vb);   // (optional: Normal in older files)
+        int sa = 100;
+        if (ok && fscanf(f, "\nsafearea %d", &sa) == 1) c.safeArea = sa < 80 ? 80 : (sa > 100 ? 100 : sa);  // (optional: the full screen in older files)
     }
 
     fclose(f);

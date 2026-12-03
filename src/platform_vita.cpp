@@ -1656,6 +1656,12 @@ void drawWorld(const WorldVertex* v, int count, Prim prim, const M4& model) {
     drawPlain(g, false, P[prim], (unsigned)count, mvp, mv);
 }
 static float t2x = 0, t2y = 0, t2s = 1;      // set2DTransform
+// (the Vita's screen has no cut-off edges: the safe area stays 1; one resolution)
+int resolutionCount() { return 0; }
+const char* resolutionName(int) { return ""; }
+int resolutionWanted() { return 0; }
+int resolutionNow() { return 0; }
+void setResolution(int) {}
 void set2DTransform(float ox, float oy, float s) { t2x = ox; t2y = oy; t2s = s; }
 void drawSprites2D(const Sprite2D* s, int n) {
     if (n <= 0 || !inScene) return;

@@ -768,12 +768,30 @@ void defaultState() {
     blendOn = false;
 }
 
+// the output resolutions (Settings > Display > Resolution). The 1280 and 1600 wide 1080p modes are drawn
+// at that width and stretched to 1920 by the PS3's own scaler (as many PS3 games do): most of 1080p's
+// sharpness for less of its cost. The choice is kept in USRDIR/save/video.cfg and used from the next
+// start; a mode the TV can't show falls back to the next one down, then 720p, 576p, 480p
+struct ResMode { u32 id; const char* name; };
+const ResMode RES[4] = {{VIDEO_RESOLUTION_720, "720p (1280 x 720)"}, {VIDEO_RESOLUTION_1280x1080, "1080p (1280 x 1080)"},
+                        {VIDEO_RESOLUTION_1600x1080, "1080p (1600 x 1080)"}, {VIDEO_RESOLUTION_1080, "1080p (1920 x 1080)"}};
+const int RES_DEFAULT = 2;
+int resWanted = RES_DEFAULT, resNow = 0;
 bool initVideo() {
-    static const u32 RES[] = {VIDEO_RESOLUTION_720, VIDEO_RESOLUTION_1080, VIDEO_RESOLUTION_576, VIDEO_RESOLUTION_480};
+    {   FILE* f = fopen("video.cfg", "rb");       // (wrapped: USRDIR/save/video.cfg)
+        int w = -1;
+        if (f) { if (fscanf(f, "%d", &w) != 1) w = -1; fclose(f); }
+        if (w >= 0 && w < 4) resWanted = w;
+    }
+    std::vector<u32> tryIds;
+    std::vector<int> tryIdx;
+    for (int i = resWanted; i >= 0; i--) { tryIds.push_back(RES[i].id); tryIdx.push_back(i); }
+    tryIds.push_back(VIDEO_RESOLUTION_576); tryIdx.push_back(0);
+    tryIds.push_back(VIDEO_RESOLUTION_480); tryIdx.push_back(0);
     videoResolution res; s32 resId = -1;
-    for (u32 id : RES) {
-        if (videoGetResolutionAvailability(VIDEO_PRIMARY, id, VIDEO_ASPECT_AUTO, 0) != 1) continue;
-        if (videoGetResolution(id, &res) == 0) { resId = (s32)id; break; }
+    for (size_t k = 0; k < tryIds.size(); k++) {
+        if (videoGetResolutionAvailability(VIDEO_PRIMARY, tryIds[k], VIDEO_ASPECT_AUTO, 0) != 1) continue;
+        if (videoGetResolution(tryIds[k], &res) == 0) { resId = (s32)tryIds[k]; resNow = tryIdx[k]; break; }
     }
     if (resId < 0) return false;
     videoConfiguration cfg;
@@ -898,6 +916,7 @@ void clearDepth() {
     rsxSetDepthWriteEnable(ctx, depthWriteOn ? GCM_TRUE : GCM_FALSE);
 }
 bool beginInset(float x, float y, float w, float h, u32 c) {
+    { float x1 = x + w, y1 = y + h; safeRect(x, y, x1, y1); w = x1 - x; h = y1 - y; }   // (the safe area)
     float kx = (float)dispW / SCREEN_W, ky = (float)dispH / SCREEN_H;
     vpX = floorf(x * kx); vpY = floorf(y * ky); vpW = floorf(w * kx); vpH = floorf(h * ky);
     insetOn = true;
@@ -954,6 +973,16 @@ void drawWorld(const WorldVertex* v, int count, Prim prim, const M4& model) {
     drawFrom(off, loc, count, P[prim], model, false);
 }
 void set2DTransform(float ox, float oy, float s) { t2x = ox; t2y = oy; t2s = s; }
+int resolutionCount() { return 4; }
+const char* resolutionName(int i) { return i >= 0 && i < 4 ? RES[i].name : ""; }
+int resolutionWanted() { return resWanted; }
+int resolutionNow() { return resNow; }
+void setResolution(int i) {
+    if (i < 0 || i > 3) return;
+    resWanted = i;
+    FILE* f = fopen("video.cfg", "wb");
+    if (f) { fprintf(f, "%d\n", i); fclose(f); }
+}
 void drawSprites2D(const Sprite2D* s, int n) {
     if (n <= 0 || !inFrame) return;
     enter2D();
@@ -963,6 +992,7 @@ void drawSprites2D(const Sprite2D* s, int n) {
     for (int i = 0; i < n; i++) {
         const Sprite2D& r = s[i];
         float x0 = tx + r.x * ts, y0 = ty + r.y * ts, x1 = x0 + r.w * ts, y1 = y0 + r.h * ts;
+        safeRect(x0, y0, x1, y1);
         WorldVertex a{r.u0, r.v0, r.color, x0, y0, 0}, b{r.u1, r.v0, r.color, x1, y0, 0};
         WorldVertex c{r.u1, r.v1, r.color, x1, y1, 0}, d{r.u0, r.v1, r.color, x0, y1, 0};
         WorldVertex* q = w + i * 6;
@@ -1529,8 +1559,8 @@ bool init() {
     ioPadInit(7);
     sysUtilRegisterCallback(0, onSysutil, nullptr);
     mkdir(saveDir().c_str(), 0755);
-    log("Endurance Motor Racing 2.0 (PS3 edition): %ux%u, game folder %s, video memory %d KB used at start, lamps %s, shadows %s, glass and mirrors %s, ground detail %s\n",
-        dispW, dispH, gameDir.c_str(), vramKB, lampsReady ? "on" : "OFF", shadowProgs ? "on" : "OFF", glassProgs ? "on" : "OFF", groundProgs ? "on" : "OFF");
+    log("Endurance Motor Racing 2.0 (PS3 edition): %ux%u (%s), game folder %s, video memory %d KB used at start, lamps %s, shadows %s, glass and mirrors %s, ground detail %s\n",
+        dispW, dispH, RES[resNow].name, gameDir.c_str(), vramKB, lampsReady ? "on" : "OFF", shadowProgs ? "on" : "OFF", glassProgs ? "on" : "OFF", groundProgs ? "on" : "OFF");
     return true;
 }
 void shutdown() {

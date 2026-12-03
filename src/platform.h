@@ -72,6 +72,28 @@ void drawFill2D(float x, float y, float w, float h, u32 color);
 // every 2D rectangle drawn after this goes to (ox + x * s, oy + y * s) at s times its size (the custom
 // HUD's moved / resized elements); set2DTransform(0, 0, 1) puts it back. Not for beginInset.
 void set2DTransform(float ox, float oy, float s);
+// The TV's safe area (Settings > Display > Safe area, the PC and the PS3): the HUD, the menus and the
+// rear-view mirror drawn this share of the screen's size round its middle, clear of a TV's cut-off edges.
+// A picture or fill covering the whole screen (a menu's backdrop, the night, a flash) stays full-screen;
+// what is placed by the 3D view (the sun's glare) is drawn with it at 1 (SafeOff). Applied by each
+// platform in drawSprites2D and beginInset, after set2DTransform
+inline float& safeScale() { static float s = 1; return s; }
+inline void setSafeArea(float s) { safeScale() = s < 0.8f ? 0.8f : (s > 1 ? 1 : s); }
+inline float safeArea() { return safeScale(); }
+inline void safeRect(float& x0, float& y0, float& x1, float& y1) {     // (corners, 480 x 272 units)
+    const float s = safeScale();
+    if (s >= 0.999f || (x0 <= 0 && y0 <= 0 && x1 >= SCREEN_W && y1 >= SCREEN_H)) return;
+    const float cx = SCREEN_W * 0.5f, cy = SCREEN_H * 0.5f;
+    x0 = cx + (x0 - cx) * s; x1 = cx + (x1 - cx) * s; y0 = cy + (y0 - cy) * s; y1 = cy + (y1 - cy) * s;
+}
+struct SafeOff { float k = safeScale(); SafeOff() { safeScale() = 1; } ~SafeOff() { safeScale() = k; } };
+// The output resolution, where the platform offers a choice (the PS3; elsewhere resolutionCount() 0).
+// setResolution keeps the choice for the next start; resolutionNow() is the one running
+int resolutionCount();
+const char* resolutionName(int i);
+int resolutionWanted();
+int resolutionNow();
+void setResolution(int i);
 // a folder next to the saves that a screen makes for itself (photo mode's pictures): "photos" on the PC,
 // the game's folder on the Vita (the memory card). Not every machine has folders to make (false: this one
 // does not, so the screen says the pictures cannot be kept rather than saving them somewhere else)

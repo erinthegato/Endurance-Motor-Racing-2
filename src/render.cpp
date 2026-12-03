@@ -830,6 +830,7 @@ void Renderer::drawCarShadows(const Race& r, const Camera& cam, float tanH, floa
 // through the middle of the screen and a warm wash, while the sun is on (or just off) the screen and no
 // grandstand, tree or building stands in front of it (checked a few times a second). Fades in and out.
 void Renderer::drawSunGlare(const Race& r) {
+    gfx::SafeOff fullScreen;        // (placed where the sun is in the 3D view: never pulled in by the safe area)
     if (perf.potato) return;
     gfx::Lighting L = sceneLight(r);
     float sunAmt = clampf((L.sunCol[0] + L.sunCol[1] + L.sunCol[2]) / 2.4f, 0, 1) * (1 - r.rain) * (1 - r.nightLevel());

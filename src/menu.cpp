@@ -1355,7 +1355,7 @@ void Game::screenOptions(Panel& P) {
     header(P, "SETTINGS");
     static const char* PRESET[5] = {"Quality", "Balanced", "Performance", "Custom", "Potato"};
     static const char* DISTN[3] = {"Far", "Medium", "Near"};
-    char v[38][56];
+    char v[40][56];
     auto vol = [](char* o, const char* name, int x) {
         char bar[12]; for (int i = 0; i < 10; i++) bar[i] = i < x ? '|' : '.'; bar[10] = 0;
         snprintf(o, 56, "%-9s < %s >  %d", name, bar, x);
@@ -1389,6 +1389,9 @@ void Game::screenOptions(Panel& P) {
     snprintf(v[28], 56, "Captions:  < %s >", cfg.captions ? "On" : "Off");
     snprintf(v[22], 56, "Look to apex:  < %s >", cfg.lookApex ? "On" : "Off");
     snprintf(v[23], 56, "Cockpit rumble:  < %s >", cfg.rumble ? "On" : "Off");
+    snprintf(v[38], 56, "Safe area:  < %d %% >", cfg.safeArea);
+    if (gfx::resolutionCount() > 0)
+        snprintf(v[39], 56, "Resolution:  < %s >%s", gfx::resolutionName(gfx::resolutionWanted()), gfx::resolutionWanted() != gfx::resolutionNow() ? " (restart)" : "");
     {   static const char* VIB[4] = {"Off", "Light", "Normal", "Strong"};
         snprintf(v[37], 56, "Vibration:  < %s >", VIB[cfg.vibration < 0 || cfg.vibration > 3 ? 2 : cfg.vibration]); }
     snprintf(v[24], 56, "Proximity indicator:  < %s >", cfg.proximity ? "On" : "Off");
@@ -1463,6 +1466,16 @@ void Game::screenOptions(Panel& P) {
             "Buildings and props lit by the sun and your headlights. Off: their painted-on light"};
         if (n > 0 && sel >= 0 && sel < n && ids[sel] >= 33 && ids[sel] <= 36)
             P.textC(240, tipY, noteT > 0 ? note : GTIP[ids[sel] - 33], noteT > 0 ? GOLD : DIM, 0.6f); }
+    if (n > 0 && sel >= 0 && sel < n && ids[sel] == 38) {
+        P.textC(240, tipY, "LEFT/RIGHT until the corner marks sit inside your TV's edges", DIM, 0.6f);
+        // the corner marks: drawn at the screen's corners, the safe area pulls them in to where the HUD's
+        // edges will be
+        const u32 M = RGBA(255, 150, 40, 255); const float L = 18, T = 2, W = SCREEN_W, H = SCREEN_H;
+        P.fill(0, 0, L, T, M); P.fill(0, 0, T, L, M); P.fill(W - L, 0, L, T, M); P.fill(W - T, 0, T, L, M);
+        P.fill(0, H - T, L, T, M); P.fill(0, H - L, T, L, M); P.fill(W - L, H - T, L, T, M); P.fill(W - T, H - L, T, L, M);
+    }
+    if (n > 0 && sel >= 0 && sel < n && ids[sel] == 39)
+        P.textC(240, tipY, "Sharper on a 1080p TV; 720p for the most frames. Takes effect when you restart", DIM, 0.6f);
     if (n > 0 && sel >= 0 && sel < n && ids[sel] == 37)
         P.textC(240, tipY, "The controller shakes: kerbs, grass, knocks, locked wheels, gear changes", DIM, 0.6f);
     if (n > 0 && sel >= 0 && sel < n && ids[sel] == 32)

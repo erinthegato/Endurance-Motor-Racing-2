@@ -4163,6 +4163,17 @@ int main(int argc, char** argv) {
         printf("haptics: %s\n", bad ? "FAILED" : "ok");
         return bad ? 1 : 0;
     }
+    if (mode == "safearea") {   // safearea <outdir>: the race HUD at the full screen and at a 90 % safe area (pictures to compare)
+        std::string out = argv[2];
+        mkdir(out.c_str(), 0755);
+        g.set.track = 0; g.set.car = 3; g.set.laps = 3; g.set.opponents = 5;
+        g.aiDrivesPlayer = true; g.startRace();
+        for (float t = 0; t < 8; t += 1.0f / 60) { Pad z{}; g.step(1.0f / 60, z); }
+        cfg.safeArea = 100; cfg.apply(0); shot(g, out + "/safe100.png");
+        cfg.safeArea = 90; cfg.apply(0); shot(g, out + "/safe90.png");
+        cfg.safeArea = 100; cfg.apply(0);
+        return 0;
+    }
 #endif
     if (mode == "padsteer") {   // padsteer <setting 0-2>: on a straight at speed, hold right 1 s, let go 1 s: the wheel angle
         int ps = atoi(argv[2]);

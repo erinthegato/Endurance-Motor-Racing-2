@@ -251,6 +251,7 @@ void endFrame() {
 void setSync(bool, int) {}
 void clearDepth() { for (int i = 0; i < SCREEN_W * SCREEN_H; i++) zb[i] = 1e9f; }
 bool beginInset(float x, float y, float w, float h, u32 c) {
+    { float x1 = x + w, y1 = y + h; safeRect(x, y, x1, y1); w = x1 - x; h = y1 - y; }   // (the safe area)
     vpX = floorf(x); vpY = floorf(y); vpW = floorf(w); vpH = floorf(h);
     for (int yy = (int)vpY; yy < (int)(vpY + vpH); yy++)
         for (int xx = (int)vpX; xx < (int)(vpX + vpW); xx++) { fb[yy * SCREEN_W + xx] = c | 0xFF000000u; zb[yy * SCREEN_W + xx] = 1e9f; }
@@ -298,10 +299,16 @@ void drawWorld(const WorldVertex* v, int count, Prim prim, const M4& model) {
     }
 }
 static float t2x = 0, t2y = 0, t2s = 1;      // set2DTransform
+int resolutionCount() { return 0; }
+const char* resolutionName(int) { return ""; }
+int resolutionWanted() { return 0; }
+int resolutionNow() { return 0; }
+void setResolution(int) {}
 void set2DTransform(float ox, float oy, float s) { t2x = ox; t2y = oy; t2s = s; }
 void drawRect2D(float x, float y, float w, float h, float u0, float v0, float u1, float v1, u32 color) {
     drawCalls++; vertsSent += 2;
     x = t2x + x * t2s; y = t2y + y * t2s; w *= t2s; h *= t2s;
+    { float x1 = x + w, y1 = y + h; safeRect(x, y, x1, y1); w = x1 - x; h = y1 - y; }   // (the safe area)
     int X0 = (int)floorf(x), Y0 = (int)floorf(y), X1 = (int)ceilf(x + w), Y1 = (int)ceilf(y + h);
     for (int py = Y0; py < Y1; py++) for (int px = X0; px < X1; px++) {
         u32 c = color;

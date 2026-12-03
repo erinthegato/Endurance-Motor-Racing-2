@@ -2024,6 +2024,8 @@ void Game::updateOptions(const Pad& p, int dx, int dy, bool ok, bool back) {
     if (ok && id == 21) { cfg.resetHud(); cfg.save(); snprintf(note, sizeof note, "HUD layout reset"); noteT = 1.5f; return; }
     if ((dx || ok) && id == 22) { cfg.lookApex = !cfg.lookApex; cfg.save(); return; }
     if ((dx || ok) && id == 23) { cfg.rumble = !cfg.rumble; cfg.save(); return; }
+    if (dx && id == 38) { cfg.safeArea += dx; if (cfg.safeArea < 80) cfg.safeArea = 80; if (cfg.safeArea > 100) cfg.safeArea = 100; cfg.apply(autoLevel); cfg.save(); return; }
+    if ((dx || ok) && id == 39) { int nr = gfx::resolutionCount(); gfx::setResolution((gfx::resolutionWanted() + (dx ? dx : 1) + nr) % nr); return; }
     if ((dx || ok) && id == 37) { cfg.vibration = (cfg.vibration + (dx ? dx : 1) + 4) % 4; cfg.save(); return; }   // Off, Light, Normal, Strong
     if ((dx || ok) && id == 24) { cfg.proximity = !cfg.proximity; cfg.save(); return; }
     if (ok && !dx && id == 30) { cfg.lamps = !cfg.lamps; cfg.apply(autoLevel); cfg.save(); return; }
@@ -2117,7 +2119,10 @@ int Game::optRows(int* ids) const {
         for (int i = 5; i <= 12; i++) ids[n++] = i;
         ids[n++] = 30;
         if (gfx::pcGlass()) for (int i = 33; i <= 36; i++) ids[n++] = i;   // shadows, side mirrors, ground, lit scenery (the PC, the PS3)
-        ids[n++] = 31; ids[n++] = 32;
+        ids[n++] = 31;
+        if (!input::hasTouch()) ids[n++] = 38;                       // safe area (a TV: the PC, the PS3)
+        if (gfx::resolutionCount() > 0) ids[n++] = 39;              // resolution (the PS3)
+        ids[n++] = 32;
     }
     if (optCat == OC_CAMERA) { ids[n++] = 13; ids[n++] = 14; ids[n++] = 22; ids[n++] = 23; ids[n++] = 37; ids[n++] = 26; ids[n++] = 21; ids[n++] = 24; ids[n++] = 17; ids[n++] = 18; if (gfx::highDetail()) ids[n++] = 19; }
     ids[n++] = 16;   // Back

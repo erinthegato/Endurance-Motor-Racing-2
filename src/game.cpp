@@ -1588,14 +1588,13 @@ void Game::updateManager(const Pad& p) {
     case 1:      // box this lap
         if (c.pit != PIT_NONE || c.finished) break;
         c.wantPit = !c.wantPit;
-        snprintf(b, sizeof b, "#%d: %s", c.number, c.wantPit ? "box this lap" : "stay out");
-        race.message(b, RGBA(255, 220, 60), c.wantPit && c.player ? RADIO_BOX_ACK : -1);
+        mgrRadio(c, 1);                                 // (the radio and the words: walk.cpp)
         break;
-    case 2: o.tyre = cyc(o.tyre, -1, TY_COUNT); if (o.tyre >= 0) o.autoStrat = false; break;     // -1 team, TY_COUNT no change
+    case 2: o.tyre = cyc(o.tyre, -1, TY_COUNT); if (o.tyre >= 0) o.autoStrat = false; mgrRadio(c, 2); break;     // -1 team, TY_COUNT no change
     case 3: { static const int F[5] = {-1, 25, 50, 75, 100}; int k = 0; for (int i = 0; i < 5; i++) if (F[i] == o.fuel) k = i;
-              k = ((k + step) % 5 + 5) % 5; o.fuel = F[k]; if (o.fuel >= 0) o.autoStrat = false; break; }
-    case 4: o.driver = cyc(o.driver, -1, DRIVERS_PER_CAR - 1); if (o.driver >= 0) o.autoStrat = false; break;
-    case 5: o.autoStrat = !o.autoStrat; if (o.autoStrat) o.tyre = o.fuel = o.driver = -1; break;
+              k = ((k + step) % 5 + 5) % 5; o.fuel = F[k]; if (o.fuel >= 0) o.autoStrat = false; mgrRadio(c, 3); break; }
+    case 4: o.driver = cyc(o.driver, -1, DRIVERS_PER_CAR - 1); if (o.driver >= 0) o.autoStrat = false; mgrRadio(c, 4); break;
+    case 5: o.autoStrat = !o.autoStrat; if (o.autoStrat) o.tyre = o.fuel = o.driver = -1; mgrRadio(c, 5); break;
     case 6:      // DRIVE: only while the car stands in its box
         if (!ok) break;
         if (race.canTakeOver(idx)) {

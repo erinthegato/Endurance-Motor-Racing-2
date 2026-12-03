@@ -1539,6 +1539,44 @@ static const char* fuelWords(float f) {
 static const char* TYRE_CLIP[TY_COUNT] = {"tyres_soft", "tyres_medium", "tyres_hard", "tyres_inter", "tyres_wet"};
 static const char* TYRE_WORDS[TY_COUNT] = {"four new softs", "four new mediums", "four new hards", "four new inters", "four new wets"};
 
+// the pit wall (manager mode): an order changed on a car's screen is read out on the radio to its driver --
+// the same engineer's clips as a called plan (box this lap / stop cancelled, the tyres, the fuel, a driver
+// change or not) -- and written on the screen. The newest order wins: what was still waiting is dropped.
+// Pace and strategy have no clip of their own: their words only
+void Game::mgrRadio(const Car& c, int row) {
+    const MgrOrders& o = c.mgr;
+    char b[96] = ""; const char* clip = nullptr; char cb[40];
+    switch (row) {
+    case 1:
+        snprintf(b, sizeof b, "#%d: %s", c.number, c.wantPit ? "box this lap" : "stay out - stop cancelled");
+        clip = c.wantPit ? "16_box_plan" : "16_cancel";
+        break;
+    case 2:
+        if (o.tyre < 0) snprintf(b, sizeof b, "#%d: tyres - the team's call", c.number);
+        else if (o.tyre >= TY_COUNT) { snprintf(b, sizeof b, "#%d: next stop, tyres stay on", c.number); clip = "16_tyres_none"; }
+        else { snprintf(b, sizeof b, "#%d: next stop, %s", c.number, TYRE_WORDS[o.tyre]); snprintf(cb, sizeof cb, "16_%s", TYRE_CLIP[o.tyre]); clip = cb; }
+        break;
+    case 3:
+        if (o.fuel < 0) snprintf(b, sizeof b, "#%d: fuel - the team's call", c.number);
+        else { snprintf(b, sizeof b, "#%d: next stop, %s", c.number, fuelWords(o.fuel / 100.0f)); snprintf(cb, sizeof cb, "16_%s", fuelClip(o.fuel / 100.0f)); clip = cb; }
+        break;
+    case 4:
+        if (o.driver < 0) snprintf(b, sizeof b, "#%d: driver - the team's call", c.number);
+        else {
+            char nm[24]; Race::driverName(c, o.driver, nm, sizeof nm);
+            bool swap = o.driver != c.driver;
+            snprintf(b, sizeof b, "#%d: next stop, %s%s", c.number, swap ? "driver change to " : "staying in: ", nm);
+            clip = swap ? "16_swap" : "16_no_swap";
+        }
+        break;
+    case 5:
+        snprintf(b, sizeof b, "#%d: %s", c.number, o.autoStrat ? "the team's strategy" : "your strategy (the orders above)");
+        break;
+    }
+    if (b[0]) race.message(b, RGBA(255, 220, 60));
+    if (clip) { radioQ.clear(); radioQ.push_back(clip); }
+}
+
 // the pit radio's "Plan n" (game.cpp): called for the stop, read back by the engineer, box this lap
 void Game::callPitPlan(int c) {
     if (c < 0 || c >= PLANS || !raceLoaded || race.session != SES_RACE || race.set.timeTrial) return;

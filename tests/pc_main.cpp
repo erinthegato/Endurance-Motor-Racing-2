@@ -4429,6 +4429,22 @@ int main(int argc, char** argv) {
             if (v == 1) check(g.R.hudShown == g.race.playerIdx, "TV: the HUD is about our car");
             if (v == 2) check(!g.R.mirrorsLive, "dashcam: no mirror pictures left from the drive");
         }
+        {   // pit wall radio calls: an order on our car's screen is written and read out by the engineer
+            g.mgrCam = 0; g.mgrSel = 0; g.mgrFocus = 1; g.mgrTab[1] = 0;
+            { Pad z{}; for (int i = 0; i < 4; i++) g.frame(1.0f / 30, z); }
+            auto said = [&](const char* words) { for (auto& m : g.race.msgs) if (strstr(m.text, words)) return true; return false; };
+            sound::silence();
+            g.mgrRow = 2; press(g, &Pad::cross);              // tyres: team -> softs
+            bool tyre = said("four new softs"), heard = sound::radioBusy();
+            printf("mgrhud: tyres order: written %d, radio %d (tyre order %d)\n", (int)tyre, (int)heard, g.race.player().mgr.tyre);
+            check(tyre && heard, "pit wall: a tyre order is written and read out on the radio");
+            g.mgrRow = 1; press(g, &Pad::cross);              // box this lap
+            check(g.race.player().wantPit && said("box this lap"), "pit wall: box this lap, written (and on the radio)");
+            g.mgrRow = 1; press(g, &Pad::cross);              // and called off
+            check(!g.race.player().wantPit && said("stop cancelled"), "pit wall: called off again");
+            g.mgrRow = 0; press(g, &Pad::cross);              // pace: words only
+            check(said("push now") || said("save fuel") || said("normal pace"), "pit wall: a pace order is written");
+        }
         int mate = g.race.teamCar(1);
         printf("mgrhud: team-mate car %d (ours %d)\n", mate, g.race.playerIdx);
         if (mate >= 0) {

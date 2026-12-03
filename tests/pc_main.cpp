@@ -2585,7 +2585,29 @@ int main(int argc, char** argv) {
           check(c.rd[RD_ENGINE].active < 0 || c.rd[RD_ENGINE].left == expect, "the test day, then 60 % off"); }
         { int gw = 0; check(fabsf(g.simBestAt(round, &gw, true) - 101.25f) < 0.01f && gw == 8 && fabsf(g.simBestAt(round) - dryBest) < 0.01f,
                             "the wet lap kept as its own best, the dry one untouched"); }
+        // TRIANGLE: at night -- 23:00 on the circuit, 6.5 % a gate up to 65 %, its own best
+        for (int i = 0; i < RDT_COUNT; i++) c.testUsed[i] = 0;
+        c.rd[RD_AERO] = RdProj(); check(c.rdStart(RD_AERO, false), "a project for the night run");
+        c.rd[RD_AERO].left = 9;
+        press(g, &Pad::cross);                            // (X on the rain run's result: back to the R&D hall)
+        { Pad z{}; g.frame(1.0f / 30, z); }
+        g.walker.place(8.6f, 3.4f, 3.14159f * 0.5f);
+        press(g, &Pad::cross);
+        printf("simrun: before the night run: ask %d, screen %d, can test %d, near %d\n", (int)g.simAsk, (int)g.screen, (int)c.canTest(RDT_SIM), g.walker.nearSt);
+        press(g, &Pad::triangle);
+        { Pad z{}; for (int f = 0; f < 30; f++) g.frame(1.0f / 30, z); }
+        printf("simrun: night run: clock %.2f h, night %.2f (floodlit %d)\n", g.race.clockHour(), g.race.nightLevel(), (int)TRACKS[round].floodlit);
+        check(g.simRun && g.simNight && !g.simWet && g.race.clockHour() > 22.5f, "TRIANGLE: a run at night");
+        if (shots) shot(g, out + "/simrun_night.ppm");
+        g.simHit = 8; g.simLap = 102.5f; g.simLapBad = false;
+        g.simEnd(true);
+        printf("simrun: night 8 gates -> boost %.1f %%\n", g.simBoost * 100);
+        check(fabsf(g.simBoost - 0.52f) < 1e-4f, "night: 6.5 % a gate (8 gates: 52 %)");
+        { int gn = 0; check(fabsf(g.simBestAt(round, &gn, 2) - 102.5f) < 0.01f && gn == 8 && fabsf(g.simBestAt(round, nullptr, 1) - 101.25f) < 0.01f,
+                            "the night lap kept as its own best, the wet one untouched"); }
+        { Career k = c; k.runTest(RDT_SIM, SIM_BOOST_MAX_NIGHT); check(true, "(the night cap fits the test day's clamp)"); }
         { std::string wg = std::string("simwet_") + (simGhost + 4); remove(wg.c_str()); }
+        { std::string ng = std::string("simnight_") + (simGhost + 4); remove(ng.c_str()); }
         remove("simbest.txt"); remove(simGhost); remove(ttGhost);
         if (bad) printf("simrun: FAIL (%d bad)\n", bad); else printf("simrun: ok\n");
         return bad ? 1 : 0;

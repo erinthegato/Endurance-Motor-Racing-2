@@ -128,13 +128,15 @@ struct Game {
     float simLap = 0, simBoost = 0; bool simLapBad = false, simDone = false, simFinished = false;
     int simTrack = 0; float simPrevBest = 0; bool simNewBest = false;   // the best simulator lap at this circuit (simbest.txt)
     bool simWet = false;                 // the run is in the rain: more a gate, a higher cap (career.h)
+    bool simNight = false;               // ... or at night, on the headlights (between the dry and the rain)
+    int simMode() const { return simWet ? 1 : (simNight ? 2 : 0); }   // (0 dry, 1 rain, 2 night: its own best)
     bool simAsk = false;                 // at the simulator: X dry, SQUARE rain, O not now
-    float simGateBoost() const { return simWet ? SIM_GATE_BOOST_WET : SIM_GATE_BOOST; }
-    float simBoostMax() const { return simWet ? SIM_BOOST_MAX_WET : SIM_BOOST_MAX; }
-    float simBestAt(int track, int* gates = nullptr, bool wet = false);   // (wet laps have their own best)
-    void simKeepBest(int track, float lap, int gates, bool wet = false);
+    float simGateBoost() const { return simWet ? SIM_GATE_BOOST_WET : (simNight ? SIM_GATE_BOOST_NIGHT : SIM_GATE_BOOST); }
+    float simBoostMax() const { return simWet ? SIM_BOOST_MAX_WET : (simNight ? SIM_BOOST_MAX_NIGHT : SIM_BOOST_MAX); }
+    float simBestAt(int track, int* gates = nullptr, int mode = 0);   // (mode: 0 dry, 1 rain, 2 night -- each its own best)
+    void simKeepBest(int track, float lap, int gates, int mode = 0);
     static const int SIM_GATES = 12;
-    void startSimRun(bool wet = false);
+    void startSimRun(int mode = 0);         // 0 dry, 1 rain, 2 night
     void simBegin();                     // loaded: onto the timed lap, the gates put out
     void simUpdate();                    // every frame on the run: the gates passed or missed, the lap's end
     void simEnd(bool done);              // done: the lap was driven (the result goes to R&D); else called off

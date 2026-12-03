@@ -352,6 +352,14 @@ Quick wins if you want a tiny commit: stairs have no footstep sound; the PC wind
 - **Footstep echo**: `Walker::later()` (6-slot queue, emptied by `Walker::clear()` on every scene change),
   `echo` / `echoGap` / `echoTaps` set per scene each frame. Only 4 effect channels exist (`sound.cpp`), so keep
   taps few.
+- **Real night (PC)**: `gfx::Lighting` has up to 4 lamps (`lamps`, `lampPos/Dir/K`, camera-relative);
+  `Renderer::setLamps` picks ours + the nearest cars in view; `LIT_FS` `lamps()` (low-beam shape, ~100 m).
+  `gfx::realLight()` is true only on the PC shader: there `sceneLight` drops ambient to moonlight (x0.05,
+  `pitLit` 0.42 floor in the garage), `drawNight` only adds rain gloom, `drawBeam` draws nothing and
+  `cabinDark` is 0. Vita/test renderer: overlay 0.84. Test `nightlight` (use `emr_gl` to see the real one).
+  Cockpit: beam + `drawEffects` now go BEFORE `drawCockpit` (the cabin clears depth).
+- **Stint timer**: `Car::sinceStop` / `stopLap` (race save v11), reset when the car stops in its box;
+  pit wall STINT row (menu.cpp) and the TV panel (`drawManage`).
 - **R&D carry-over**: projects were never lost at season end; `Career::rdCarryRound()` feeds the R&D page and
   the hub's season-over line. Test `rdcarry`.
 - **The welcome line** says "the stairs are on your right" (re-recorded in the same ElevenLabs voice;

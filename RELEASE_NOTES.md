@@ -14,6 +14,14 @@ Your saves, settings and photos are in `uma0:data/EMRHD/` (or `ux0:data/EMRHD/` 
 On the PC edition they are in `%APPDATA%\CODE4\EMRHD\`.
 
 ### In this version
+- Night is really dark now (PC edition): the sky's light falls to faint moonlight and the headlights
+  light the road, kerbs and barriers in front of the car, reaching about 100 m. Turn them off and the road
+  ahead is black. Floodlit circuits (Qatar, Bahrain) stay lit, and the garage has its own lights. On the
+  Vita the night overlay is darker, so the beam is what you see by
+- Fixed: from the cockpit, the headlight beam and other cars' lamps showed through the dash, barriers,
+  trees and cars
+- Team manager: a stint timer on each car's pit wall screen (time and laps since the last stop) and the
+  driver's time in the car against the 4 h limit; also on the TV team panel
 - Team manager: switch to TV and pick your other car with LEFT / RIGHT, and the HUD now shows that car
   (it stayed on your own car before). The pit-stop button prompts no longer show while a team-mate drives,
   rain and crowd no longer sound as if you were still in the cockpit, and the dashcam drops the old

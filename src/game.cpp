@@ -953,11 +953,18 @@ void Game::checkLapRecord() {
 void Game::checkRival(float dt) {
     rivalMsgT -= dt;
     if (!careerMode || !career.active || !raceLoaded || race.cars.empty() || race.session != SES_RACE || race.set.timeTrial || !career.cur.rivalNum) return;
-    const Car& me = race.player();
+    // managing: the team's car running higher in the class is the one measured against the rival
+    bool mgr = race.managing();
+    const Car* mep = &race.player();
+    if (mgr) for (int k = 0; k < 2; k++) {
+        int ti = race.teamCar(k);
+        if (ti >= 0 && !race.cars[ti].rel.retired && (mep->rel.retired || race.cars[ti].position < mep->position)) mep = &race.cars[ti];
+    }
+    const Car& me = *mep;
     const Car* rv = nullptr;
-    for (auto& c : race.cars) if (!c.player && c.number == career.cur.rivalNum) rv = &c;
+    for (auto& c : race.cars) if (!c.player && !c.mgr.team && c.number == career.cur.rivalNum) rv = &c;
     if (!rv || me.lap < 1) return;
-    char m[72];
+    char m[80];
     const char* nm = career.rivalName();
     if (rv->rel.retired) {
         if (!rivalOutSaid) { rivalOutSaid = true; snprintf(m, sizeof m, "Your rival %s #%d is out of the race", nm, rv->number); race.message(m, RGBA(120, 230, 120), RADIO_RIVAL_OUT); }
@@ -972,7 +979,13 @@ void Game::checkRival(float dt) {
     rivalLastDiff = diff; rivalMsgT = 90;
     int k = diff > 0 ? diff : -diff;
     const char* pl = k == 1 ? "" : "s";
-    if (diff > 0 && flipped) snprintf(m, sizeof m, "Rival %s #%d is past you, %d place%s ahead", nm, rv->number, k, pl);
+    if (mgr) {      // (the pit wall: our car by its number)
+        if (diff > 0 && flipped) snprintf(m, sizeof m, "Rival %s #%d is past our #%d, %d place%s ahead", nm, rv->number, me.number, k, pl);
+        else if (diff > 0) snprintf(m, sizeof m, "Rival %s #%d is %d place%s ahead of our #%d", nm, rv->number, k, pl, me.number);
+        else if (flipped) snprintf(m, sizeof m, "Our #%d is past rival %s #%d, %d place%s clear", me.number, nm, rv->number, k, pl);
+        else snprintf(m, sizeof m, "Our #%d is %d place%s ahead of rival %s #%d", me.number, k, pl, nm, rv->number);
+    }
+    else if (diff > 0 && flipped) snprintf(m, sizeof m, "Rival %s #%d is past you, %d place%s ahead", nm, rv->number, k, pl);
     else if (diff > 0) snprintf(m, sizeof m, "Rival %s #%d is %d place%s ahead", nm, rv->number, k, pl);
     else if (flipped) snprintf(m, sizeof m, "You're past rival %s #%d, %d place%s clear", nm, rv->number, k, pl);
     else snprintf(m, sizeof m, "You're %d place%s ahead of rival %s #%d", k, pl, nm, rv->number);

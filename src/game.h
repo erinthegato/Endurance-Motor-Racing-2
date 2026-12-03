@@ -60,7 +60,8 @@ struct Game {
     float weekendRubber = 0.1f;   // the track rubber carried from practice to qualifying to the race
     void ghostPath(char* out, int n) const;
     int careerPage = 0;           // team screen page: 0 main, 1 sponsors, 2 drivers, 3 R&D, 4 facilities, 5 standings, 6 history, 7 delete, 8 the season review
-    int reviewTab = 0;            // (page 8) 0 the season: standings and the rival, 1 R&D
+    int reviewTab = 0;
+    int rivalShownT = 0;          // (tests) the pit wall timing screen had the career rival on it last frame            // (page 8) 0 the season: standings and the rival, 1 R&D
     // the R&D season review (page 8): each department's level when the season began, kept beside the career
     // save in rdseason_<class>.txt (not in the save: its layout must not change)
     void rdSeasonMark();                            // now: the season starts (a new career, a new season)

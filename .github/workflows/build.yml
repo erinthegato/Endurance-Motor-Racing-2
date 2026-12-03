@@ -252,7 +252,7 @@ jobs:
           grep "^careerdebt: ok$" careerdebt.log
           ./emr_test_asan garagerain x > garagerain.log 2>&1 || { echo "garagerain failed"; grep -v "^car \|^track " garagerain.log | tail -40; exit 1; }
           grep "^garagerain: ok$" garagerain.log
-          for t in records careerrival careerhist careerbak captions photoalbum simrun pitpractice layouts footsteps rdcarry nightlight debuglog carsshown garageroom frameends pitglow; do
+          for t in records careerrival careerhist careerbak captions photoalbum simrun pitpractice layouts footsteps rdcarry nightlight debuglog carsshown garageroom frameends pitglow mgrrival; do
             ./emr_test_asan $t x > $t.log 2>&1 || { echo "$t failed"; grep -v "^car \|^track " $t.log | tail -40; exit 1; }
             grep "^$t: ok$" $t.log
           done

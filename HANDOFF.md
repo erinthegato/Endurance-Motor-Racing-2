@@ -385,6 +385,10 @@ Quick wins if you want a tiny commit: stairs have no footstep sound; the PC wind
   (run it on `emr_gl` too: only there does the sky check bite). **Pace on the radio**: `mgrRadio(c, 0)` queues
   `16_pace_push/save/normal` (group `pace` in make_radio.py; the clips need the user's ElevenLabs mp3).
   **Season review** has two tabs (`reviewTab`, LEFT/RIGHT): the season (standings, rival) then R&D.
+  **Pit lane lights**: `pitLightRel` (buildPit: floodlight posts every `PIT_LIGHT_STEP` m on the wall),
+  `drawPitGlow` also lights the stands and their screens. **Manager rival**: `checkRival` measures the higher
+  of our team cars when `race.managing()`; the timing screen's `rowFor` / `rvExtra` keep the rival listed.
+  Test `mgrrival`.
 - **The welcome line** says "the stairs are on your right" (re-recorded in the same ElevenLabs voice;
   `tools/radio/make_hq_voice.py`).
 

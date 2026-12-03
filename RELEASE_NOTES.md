@@ -21,6 +21,11 @@ On the PC edition they are in `%APPDATA%\CODE4\EMRHD\`.
 - Fixed (PC edition): the sky stayed daytime blue at night; it now darkens with the clock
 - Team manager: the engineer says the pace order on the radio too (push / save fuel / normal pace)
   once the voice clips are added
+- Night pit lane: floodlights on the pit wall light the lane, and each team's pit wall stand is lit with
+  its screens glowing
+- Team manager in a career race: the engineer calls the rival against your car by its number ("Rival
+  ... is past our #55"), and the pit wall's timing screen always lists the rival (orange, with its gap to
+  your selected car); the map marks it too
 - Career: the season review opens on the season (the class's final standings with you and your rival
   marked, your wins, podiums and poles, and the rival's result and head to head); LEFT/RIGHT for R&D
 - Fixed: a car could stop just short of its pit box and sit there at 0 km/h for the rest of the race

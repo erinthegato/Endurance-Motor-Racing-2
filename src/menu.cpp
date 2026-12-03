@@ -1621,6 +1621,10 @@ void Game::drawPitWall(const Camera& cam) {
                     P.fill(mx(q) - 4, my(q) - 4, 8, 8, sel ? G : RGBA(255, 255, 255));
                     P.fill(mx(q) - 3, my(q) - 3, 6, 6, c.def->cls == CLASS_HYPER ? HYC : GTC);
                     snprintf(b, sizeof b, "%d", c.number); P.text(mx(q) + 5, my(q) - 6, b, sel ? G : W, 0.56f);
+                } else if (careerMode && career.active && career.cur.rivalNum && c.number == career.cur.rivalNum) {
+                    // the career's rival: an orange marker with its number
+                    P.fill(mx(q) - 3, my(q) - 3, 6, 6, RGBA(255, 150, 60));
+                    snprintf(b, sizeof b, "%d", c.number); P.text(mx(q) + 4, my(q) - 6, b, RGBA(255, 150, 60), 0.52f);
                 } else {
                     u32 col = c.pit != PIT_NONE ? RGBA(90, 90, 100) : (c.def->cls == CLASS_HYPER ? HYC : GTC);
                     P.fill(mx(q) - 1.5f, my(q) - 1.5f, 3, 3, col);
@@ -1648,23 +1652,53 @@ void Game::drawPitWall(const Camera& cam) {
         int sel = r.teamCar(mgrSel); if (sel < 0) sel = r.playerIdx;
         int me = r.cars[sel].position - 1;
         int first = me - 4; if (first > (int)order.size() - 7) first = (int)order.size() - 9; if (first < 0) first = 0;
-        int rowsShown = 0;
-        for (int k = 0; k < (int)order.size() && rowsShown < 9; k++) {
-            if (k >= 2 && k < first) continue;                  // P1, P2, then the window
-            const Car& c = *order[k];
-            if (k == first && first > 2) { P.fill(3, y + 5, P.vw - 6, 1, RGBA(60, 66, 80)); }
-            bool ours = c.mgr.team;
+        // the career's rival (orange): always on the list -- below the window when it is further back or
+        // ahead -- and its gap given to our selected car instead of to the leader
+        const Car* rv = nullptr;
+        if (careerMode && career.active && career.cur.rivalNum)
+            for (const Car& c : r.cars) if (!c.mgr.team && c.number == career.cur.rivalNum) rv = &c;
+        const u32 RIV = RGBA(255, 150, 60);
+        auto inWindow = [&](int k, int cap) {
+            int n = 0;
+            for (int j = 0; j < (int)order.size() && n < cap; j++) { if (j >= 2 && j < first) continue; if (j == k) return true; n++; }
+            return false;
+        };
+        int rvK = -1; if (rv) for (int k = 0; k < (int)order.size(); k++) if (order[k] == rv) rvK = k;
+        bool rvExtra = rv && rvK >= 0 && !inWindow(rvK, 9);
+        auto rowFor = [&](const Car& c) {
+            bool ours = c.mgr.team, isRv = &c == rv;
             if (ours) P.fill(1, y - 1, P.vw - 2, 13, &c == &r.cars[sel] ? RGBA(110, 70, 12) : RGBA(60, 46, 16));
-            u32 col = ours ? G : W;
+            else if (isRv) P.fill(1, y - 1, P.vw - 2, 13, RGBA(70, 34, 14));
+            u32 col = ours ? G : (isRv ? RIV : W);
             snprintf(b, sizeof b, "%d", c.position); P.textR(18, y, b, col, 0.66f);
             P.fill(21, y + 1, 3, 10, c.def->cls == CLASS_HYPER ? HYC : GTC);
             snprintf(b, sizeof b, "#%d %s", c.number, c.def->make); P.text(27, y, b, col, 0.66f);
             if (c.pit != PIT_NONE) P.text(118, y, c.pit == PIT_STOP ? "IN PIT" : "PIT", A, 0.66f);
+            else if (isRv && !r.cars[sel].rel.retired) {
+                // the rival against our selected car: + behind us, - ahead of us (laps when a lap apart)
+                const Car& us = r.cars[sel];
+                int dl = r.lapsDown(c) - r.lapsDown(us);
+                float dg = r.gap(c) - r.gap(us);
+                if (c.position == 1) dg = -r.gap(us);
+                if (us.position == 1) dg = r.gap(c);
+                if (dl != 0) snprintf(b, sizeof b, "%s%d LAP", dl > 0 ? "+" : "-", dl > 0 ? dl : -dl);
+                else snprintf(b, sizeof b, "%s%.1f", dg >= 0 ? "+" : "-", fabsf(dg));
+                P.text(118, y, b, col, 0.66f);
+            }
             else { gapText(b, sizeof b, r, c); P.text(118, y, b, col, 0.66f); }
             P.fill(176, y + 2, 5, 9, TYC[c.tyre]);
             snprintf(b, sizeof b, "%d", c.stops); P.textR(P.vw - 3, y, b, D, 0.62f);
-            y += 13; rowsShown++;
+            y += 13;
+        };
+        int rowsShown = 0, cap = rvExtra ? 8 : 9;
+        for (int k = 0; k < (int)order.size() && rowsShown < cap; k++) {
+            if (k >= 2 && k < first) continue;                  // P1, P2, then the window
+            const Car& c = *order[k];
+            if (k == first && first > 2) { P.fill(3, y + 5, P.vw - 6, 1, RGBA(60, 66, 80)); }
+            rowFor(c); rowsShown++;
         }
+        if (rvExtra) { P.fill(3, y, P.vw - 6, 1, RIV); y += 1; rowFor(*rv); }
+        rivalShownT = rv ? 1 : 0;
         P.fill(0, P.vh - 14, P.vw, 14, RGBA(30, 34, 46));
         if (!r.msgs.empty()) P.text(4, P.vh - 13, r.msgs[0].text, (r.msgs[0].color & 0xFFFFFFu) | 0xFF000000u, 0.56f);
         else { const char* wx = r.rain < 0.05f ? "Dry" : (r.rain < 0.5f ? "Light rain" : "Heavy rain");

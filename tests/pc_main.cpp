@@ -1976,6 +1976,55 @@ int main(int argc, char** argv) {
         printf("records: %s\n", bad ? "FAIL" : "ok");
         return bad ? 1 : 0;
     }
+    if (mode == "mgrrival") {
+        // mgrrival <outdir|x>: a career race run as team manager: the engineer calls the rival against our car
+        // (by its number, with the rival radio line), and the pit wall's timing screen and map show the rival
+        std::string out = argc > 2 && std::string(argv[2]) != "x" ? argv[2] : "";
+        int bad = 0;
+        auto check = [&](bool okc, const char* what) { printf("mgrrival: %s %s\n", okc ? "ok  " : "FAIL", what); if (!okc) bad++; };
+        Career& c = g.career;
+        c.begin(2, ERA_GT3, 1, 5); g.careerMode = true; c.apply();
+        int r1 = c.cur.rivalNum;
+        g_careerRival = r1;
+        Config keepCfg = cfg;
+        for (int k = 0; k < HUD_COUNT; k++) cfg.hud[k].on = 0;
+        g.set = c.roundSettings(); g.set.weekend = false; g.set.laps = 3; g.set.opponents = 39; g.set.weather = WX_DRY;
+        g.mgrMode = true; g.aiDrivesPlayer = false;
+        g.startRace();
+        Race& r = g.race;
+        for (int i = 0; i < 30 * 8; i++) { Pad z{}; g.step(1.0f / 30, z); }
+        check(r.managing(), "managing the career car from the pit wall");
+        Car* rv = nullptr; for (auto& x : r.cars) if (x.number == r1) rv = &x;
+        check(rv != nullptr, "the rival is on the grid");
+        if (rv) {
+            Car& me = r.player();
+            me.lap = std::max(me.lap, 1);
+            int a = me.position, b = rv->position;
+            for (auto& x : r.cars) if (x.position <= 2 && &x != &me && &x != rv) x.position = 3;
+            me.position = 1; rv->position = 2;
+            r.msgs.clear(); r.radioPending = -1; g.rivalLastDiff = 999; g.rivalMsgT = 0; g.checkRival(0.0f);
+            const RaceMsg* m1 = nullptr; for (auto& m : r.msgs) if (strstr(m.text, "rival")) m1 = &m;
+            printf("mgrrival: \"%s\"\n", m1 ? m1->text : "(nothing)");
+            char want[24]; snprintf(want, sizeof want, "Our #%d", me.number);
+            check(m1 && strstr(m1->text, want), "the engineer names our car by its number");
+            check(r.radioPending == RADIO_RIVAL_BEHIND, "...with the rival radio line");
+            r.msgs.clear(); r.radioPending = -1; me.position = 2; rv->position = 1; g.checkRival(1.0f);
+            const RaceMsg* m2 = nullptr; for (auto& m : r.msgs) if (strstr(m.text, "rival") || strstr(m.text, "Rival")) m2 = &m;
+            printf("mgrrival: \"%s\"\n", m2 ? m2->text : "(nothing)");
+            check(m2 && strstr(m2->text, "is past our #") && r.radioPending == RADIO_RIVAL_PASSED_US, "the rival gets past our car: said at once");
+            // the pit wall: the timing screen has the rival on it (wherever it runs)
+            rv->position = (int)r.cars.size(); me.position = a > 0 ? a : 1;
+            for (auto& x : r.cars) if (&x != rv && x.position == (int)r.cars.size()) x.position = b;
+            g.mgrCam = 0; g.mgrFocus = 0; g.mgrTab[0] = 0; g.rivalShownT = 0;
+            { Pad z{}; g.frame(1.0f / 30, z); }
+            check(g.rivalShownT == 1, "the pit wall timing screen lists the rival");
+            if (!out.empty()) pc::saveShot((out + "/mgrrival_timing.ppm").c_str());
+            rv->position = b; me.position = a;
+        }
+        g.leaveRace(); g_careerRival = 0; g.mgrMode = false; cfg = keepCfg;
+        printf("mgrrival: %s\n", bad ? "FAIL" : "ok");
+        return bad ? 1 : 0;
+    }
     if (mode == "careerrival" || mode == "careerhist") {
         // careerrival: a rival is chosen in our class, sharpened in the race, the head-to-head counted, the
         // engineer says where they are, a bonus for beating them over the season, a new one each season.

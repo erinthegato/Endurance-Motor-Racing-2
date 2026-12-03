@@ -2173,7 +2173,7 @@ int main(int argc, char** argv) {
                 if (shots) shot(g, out + "/rnd_clear.ppm");
                 // the simulator, the machine shop and the bench
                 // (the simulator starts a quali run now -- the simrun test drives it; here it is called off)
-                g.walker.place(8.6f, 3.4f, 3.14159f * 0.5f); press(g, &Pad::cross);
+                g.walker.place(8.6f, 3.4f, 3.14159f * 0.5f); press(g, &Pad::cross); press(g, &Pad::cross);   // (X, then X: dry)
                 check(g.simRun && g.screen == SCR_RACE && g.race.simGates.size() == (size_t)Game::SIM_GATES, "R&D HQ: the simulator starts a quali run with its gates");
                 g.simEnd(false);
                 check(!g.simRun && g.screen == SCR_RND && !c.testUsed[RDT_SIM], "R&D HQ: called off, the simulator is still free");

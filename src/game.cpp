@@ -121,6 +121,7 @@ Session Game::sessionPrep(Session ses, RaceSettings& s, std::vector<int>& grid) 
     rivalLastDiff = 999; rivalMsgT = 0; rivalOutSaid = false;   // (career: nothing said about the rival yet)
     if (ses == SES_PRACTICE) hpNext = false;                  // a new weekend
     race.hyperpole = hpNext && ses == SES_QUALI && !ttMode;   // (start() keeps these three)
+    race.ttRain = ttMode && simRun && simWet;                 // the simulator's rain run: the one wet time trial
     race.hpField = hpField; race.hpQualiBest = hpBest;
     if (!ttMode && (ses == SES_PRACTICE || (ses == SES_RACE && !set.weekend))) setups.get(set.track, CARS[set.car].era, set.setup, race.playerChassis);   // a new weekend: the remembered setup
     grid.clear();

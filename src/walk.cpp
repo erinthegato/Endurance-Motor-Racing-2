@@ -1063,7 +1063,7 @@ void Game::startSimRun(bool wet) {
     simHit = 0; simLap = 0; simBoost = 0; simLapBad = false; simDone = false; simFinished = false;
     simWet = wet; simAsk = false;
     RaceSettings s = career.champ.roundSettings();
-    s.car = career.carIndex(); s.weather = wet ? WX_WET : WX_DRY; s.ttRain = wet; s.opponents = 0; s.weekend = false;
+    s.car = career.carIndex(); s.weather = wet ? WX_WET : WX_DRY; s.opponents = 0; s.weekend = false;   // (the rain: Race::ttRain, set in sessionPrep)
     setups.get(s.track, CARS[s.car].era, s.setup, race.playerChassis);    // the setup the team runs there
     set = s;
     ttMode = true; simRun = true;

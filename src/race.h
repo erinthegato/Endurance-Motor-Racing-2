@@ -203,7 +203,6 @@ const char* diffName(int d);
 int diffStep(int d, int dir);     // the next level in the menu order (wraps)
 
 struct RaceSettings {
-    bool ttRain = false;    // (the R&D simulator) a time trial in the rain; any other time trial is dry
     int track = 0;
     int car = 0;
     int laps = 3;
@@ -300,6 +299,9 @@ struct Race {
     // with `hyperpole` set; the game sets these three before every start() (start() keeps them)
     static constexpr float HYPERPOLE_MIN = 10;
     bool hyperpole = false;
+    // (the R&D simulator) a time trial in the rain; any other time trial is dry. On the Race, not in
+    // RaceSettings: those are inside the career save, whose layout must not change
+    bool ttRain = false;
     std::vector<int> hpField;                   // the cars in it (numbers)
     std::vector<float> hpQualiBest;             // their qualifying laps, same order (a skipped shootout's times)
     bool inHyperpole(const Car& c) const;

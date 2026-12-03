@@ -99,7 +99,7 @@ static float topSpeed(const CarDef* d) {
 bool Race::start(const RaceSettings& s0, Session ses, const std::vector<int>* gridOrder) {
     RaceSettings s = s0;
     if (s.laps >= 999 && s.track >= 0 && s.track < TRACK_COUNT) s.laps = TRACKS[s.track].gpLaps;   // the full Grand Prix distance
-    if (s.timeTrial) { s.opponents = 0; s.weather = s.ttRain ? WX_WET : WX_DRY; s.weekend = false; ses = SES_PRACTICE; }
+    if (s.timeTrial) { s.opponents = 0; s.weather = ttRain ? WX_WET : WX_DRY; s.weekend = false; ses = SES_PRACTICE; }
     set = s;
     session = ses;
     chequered = false;

@@ -14,6 +14,13 @@ Your saves, settings and photos are in `uma0:data/EMRHD/` (or `ux0:data/EMRHD/` 
 On the PC edition they are in `%APPDATA%\CODE4\EMRHD\`.
 
 ### In this version
+- Headquarters: the class is picked at the team computer again (HYPERCAR, LMGT3 or SETTINGS; X on a
+  class goes on to the main menu). The stairs to the garage level are gone (they froze on the Vita)
+- PS Vita: the headlights are real light too (Settings > Display > Headlights: Real light / Classic)
+- Settings > Display > Cars shown: draw only the nearest 6-12 cars (or All) for more frames; the others
+  pop in as they come near
+- Settings > Display > Debug log: log.txt notes each session and the frame rate every 10 s; the last
+  run's log is kept as log_prev.txt, so a crash's log survives a restart
 - Night is really dark now (PC edition): the sky's light falls to faint moonlight and the headlights
   light the road, kerbs and barriers in front of the car, reaching about 100 m. Turn them off and the road
   ahead is black. Floodlit circuits (Qatar, Bahrain) stay lit, and the garage has its own lights. On the

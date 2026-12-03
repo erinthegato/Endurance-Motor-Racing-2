@@ -312,7 +312,7 @@ void Game::caption(const char* words) {
 // takes were made from (tools/radio/make_hq_voice.py LINES; the font has no long dash, so a short one)
 void Game::principal(const char* clip) {
     static const struct { const char* clip; const char* words; } L[] = {
-        {"hq_welcome", "Welcome back. Everything's ready - the computer's in the middle, and the stairs are on your right."},
+        {"hq_welcome", "Welcome back. Everything's ready."},
         {"hq_hyper", "Hypercar. Our fastest programme - hybrid power, and a whole season in front of you."},
         {"hq_gt3", "GT3. Production-based, and the closest racing on the grid."},
         {"hq_chosen", "Right. Let's give the crew something to work with."}};
@@ -1049,9 +1049,8 @@ void Game::update(float dt, const Pad& p) {
             int pos = 0; for (int i = 0; i < TITLE_N; i++) if (TITLE_ORDER[i] == sel) pos = i;
             sel = TITLE_ORDER[(pos + dy + TITLE_N) % TITLE_N];
         }
-        if (back) {                       // O on foot: down the corridor, back to the garage level
-            if (walkMenus) { screen = SCR_HALL; walker.scene = -1; hallArrive = era == ERA_GT3 ? 2 : 1; }
-            else screen = SCR_HQ;         // (the old menus: straight to the headquarters)
+        if (back) {                       // O: back to the headquarters (its team computer picks the class)
+            screen = SCR_HQ; walker.scene = -1;
             hqSel = era; t = 0; break;
         }
         if (cfg.attractOn && idle > cfg.attract && !aiDrivesPlayer) { idle = 0; introBegin(1); break; }

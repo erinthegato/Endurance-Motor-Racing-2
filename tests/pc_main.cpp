@@ -218,22 +218,24 @@ int main(int argc, char** argv) {
         tap(&Pad::circle); run(1.0f);
         tap(&Pad::circle); run(1.5f);
         fprintf(stderr, "after O, O: screen %d (hq %d)\n", (int)g.screen, (int)SCR_HQ);
-        // on foot in the spawn lobby: the room, the computer, its menu, then the stairs and the garage level
+        // on foot in the spawn lobby: the room, the computer, its menu (the classes and Settings)
         g.walkMenus = true; g.screen = SCR_HQ; g.hqChosen = true; g.walker.scene = -1; g.t = 0; g.hqMenu = false;
         for (int i = 0; i < 20; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_room");
-        g.walker.place(5.05f, -3.25f, 1.010f);      // (the stairs down: the well in the right of the floor)
-        g.walker.camPitch = -0.20f;                  // (looking down the flight)
-        for (int i = 0; i < 8; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_stairs");
-        g.walker.place(5.30f, 0.25f, 0.0f); g.walker.camPitch = 0.16f;   // (the sign over the stairs)
-        for (int i = 0; i < 8; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_sign");
+        g.walker.place(5.30f, -1.50f, 0.0f);         // (where the stairs were: one whole floor now)
+        g.walker.camPitch = -0.20f;
+        for (int i = 0; i < 8; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_right");
+        bool hasStairs = false; for (const WalkStation& s2 : g.walker.stations) if (s2.id == WST_STAIRS) hasStairs = true;
+        printf("no stairs: %s\n", hasStairs ? "FAILED" : "ok");
+        if (hasStairs) return 1;
         g.walker.place(0.0f, -0.60f, 1.5708f);      // (the computer in the middle)
         for (int i = 0; i < 10; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_computer");
         int clsBefore = g.era;
         press(g, &Pad::cross);
         for (int i = 0; i < 6; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_menu");
+        g.hqMenuSel = ERA_COUNT;                    // (down to SETTINGS)
         press(g, &Pad::cross);
         fprintf(stderr, "computer: screen %d (settings %d), class %d (was %d)\n", (int)g.screen, (int)SCR_OPTIONS, g.era, clsBefore);
-        if (g.era != clsBefore) { fprintf(stderr, "FAIL the computer changed the class\n"); return 1; }
+        if (g.era != clsBefore || g.screen != SCR_OPTIONS) { fprintf(stderr, "FAIL Settings from the computer\n"); return 1; }
         for (int i = 0; i < 8; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_settings");
         g.sel = OC_SOUND;
         press(g, &Pad::cross);                     // (the Sound page on the real screen)
@@ -244,59 +246,22 @@ int main(int argc, char** argv) {
         g.noteT = 0; g.note[0] = 0;
         g.walker.place(-6.20f, -0.60f, 3.14159f);   // (the bench on the window)
         for (int i = 0; i < 10; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_window");
-        // the glass parapet is solid: pushing at it (sideways, into the well) keeps you in the room
-        g.walker.place(6.05f, 0.60f, 0.0f);
-        for (int i = 0; i < 8; i++) { Pad q{}; g.frame(1.0f / 30, q); }
-        {
-            Pad q{}; q.stickX = 1;                    // (the wall on the right is where the glass is)
-            for (int n = 0; n < 60 && g.screen == SCR_HQ; n++) g.frame(1.0f / 30, q);
-        }
-        bool through = g.screen != SCR_HQ || g.walker.x > 6.20f;
-        printf("glass parapet: %s (screen %d, at %.2f %.2f)\n", through ? "FAILED" : "ok (solid)", (int)g.screen, g.walker.x, g.walker.y);
-        if (through) return 1;
-        // and pushing at the glass says where the way down is (the arrow on the floor points the same way)
-        bool hint = g.noteT > 0 && strstr(g.note, "way down") != nullptr;
-        printf("glass hint: %s (\"%s\")\n", hint ? "ok" : "FAILED", g.note);
-        if (hint) shot("hqwalk_glass_hint");
-        if (!hint) return 1;
-        g.noteT = 0; g.note[0] = 0;
-        g.walker.place(3.80f, -1.40f, 0.0f); g.walker.camPitch = -0.35f;   // (looking at the arrow on the floor)
-        for (int i = 0; i < 8; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_arrow");
-        // down the stairs: walk in at the open end of the flight, and you are on the garage landing
-        g.walker.place(6.60f, -2.10f, 0.0f);         // at the top of the flight, the open end
-        for (int i = 0; i < 8; i++) { Pad q{}; g.frame(1.0f / 30, q); }
-        bool down = false;
-        { Pad q{}; q.stickX = 1; for (int n = 0; n < 120 && !(down = g.screen == SCR_HALL); n++) g.frame(1.0f / 30, q); }
-        printf("stairs down: %s (screen %d, at %.2f %.2f)\n", down ? "ok" : "FAILED", (int)g.screen, g.walker.x, g.walker.y);
-        if (!down) return 1;
-        for (int i = 0; i < 10; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_hall_stairs");
-        // and back up again: the foot of the stairs in the landing
-        bool up = false;
-        { Pad q{}; q.down = true; for (int n = 0; n < 120 && !(up = g.screen == SCR_HQ); n++) g.frame(1.0f / 30, q); }
-        printf("stairs up:   %s (screen %d, at %.2f %.2f)\n", up ? "ok" : "FAILED", (int)g.screen, g.walker.x, g.walker.y);
-        if (!up) return 1;
-        // down once more, for the corridor's shots (a few frames first: the room lays itself out on the
-        // first one from the stairs, and that puts the walker at the top of them)
-        for (int i = 0; i < 6; i++) { Pad q{}; g.frame(1.0f / 30, q); }
-        g.walker.place(6.60f, -2.10f, 0.0f);
-        { Pad q{}; q.stickX = 1; for (int n = 0; n < 120 && g.screen != SCR_HALL; n++) g.frame(1.0f / 30, q); }
-        if (g.screen != SCR_HALL) return 1;
-        for (int i = 0; i < 10; i++) { Pad q{}; g.frame(1.0f / 30, q); }
-        g.walker.place(0.0f, 3.20f, 4.712f);         // (from the landing, looking back at the stairs)
-        for (int i = 0; i < 8; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_landing");
-        g.walker.place(-10.60f, 0.0f, 3.14159f);    // (down the left arm, at the Hypercar door)
-        for (int i = 0; i < 10; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_hyperdoor");
-        g.walker.place(10.60f, 0.0f, 0.0f);          // (down the right arm, at the GT3 door)
-        for (int i = 0; i < 10; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_gt3door");
-        g.era = ERA_HYPER;
-        g.walker.place(12.00f, 0.0f, 3.14159f);
-        for (int i = 0; i < 6; i++) { Pad q{}; g.frame(1.0f / 30, q); }
+        // the class at the computer: GT3, X -- the main menu in that class
+        g.era = ERA_HYPER; g.walker.scene = -1;
+        { Pad q{}; g.frame(1.0f / 30, q); }
+        g.walker.place(0.0f, -0.60f, 1.5708f); g.t = 1.0f;
+        for (int i = 0; i < 4; i++) { Pad q{}; g.frame(1.0f / 30, q); }
+        press(g, &Pad::cross);
+        press(g, &Pad::down);
+        for (int i = 0; i < 4; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hqwalk_menu_gt3");
         press(g, &Pad::cross);
         for (int i = 0; i < 26; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("garage_gt3");
-        fprintf(stderr, "into the GT3 garage: screen %d (title %d), class %d, at %.2f %.2f\n", (int)g.screen, (int)SCR_TITLE, g.era, g.walker.x, g.walker.y);
-        press(g, &Pad::circle);                      // (O: back out to the corridor, at the right arm)
+        fprintf(stderr, "GT3 at the computer: screen %d (title %d), class %d\n", (int)g.screen, (int)SCR_TITLE, g.era);
+        if (g.screen != SCR_TITLE || g.era != ERA_GT3) { fprintf(stderr, "FAIL the class at the computer\n"); return 1; }
+        press(g, &Pad::circle);                      // (O from the main menu: back to the headquarters)
         for (int i = 0; i < 12; i++) { Pad q{}; g.frame(1.0f / 30, q); }
-        fprintf(stderr, "O in the garage: screen %d (hall %d), at %.2f %.2f\n", (int)g.screen, (int)SCR_HALL, g.walker.x, g.walker.y);
+        fprintf(stderr, "O from the main menu: screen %d (hq %d)\n", (int)g.screen, (int)SCR_HQ);
+        if (g.screen != SCR_HQ) { fprintf(stderr, "FAIL O from the main menu\n"); return 1; }
         // the desk view (not on foot): the same clean room
         g.walkMenus = false; g.screen = SCR_HQ; g.hqMenu = false;
         for (int i = 0; i < 10; i++) { Pad q{}; g.frame(1.0f / 30, q); } shot("hq_desk");
@@ -324,23 +289,15 @@ int main(int argc, char** argv) {
         { Pad q{}; g.frame(1.0f / 30, q); }
         want("hq_office", "office");
         at(WST_COMPUTER); press(g, &Pad::cross); want("hq_console", "console");
-        { int before = g.era; press(g, &Pad::down); press(g, &Pad::cross);
-          if (g.era != before) { fprintf(stderr, "  FAIL the computer changed the class\n"); bad++; } }
+        { int before = g.era; g.hqMenuSel = ERA_COUNT; press(g, &Pad::cross);
+          if (g.era != before) { fprintf(stderr, "  FAIL Settings changed the class\n"); bad++; } }
         want("hq_settings", "settings");
         if (g.screen != SCR_OPTIONS || g.optionsFrom != SCR_HQ) { fprintf(stderr, "  FAIL settings: screen %d from %d\n", (int)g.screen, (int)g.optionsFrom); bad++; }
         press(g, &Pad::circle);   // (the real screen's O: back to the headquarters)
-        // down the stairs to the garage level, the corridor, and a class garage at its end
-        at(WST_STAIRS); press(g, &Pad::cross); want("hq_hall", "the stairs down");
-        for (int i = 0; i < 200 && g.screen != SCR_HALL; i++) { Pad q{}; g.frame(1.0f / 30, q); }
-        if (g.screen != SCR_HALL) { fprintf(stderr, "  FAIL stairs: screen %d (hall %d)\n", (int)g.screen, (int)SCR_HALL); bad++; }
-        for (int i = 0; i < 20; i++) { Pad q{}; g.frame(1.0f / 30, q); }
-        want("hq_hall", "garage level");
-        g.era = ERA_HYPER;                        // (so the far door really changes the class)
-        for (const WalkStation& s2 : g.walker.stations)
-            if (s2.id == WST_HALL_GT3) { g.walker.place(s2.x - 0.90f, s2.y, 0); g.t = 1.0f; }
-        { Pad q{}; g.frame(1.0f / 30, q); }
-        press(g, &Pad::cross);
-        if (g.screen != SCR_TITLE || g.era != ERA_GT3) { fprintf(stderr, "  FAIL the GT3 door: screen %d class %d\n", (int)g.screen, g.era); bad++; }
+        // the class at the computer: GT3 -- its line, and on to the main menu
+        g.era = ERA_HYPER;
+        at(WST_COMPUTER); press(g, &Pad::cross); g.hqMenuSel = ERA_GT3; press(g, &Pad::cross);
+        if (g.screen != SCR_TITLE || g.era != ERA_GT3) { fprintf(stderr, "  FAIL GT3 at the computer: screen %d class %d\n", (int)g.screen, g.era); bad++; }
         g.screen = SCR_RND; g.t = 1.0f; g.walker.scene = -1;
         { Pad q{}; g.frame(1.0f / 30, q); }
         want("hq_rnd_hello", "r+d hall");
@@ -367,12 +324,14 @@ int main(int argc, char** argv) {
             if (s2.id == WST_COMPUTER) { g.walker.place(s2.x, s2.y - 0.35f, 0); g.t = 1.0f; }
         frame(nullptr);
         frame(&Pad::cross);
-        check(g.hqMenu, "X at the console opens its settings screen");
+        check(g.hqMenu, "X at the console opens its menu");
+        check(g.hqMenuSel == g.era, "the menu starts on our class");
         int before = g.era;
         frame(nullptr);
         frame(&Pad::down);
         frame(nullptr);
-        check(g.hqMenu && g.era == before, "no class is picked at the computer any more");
+        check(g.hqMenu && g.era == before, "moving the cursor picks nothing yet");
+        while (g.hqMenuSel != ERA_COUNT) frame(&Pad::down);   // (down to SETTINGS)
         frame(&Pad::cross);
         check(g.screen == SCR_OPTIONS && g.optionsFrom == SCR_HQ && !g.hqMenu, "SETTINGS opens the real Settings screen");
         check(g.noteT > 0 && !strncmp(g.note, "Settings", 8), "the console's line has words on that screen");
@@ -405,9 +364,21 @@ int main(int argc, char** argv) {
         check(g.noteT <= 0 && !g.note[0], "the console's line clears on the way back");
         for (int i = 0; i < 12; i++) frame(nullptr);   // (the HQ ignores X for a moment after a screen change)
         frame(&Pad::cross);
-        check(g.hqMenu && g.screen == SCR_HQ, "the console opens its settings screen again");
+        check(g.hqMenu && g.screen == SCR_HQ, "the console opens its menu again");
+        while (g.hqMenuSel != ERA_COUNT) frame(&Pad::down);
         frame(&Pad::cross);
-        check(g.screen == SCR_OPTIONS, "and X there opens Settings again");
+        check(g.screen == SCR_OPTIONS, "and SETTINGS there opens Settings again");
+        // the class: back at the computer, the other class, X -- the main menu, in it
+        g.screen = SCR_HQ; g.walker.scene = -1; g.hqMenu = false;
+        for (int i = 0; i < 12; i++) frame(nullptr);
+        for (const WalkStation& s2 : g.walker.stations)
+            if (s2.id == WST_COMPUTER) { g.walker.place(s2.x, s2.y - 0.35f, 0); g.t = 1.0f; }
+        frame(nullptr);
+        frame(&Pad::cross);
+        int other = g.era == ERA_HYPER ? ERA_GT3 : ERA_HYPER;
+        while (g.hqMenuSel != other) frame(&Pad::down);
+        frame(&Pad::cross);
+        check(g.screen == SCR_TITLE && g.era == other && g.hqChosen, "X on a class picks it and goes on to the main menu");
         fprintf(stderr, "hqmenu: %s (%d bad)\n", bad ? "FAIL" : "ok", bad);
         return bad ? 1 : 0;
     }
@@ -2269,31 +2240,10 @@ int main(int argc, char** argv) {
             check(cfg.steps == 3, "the Footsteps level kept in settings.cfg");
             cfg = keep; cfg.save();
         }
-        {   // by the open stairwell its hard walls ring a little
-            g.walker.place(4.6f, -1.9f, 3.14159f); { Pad z{}; g.frame(1.0f / 30, z); }
-            float near = g.walker.echo;
-            g.walker.place(-2.0f, -2.0f, 0.0f); { Pad z{}; g.frame(1.0f / 30, z); }
-            printf("footsteps: lobby echo by the stairwell %.2f, away %.2f\n", near, g.walker.echo);
-            check(near > 0.1f && g.walker.echo == 0, "an echo by the stairwell only");
+        {   // the lobby is one carpeted floor: no stairs to go down any more
+            bool st = false; for (const WalkStation& s2 : g.walker.stations) if (s2.id == WST_STAIRS) st = true;
+            check(!st, "no stairs in the lobby");
         }
-        // the stairs: into the stairwell, its run of steps
-        int d0 = sound::playedCount("hq_stairs_down");
-        g.walker.place(5.05f, -3.25f, 1.010f);
-        { Pad q{}; q.stickY = -1; for (int i = 0; i < 60 && g.screen == SCR_HQ; i++) g.frame(1.0f / 30, q); }
-        check(g.screen == SCR_HALL && sound::playedCount("hq_stairs_down") == d0 + 1, "down the stairs: the steps going down");
-        {   // the garage level is concrete: the hard steps
-            { Pad z{}; g.frame(1.0f / 30, z); }
-            int h0 = sound::playedCount("step_"), s1 = sound::playedCount("stepsoft_"), e1 = g.walker.echoesPlayed;
-            Pad q{}; q.stickY = -1; for (int i = 0; i < 60; i++) g.frame(1.0f / 30, q);
-            { Pad z{}; for (int i = 0; i < 10; i++) g.frame(1.0f / 30, z); }   // (the last echo lands)
-            int echoes = g.walker.echoesPlayed - e1, all = sound::playedCount("step_") - h0;
-            printf("footsteps: the corridor: %d sounds, %d of them echoes\n", all, echoes);
-            check(all > echoes && sound::playedCount("stepsoft_") == s1, "the garage level: hard steps, not the office's");
-            check(echoes > 0 && echoes * 2 == all, "the bare corridor: an echo after each step");
-        }
-        int u0 = sound::playedCount("hq_stairs_up");
-        press(g, &Pad::circle);
-        check(g.screen == SCR_HQ && sound::playedCount("hq_stairs_up") == u0 + 1, "O: up the stairs, the steps going up");
         {   // the R&D hall: big and bare, two echoes a step (the near walls, then the far one)
             g.screen = SCR_RND; g.walker.scene = -1;
             { Pad z{}; g.frame(1.0f / 30, z); }
@@ -2403,10 +2353,6 @@ int main(int argc, char** argv) {
         g.screen = SCR_HQ; g.hqChosen = true; g.hqMenu = false; g.walker.scene = -1;
         { Pad z{}; for (int i = 0; i < 10; i++) g.frame(1.0f / 30, z); }
         measure("lobby");
-        // the garage level (spawned at the foot of the stairs)
-        g.screen = SCR_HALL; g.walker.scene = -1;
-        { Pad z{}; for (int i = 0; i < 10; i++) g.frame(1.0f / 30, z); }
-        measure("hall");
         // the R&D building
         g.career.begin(0, ERA_HYPER, 1, 5); g.careerMode = true; g.career.apply();
         g.screen = SCR_RND; g.walker.scene = -1;
@@ -3138,28 +3084,24 @@ int main(int argc, char** argv) {
         press(g, &Pad::circle); settle(30);
         fprintf(stderr, "hub: O back to screen %d (title %d)\n", (int)g.screen, (int)SCR_TITLE);
         { WalkStation q = stn(7); walkTo(q.x, q.y, 12, true, nullptr, 9); face(q.x + 1, q.y); } settle(4); shot(g, out + "/walk_hub_trophies.ppm");
-        // 2. headquarters (O on foot does nothing: the door's station)
-        press(g, &Pad::circle); settle(3);
-        fprintf(stderr, "hub: O on foot -> screen %d (the garage level %d)\n", (int)g.screen, (int)SCR_HALL);
-        { WalkStation q = stn(WST_HALL_STAIRS); walkTo(q.x, q.y, 14, true, nullptr, 9); face(q.x, q.y + 1); } settle(3); shot(g, out + "/walk_hall_stairs.ppm"); press(g, &Pad::cross); settle(12);
-        fprintf(stderr, "hq: the stairs up -> screen %d (SCR_HQ %d)\n", (int)g.screen, (int)SCR_HQ);
+        // 2. headquarters: O on foot goes back to it; the computer: Settings, then the Hypercar class
+        press(g, &Pad::circle); settle(12);
+        fprintf(stderr, "hub: O on foot -> screen %d (SCR_HQ %d)\n", (int)g.screen, (int)SCR_HQ);
         shot(g, out + "/walk_hq_start.ppm");
         { WalkStation c = stn(WST_COMPUTER); walkTo(c.x, c.y - 0.55f, 6, true, nullptr, 9); face(c.x, c.y + 1.0f); } settle(6); shot(g, out + "/walk_hq_computer.ppm");
         fprintf(stderr, "hq: near %s\n", g.walker.nearSt >= 0 ? g.walker.stations[g.walker.nearSt].label : "-");
         press(g, &Pad::cross); settle(8); shot(g, out + "/walk_hq_menu.ppm");
-        fprintf(stderr, "hq: X -> menu %d (the computer's settings)\n", (int)g.hqMenu);
+        fprintf(stderr, "hq: X -> menu %d (the classes and Settings)\n", (int)g.hqMenu);
         int cls = g.era;
+        while (g.hqMenu && g.hqMenuSel != ERA_COUNT) press(g, &Pad::down);
         press(g, &Pad::cross); settle(10);
-        fprintf(stderr, "hq: X again -> menu %d, screen %d (settings %d), class %d (was %d)\n", (int)g.hqMenu, (int)g.screen, (int)SCR_OPTIONS, g.era, cls);
+        fprintf(stderr, "hq: SETTINGS -> screen %d (settings %d), class %d (was %d)\n", (int)g.screen, (int)SCR_OPTIONS, g.era, cls);
         press(g, &Pad::circle); settle(10);
-        // down the stairs to the garage level, and the walk to a garage door
-        { WalkStation e2 = stn(WST_STAIRS); walkTo(e2.x, e2.y - 0.30f, 8, true, nullptr, 9); face(e2.x, e2.y + 1); } settle(4); shot(g, out + "/walk_hq_stairs.ppm");
-        { WalkStation e2 = stn(WST_STAIRS); walkTo(e2.x, e2.y + 1.10f, 10, true, nullptr, 9); } settle(14);   // (no button: step into the well and you are down)
-        fprintf(stderr, "hq: down the stairs, screen %d (hall %d), at %.2f %.2f\n", (int)g.screen, (int)SCR_HALL, g.walker.x, g.walker.y);
-        shot(g, out + "/walk_hall.ppm");
-        { WalkStation h2 = stn(WST_HALL_HYPER); walkTo(h2.x, h2.y, 12, true, nullptr, 9); face(h2.x, h2.y); } settle(4); shot(g, out + "/walk_hall_hyper.ppm");
+        { WalkStation c = stn(WST_COMPUTER); walkTo(c.x, c.y - 0.55f, 6, true, nullptr, 9); face(c.x, c.y + 1.0f); } settle(6);
+        press(g, &Pad::cross); settle(4);
+        while (g.hqMenu && g.hqMenuSel != ERA_HYPER) press(g, &Pad::down);
         press(g, &Pad::cross); settle(26);
-        fprintf(stderr, "hq: the Hypercar door -> screen %d (title %d), class %d\n", (int)g.screen, (int)SCR_TITLE, g.era);
+        fprintf(stderr, "hq: Hypercar at the computer -> screen %d (title %d), class %d\n", (int)g.screen, (int)SCR_TITLE, g.era);
         // 3. practice: out of the garage on foot to the engineer's place, a pit plan made there
         const char* tid = argc > 3 ? argv[3] : "imola";
         for (int i = 0; i < TRACK_COUNT; i++) if (!strcmp(TRACKS[i].id, tid)) g.set.track = i;

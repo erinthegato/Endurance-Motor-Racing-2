@@ -427,12 +427,11 @@ void Game::drawWalkHub(const V3& eye, const V3& fwd) {
 }
 
 // ------------------------------------------------------------------ headquarters on foot
-// The headquarters is the spawn, and nothing else happens up here: one clean white room with the team
-// computer in the middle of it (your class, and the settings) and the stairs down to the garage level on
-// the right wall. The flight drops you on the landing in the middle of a straight corridor: Hypercars to
-// the left, GT3 to the right, each at the end of its own walk. The room is built once (menu.cpp buildHQ);
-// only the words on the monitor are drawn each frame. The stairwell's numbers are shared with the room
-// and with the trigger below (stairwell.h).
+// The headquarters is the spawn: one clean white room with the team computer in the middle of it. The
+// computer picks the class (Hypercar or LMGT3: X goes on to the main menu in that class) or opens the
+// settings. (The stairs down to a garage level are gone: they froze on the Vita, and the computer is the
+// way to pick the class again.) The room is built once (menu.cpp buildHQ); only the words on the monitor
+// are drawn each frame.
 void Game::walkHQLayout() {
     Walker& w = walker;
     w.clear(); w.scene = WALK_HQ;
@@ -442,21 +441,12 @@ void Game::walkHQLayout() {
     w.boxes.push_back({-7.36f, -2.66f, -6.56f, 1.66f, 0.46f});  // the bench along the window
     w.boxes.push_back({4.04f, 2.99f, 5.96f, 4.11f, 0.56f});     // the plinth with the car
     w.boxes.push_back({-5.36f, 5.86f, -3.14f, 6.48f, 0.95f});   // the coffee counter
-    // the glass parapet along the stairwell's room side is solid: the only way into the well is its open
-    // end, at the top of the flight (walking through the glass dropped you down anywhere along the stairs)
-    w.boxes.push_back({stair::X0 + stair::RAIL - stair::PARAPET * 0.5f, stair::Y0 + stair::OPEN,
-                       stair::X0 + stair::RAIL + stair::PARAPET * 0.5f, stair::Y1 - 0.02f, stair::PARAPET});
     w.posts.push_back({-6.86f, -3.20f, 0.34f});                 // the two planters
     w.posts.push_back({-6.86f, 2.18f, 0.34f});
     w.stations.push_back({0.0f, -0.58f, 1.15f, WST_COMPUTER, "TEAM COMPUTER", 1.86f});
-    w.stations.push_back({6.10f, -1.90f, 1.20f, WST_STAIRS, "STAIRS  -  GARAGES", 2.60f});
-    if (hqArrive == 1) {
-        w.place(5.95f, -2.30f, PI_);                    // up the stairs, just clear of the well, facing the room
-    } else {
-        w.place(0.0f, -4.40f, PI_ * 0.5f);              // in through the front door: a visit
-        hqSpoke = false;                                // (one visit, one welcome: coming back up stays quiet)
-        hqSay("office", "The stairs on your right go down to the garages.");
-    }
+    w.place(0.0f, -4.40f, PI_ * 0.5f);                  // in through the front door
+    hqSpoke = false;
+    hqSay("office", "The team computer: pick our class there.");
     hqArrive = 0;
 }
 
@@ -469,17 +459,19 @@ void Game::hqSay(const char* clip, const char* subtitle) {
     sound::voice(hqClip);
 }
 
-// ---- the stairs between the two floors. There is nothing to animate: the flight is drawn in both rooms,
-// and stepping into the stairwell at either end puts you at the other end of it, already facing the room.
 void Game::updateWalkHQ(float dt, const Pad& p) {
     if (walker.scene != WALK_HQ) walkHQLayout();
-    // the computer's screen has the pad while it is open: the walker stands still. It is the settings
-    // and nothing else -- the class is not chosen at it any more: it comes from the garage you walk into
-    // (the end of the corridor below), and the main menu's showroom for a quick look
+    // the computer's menu has the pad while it is open: the walker stands still. Up / down: Hypercar,
+    // LMGT3, Settings. X on a class picks it and goes on to the main menu in it; X on Settings opens them
     if (hqMenu) {
+        int n = ERA_COUNT + 1;
+        int dy = pressed(p, &Pad::up) ? -1 : (pressed(p, &Pad::down) ? 1 : 0);
+        hqMenuSel = (hqMenuSel + dy + n) % n;
+        if (hqMenuSel < ERA_COUNT) hqSel = hqMenuSel;      // (the principal speaks of the class you are on)
         if (pressed(p, &Pad::cross)) {
-            // settings live in one place: open the real Settings screen (O comes back to the computer)
             hqMenu = false;
+            if (hqMenuSel < ERA_COUNT) { enterGarage(hqMenuSel); return; }   // the class, then the main menu
+            // settings live in one place: open the real Settings screen (O comes back to the computer)
             screen = SCR_OPTIONS; optionsFrom = SCR_HQ; optCat = -1; sel = 0;
             hqSay("settings", "Settings. O comes back to the computer.");
             return;
@@ -488,37 +480,16 @@ void Game::updateWalkHQ(float dt, const Pad& p) {
         return;
     }
     walker.floorKind = FLOOR_SOFT;   // (the footsteps' floor)
-    {   // the carpet: no echo, but by the open stairwell its hard walls ring a little
-        float sd = sqrtf((walker.x - 6.10f) * (walker.x - 6.10f) + (walker.y + 1.90f) * (walker.y + 1.90f));
-        walker.echo = sd < 3.0f ? 0.7f * (1 - sd / 3.0f) : 0; walker.echoGap = 0.08f; walker.echoTaps = 1;
-    }
+    walker.echo = 0;
     bool use = walker.update(dt, p, prev);
     if (walker.moving || fabsf(p.rstickX) > 0.15f || fabsf(p.rstickY) > 0.15f) idle = 0;
-    // walking into the stairwell takes you down -- no button, no cut, the flight is in both rooms. Where
-    // that opens onto the room is the room geometry's business (stairwell.h), so the trigger is the same
-    // numbers the well is drawn from: anywhere by the stairs takes you down
-    bool intoStairs = stair::atTop(walker.x, walker.y);
-    // walking into the glass parapet (it is solid): one line says where the way down is, instead of the
-    // walker just stopping there -- the arrow on the floor points the same way
-    {
-        float glassX = stair::X0 + stair::RAIL - stair::PARAPET * 0.5f;
-        bool atGlass = walker.moving && walker.x > glassX - 0.45f && walker.y > stair::Y0 + stair::OPEN && walker.y < stair::Y1;
-        if (atGlass && noteT <= 0) { snprintf(note, sizeof note, "The way down is at the near end of the stairs"); noteT = 3.0f; }
-    }
     if (use && t > 0.3f) {
         int id = walker.stations[walker.nearSt].id;
         if (id == WST_COMPUTER) {
-            hqMenu = true; hqSel = era;
-            hqSay("console", "Settings. X opens them.");
+            hqMenu = true; hqMenuSel = era; hqSel = era;
+            hqSay("console", "Class, or settings. Up and down, then X.");
             return;
         }
-        if (id == WST_STAIRS) intoStairs = true;
-    }
-    if (intoStairs) {
-        if (cfg.steps > 0) sound::play("hq_stairs_down", 0.8f * cfg.steps / 7.0f, 0);   // (the flight is not walked: its steps are heard on the way)
-        hallArrive = 0; screen = SCR_HALL; walker.scene = -1; t = 0; idle = 0;
-        note[0] = 0; noteT = 0; hqSay("hall", "Garage level. Hypercars to the left, GT3 to the right.");
-        return;
     }
     if (cfg.attractOn && idle > cfg.attract && !aiDrivesPlayer) { idle = 0; introBegin(1); }
 }
@@ -536,20 +507,22 @@ void Game::drawWalkHQ(const V3& eye, const V3& fwd) {
         line(0.090f, "YOUR CLASS", 0.046f, RGBA(215, 222, 232));
         line(-0.008f, ERA_SHORT[era], 0.140f, W_WHITE);
         line(-0.088f, TRACKS[set.track % TRACK_COUNT].name, 0.054f, RGBA(225, 232, 242));
-        line(-0.140f, "X  SETTINGS", 0.046f, W_ACC);
+        line(-0.140f, "X  CLASS / SETTINGS", 0.046f, W_ACC);
     } else {
-        // the settings, and only the settings (the class is not chosen here)
+        // the class rows and the settings: up / down, X
+        auto bar = [&](float y, float w, float h, u32 col) {
+            gfx::setBlend(true); gfx::setDepthWrite(false);
+            R.quad3D(mon * M4::translate(V3(0, y, 0.004f)), -w, -h, w, h, col);
+            gfx::setBlend(false); gfx::setDepthWrite(true);
+        };
         line(0.150f, "TEAM COMPUTER", 0.046f, W_GOLD);
-        line(0.070f, "SETTINGS", 0.080f, W_WHITE);
-        line(-0.010f, "Sound, controls, realism", 0.042f, W_DIM);
-        line(-0.058f, "and how the game looks", 0.042f, W_DIM);
-        line(-0.145f, "X  OPEN", 0.046f, W_ACC);
-    }
-    // the sign over the stairs: where they go
-    {
-        M4 face = rel * M4::basis(V3(0, -1, 0), V3(0, 0, 1), V3(-1, 0, 0), V3(7.932f, 0.25f, 2.56f));
-        R.text3D(face * M4::translate(V3(0, 0.060f, 0.006f)), "GARAGES", 0.105f, RGBA(250, 250, 248), true);
-        R.text3D(face * M4::translate(V3(0, -0.098f, 0.006f)), "GROUND FLOOR", 0.058f, RGBA(255, 150, 40), true);
+        for (int e = 0; e <= ERA_COUNT; e++) {
+            float y = 0.068f - e * 0.086f;
+            bool on = hqMenuSel == e;
+            if (on) bar(y, 0.46f, 0.036f, RGBA(255, 150, 40, 210));
+            const char* label = e < ERA_COUNT ? ERA_SHORT[e] : "SETTINGS  >";
+            line(y, label, 0.070f, on ? RGBA(20, 20, 24) : (e == era ? W_GOLD : W_WHITE));
+        }
     }
     // the stations (the computer and the stairs): a marker and a label, or the prompt below when in reach
     for (int i = 0; i < (int)walker.stations.size(); i++) {

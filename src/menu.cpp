@@ -2312,37 +2312,15 @@ void buildHQ() {
     const u32 tileA = RGBA(232, 234, 236), joint = RGBA(203, 207, 212);
     const u32 wall = RGBA(250, 251, 252), seam = RGBA(232, 235, 239), reveal = RGBA(199, 203, 208);
     const u32 lacquer = RGBA(243, 245, 247), glassTop = RGBA(223, 231, 236), steel = RGBA(152, 158, 166);
-    const float SWX0 = stair::X0, SWX1 = stair::X1;           // the stairwell in the floor, by the right wall
-    const float SWY0 = stair::Y0, SWY1 = stair::Y1;           // (all its numbers live in stairwell.h)
-    // the floor: 1 m porcelain tiles with hairline joints -- no rug
-    hqQuad(V3(-W, -D, 0), V3(SWX0, -D, 0), V3(SWX0, D, 0), V3(-W, D, 0), tileA, tileA);                  // the floor, with the stairwell cut out of it
-    hqQuad(V3(SWX1, -D, 0), V3(W, -D, 0), V3(W, D, 0), V3(SWX1, D, 0), tileA, tileA);
-    hqQuad(V3(SWX0, -D, 0), V3(SWX1, -D, 0), V3(SWX1, SWY0, 0), V3(SWX0, SWY0, 0), tileA, tileA);
-    hqQuad(V3(SWX0, SWY1, 0), V3(SWX1, SWY1, 0), V3(SWX1, D, 0), V3(SWX0, D, 0), tileA, tileA);
+    // the floor: 1 m porcelain tiles with hairline joints -- no rug (the stairs down are gone: one whole floor)
+    hqQuad(V3(-W, -D, 0), V3(W, -D, 0), V3(W, D, 0), V3(-W, D, 0), tileA, tileA);
     for (int ix = 1; ix < 16; ix++) {                       // (one pale stone floor with hairline joints)
         float x = -W + ix * 1.0f;
-        if (x > SWX0 && x < SWX1) {                          // (round the stairwell)
-            hqQuad(V3(x - 0.004f, -D, 0.001f), V3(x + 0.004f, -D, 0.001f), V3(x + 0.004f, SWY0, 0.001f), V3(x - 0.004f, SWY0, 0.001f), joint, joint);
-            hqQuad(V3(x - 0.004f, SWY1, 0.001f), V3(x + 0.004f, SWY1, 0.001f), V3(x + 0.004f, D, 0.001f), V3(x - 0.004f, D, 0.001f), joint, joint);
-        } else
-            hqQuad(V3(x - 0.004f, -D, 0.001f), V3(x + 0.004f, -D, 0.001f), V3(x + 0.004f, D, 0.001f), V3(x - 0.004f, D, 0.001f), joint, joint);
+        hqQuad(V3(x - 0.004f, -D, 0.001f), V3(x + 0.004f, -D, 0.001f), V3(x + 0.004f, D, 0.001f), V3(x - 0.004f, D, 0.001f), joint, joint);
     }
     for (int iy = 1; iy < 13; iy++) {
         float y = -D + iy * 1.0f;
-        if (y > SWY0 && y < SWY1) {                          // (round the stairwell)
-            hqQuad(V3(-W, y - 0.004f, 0.001f), V3(SWX0, y - 0.004f, 0.001f), V3(SWX0, y + 0.004f, 0.001f), V3(-W, y + 0.004f, 0.001f), joint, joint);
-            hqQuad(V3(SWX1, y - 0.004f, 0.001f), V3(W, y - 0.004f, 0.001f), V3(W, y + 0.004f, 0.001f), V3(SWX1, y + 0.004f, 0.001f), joint, joint);
-        } else
-            hqQuad(V3(-W, y - 0.004f, 0.001f), V3(W, y - 0.004f, 0.001f), V3(W, y + 0.004f, 0.001f), V3(-W, y + 0.004f, 0.001f), joint, joint);
-    }
-    // the way down, painted on the floor: an orange arrow on the tiles in front of the open end of the well,
-    // pointing into it (the parapet beyond it is solid glass, and people walked into it looking for the
-    // stairs). From stairwell.h only: it sits wherever the open end is
-    {
-        const u32 paint = RGBA(255, 150, 40);
-        float cy = SWY0 + stair::OPEN * 0.5f, tip = SWX0 - 0.18f, base = SWX0 - 0.62f, tail = SWX0 - 1.50f;
-        hqQuad(V3(tail, cy - 0.09f, 0.003f), V3(base, cy - 0.09f, 0.003f), V3(base, cy + 0.09f, 0.003f), V3(tail, cy + 0.09f, 0.003f), paint, paint);   // the shaft
-        hqQuad(V3(base, cy - 0.32f, 0.003f), V3(tip, cy - 0.005f, 0.003f), V3(tip, cy + 0.005f, 0.003f), V3(base, cy + 0.32f, 0.003f), paint, paint);   // the head
+        hqQuad(V3(-W, y - 0.004f, 0.001f), V3(W, y - 0.004f, 0.001f), V3(W, y + 0.004f, 0.001f), V3(-W, y + 0.004f, 0.001f), joint, joint);
     }
     // soft shadows so the white room still reads as a room (under the desk, the bench and the plinth)
     hqQuad(V3(-1.90f, -0.24f, 0.004f), V3(1.90f, -0.24f, 0.004f), V3(1.90f, 1.40f, 0.004f), V3(-1.90f, 1.40f, 0.004f), RGBA(226, 229, 233), RGBA(222, 225, 229));
@@ -2436,45 +2414,6 @@ void buildHQ() {
     hqWhiteBox(V3(-0.28f, 1.90f, 0.48f), V3(0.28f, 1.98f, 0.98f), RGBA(246, 248, 250));
     hqBox(V3(-0.03f, 1.74f, 0.10f), V3(0.03f, 1.80f, 0.42f), steel);
     hqBox(V3(-0.26f, 1.66f, 0), V3(0.26f, 1.72f, 0.10f), RGBA(132, 138, 146));
-    // ---- the stairs down to the garage level: an open well in the floor by the right wall, with a
-    // glass balustrade. The flight is shallow enough to read from across the room; the turn at the
-    // bottom is behind the wall, where the garage level is.
-    {
-        const float BZ = -stair::DROP;                       // the landing a short flight down
-        const int STEPS = stair::STEPS;
-        const float RUN = stair::RUN, RISE = (0.0f - BZ) / STEPS;
-        const u32 wellW = RGBA(196, 201, 208), wellD = RGBA(178, 184, 192);
-        // the well: four sides below the floor line
-        hqQuad(V3(SWX0, SWY0, BZ), V3(SWX0, SWY1, BZ), V3(SWX0, SWY1, 0.02f), V3(SWX0, SWY0, 0.02f), wellW, wellW);
-        hqQuad(V3(SWX1, SWY0, BZ), V3(SWX1, SWY1, BZ), V3(SWX1, SWY1, 0.02f), V3(SWX1, SWY0, 0.02f), wellD, wellD);
-        hqQuad(V3(SWX0, SWY0, BZ), V3(SWX1, SWY0, BZ), V3(SWX1, SWY0, 0.02f), V3(SWX0, SWY0, 0.02f), wellD, wellD);
-        hqQuad(V3(SWX0, SWY1, BZ), V3(SWX1, SWY1, BZ), V3(SWX1, SWY1, 0.02f), V3(SWX0, SWY1, 0.02f), wellW, wellW);
-        // the flight: six treads down from the top end of the well
-        for (int k = 0; k < STEPS; k++) {
-            float y0 = SWY0 + stair::START + k * RUN, y1 = y0 + RUN, z = -RISE * (k + 1);
-            hqBox(V3(SWX0 + 0.02f, y0, BZ), V3(SWX1 - 0.02f, y1, z), k % 2 ? RGBA(226, 230, 236) : RGBA(242, 245, 248));
-            hqQuad(V3(SWX0 + 0.02f, y1 - 0.06f, z + 0.004f), V3(SWX1 - 0.02f, y1 - 0.06f, z + 0.004f),      // the dark nosing
-                   V3(SWX1 - 0.02f, y1 - 0.004f, z + 0.004f), V3(SWX0 + 0.02f, y1 - 0.004f, z + 0.004f), RGBA(112, 118, 126), RGBA(120, 126, 134));
-        }
-        // the landing at the bottom, with the light of the garage level on its far wall
-        float ly = SWY0 + stair::START + STEPS * RUN;
-        hqQuad(V3(SWX0 + 0.02f, ly, BZ), V3(SWX1 - 0.02f, ly, BZ), V3(SWX1 - 0.02f, SWY1 - 0.02f, BZ), V3(SWX0 + 0.02f, SWY1 - 0.02f, BZ), RGBA(230, 233, 238), RGBA(224, 227, 232));
-        hqQuad(V3(SWX0 + 0.16f, SWY1 - 0.012f, BZ + 0.06f), V3(SWX1 - 0.16f, SWY1 - 0.012f, BZ + 0.06f),
-               V3(SWX1 - 0.16f, SWY1 - 0.012f, BZ + 2.10f), V3(SWX0 + 0.16f, SWY1 - 0.012f, BZ + 2.10f), RGBA(255, 249, 233), RGBA(255, 247, 226));
-        // the balustrade on the room side: a low parapet with a steel rail on posts, from the open end of
-        // the well (where the flight starts) to its far end. It is solid as well as drawn (walkHQLayout).
-        {
-            const float RX = SWX0 + stair::RAIL, py0 = SWY0 + stair::OPEN;
-            hqBox(V3(RX - 0.05f, py0, 0.0f), V3(RX + 0.05f, SWY1 - 0.02f, 0.52f), RGBA(238, 241, 245));
-            hqBox(V3(RX - 0.028f, py0, 0.93f), V3(RX + 0.028f, SWY1 - 0.02f, 0.99f), RGBA(138, 144, 152));
-            for (float y = py0 + 0.12f; y < SWY1 - 0.10f; y += 0.72f)
-                hqBox(V3(RX - 0.022f, y, 0.52f), V3(RX + 0.022f, y + 0.05f, 0.94f), RGBA(150, 156, 164));
-        }
-        // the sign on the wall beyond it
-        hqBox(V3(W - 0.07f, -0.62f, 2.28f), V3(W - 0.015f, 1.12f, 2.82f), RGBA(26, 29, 35));
-        hqQuad(V3(W - 0.066f, -0.62f, 2.315f), V3(W - 0.066f, 1.12f, 2.315f),
-               V3(W - 0.066f, 1.12f, 2.355f), V3(W - 0.066f, -0.62f, 2.355f), RGBA(255, 150, 40), RGBA(255, 150, 40));
-    }
     // ---- the bench along the window, white and slim, and the two planters that flank it
     hqWhiteBox(V3(-7.30f, -2.60f, 0.40f), V3(-6.62f, 1.60f, 0.46f), RGBA(246, 248, 250));
     for (float y = -2.35f; y < 1.50f; y += 1.85f) hqBox(V3(-7.20f, y - 0.05f, 0), V3(-6.72f, y + 0.05f, 0.40f), RGBA(206, 210, 215));
@@ -2608,8 +2547,8 @@ void Game::drawHQ(float dt) {
     } else {
         P.textR(SCREEN_W - 10, 7, hqMenu ? "team computer" : "team headquarters", DIM, 0.75f);
     }
-    P.text(10, SCREEN_H - 16, walkMenus ? (hqMenu ? "X  open settings     O  close"
-                                               : (walker.nearSt >= 0 ? "X  use it     L  run     right stick  look" : "Walk up to the computer, or the stairs down on the right     L  run     right stick  look"))
+    P.text(10, SCREEN_H - 16, walkMenus ? (hqMenu ? "UP/DOWN  class or settings     X  choose     O  close"
+                                               : (walker.nearSt >= 0 ? "X  use it     L  run     right stick  look" : "Walk up to the computer: pick the class there     L  run     right stick  look"))
                                         : "LEFT / RIGHT  class     X  choose     O  main menu", DIM, 0.64f);   // [walk]
     if (!walkMenus) for (int e = 0; e < ERA_COUNT; e++) P.fill(SCREEN_W / 2 - 30 + e * 16, SCREEN_H - 82, 12, 4, e == hqSel ? ACC : RGBA(255, 255, 255, 90));
     gfx::setBlend(false); gfx::setDepthTest(true);

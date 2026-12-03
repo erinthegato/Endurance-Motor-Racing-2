@@ -352,6 +352,15 @@ Quick wins if you want a tiny commit: stairs have no footstep sound; the PC wind
 - **Footstep echo**: `Walker::later()` (6-slot queue, emptied by `Walker::clear()` on every scene change),
   `echo` / `echoGap` / `echoTaps` set per scene each frame. Only 4 effect channels exist (`sound.cpp`), so keep
   taps few.
+- **The stairs are gone (3 Dec)**: on the Vita the lobby <-> garage-level stairs froze the game (the loop
+  spun at 500-1000 "fps" without showing a frame on screens 24/32; not chased further). The team computer picks
+  the class again (`hqMenuSel`: HYPERCAR, LMGT3, SETTINGS; X on a class = `enterGarage`), O from the main menu
+  goes to `SCR_HQ`. The lobby floor is whole (no well, arrow, parapet or sign). `SCR_HALL`, `walkHallLayout`,
+  `stairwell.h` are still in the code but nothing leads there. `hq_welcome.raw` is cut after "Everything's ready".
+- **Vita headlights**: `startLamps` builds lamp versions of the world / model, ground and car programs (two lamps);
+  `drawLamp` / `drawMesh` use them while `lampsOn()`. Confirmed compiling on the console (log: "lamps: ready").
+- **Debug log** (`src/dlog.h`): Settings > Display; `log_prev.txt` keeps the last run's log. **Cars shown**:
+  `Renderer::pickShownCars` (cfg.carsShown, 0 = all).
 - **Real night (PC)**: `gfx::Lighting` has up to 4 lamps (`lamps`, `lampPos/Dir/K`, camera-relative);
   `Renderer::setLamps` picks ours + the nearest cars in view; `LIT_FS` `lamps()` (low-beam shape, ~100 m).
   `gfx::realLight()` is true only on the PC shader: there `sceneLight` drops ambient to moonlight (x0.05,

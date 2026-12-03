@@ -380,7 +380,7 @@ struct Game {
     bool careerFromRnd = false;    // [walk] the R&D page was opened from the office desk (O goes back on foot; the tests read it)
     char hqClip[24] = "";          // [walk] (tests) the last headquarters voice clip asked for
     // [walk] the headquarters computer: its settings screen is open (X opens the real Settings)
-    bool hqMenu = false;
+    bool hqMenu = false; int hqMenuSel = 0;   // (the team computer: 0..ERA_COUNT-1 a class, ERA_COUNT Settings)
 #ifdef PLATFORM_DESKTOP
     static constexpr double INTRO_SLICE_MS = 8;
 #else

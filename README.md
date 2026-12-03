@@ -60,13 +60,10 @@ endurance racing of the original EMR put back. Not for distribution.
   class), race weekends (practice, qualifying, race), replays, photo mode, trophies.
 * **The headquarters on foot** (the spawn): a clean, sterile white room -- wallpaper with a fine seam
   every metre, a pale stone floor, a full-height glass wall on the circuit and nothing hung on the walls
-  but a slim clock. The team computer stands in the middle of the room: it opens the real Settings screen
-  (the same one as the main menu, so settings live in one place) and nothing else -- your class comes from
-  the garage you walk into below. Stairs are cut into the floor on the right (an orange arrow on the floor
-  points to the way in; walk into the glass and a line says where it is), behind a low parapet and a steel rail: step in at the
-  top and you are down on the garage level -- a small landing under the room, then a corridor left and right,
-  Hypercars one way, LMGT3 the other, each with its own garage at the end. Upstairs is the second floor; a
-  flight climbs out of the landing back into it, so the two floors are built as they are needed.
+  but a slim clock. The team computer stands in the middle of the room: up / down picks HYPERCAR, LMGT3 or
+  SETTINGS, X on a class takes you on to the main menu in that class, X on SETTINGS opens the real
+  Settings screen (the same one as the main menu). O from the main menu comes back here. (The stairs down
+  to a garage level are gone: they froze on the Vita.)
 * **R&D** (career, the F1 My Team way): the Upgrades page is a department now. Engine, aero, weight, pit
   crew and reliability each gain one level at a time, and a level is a project that takes races to
   arrive (2 to 4). Research it first (a fifth of the price, two races) and the build is 55 % cheaper
@@ -84,10 +81,9 @@ endurance racing of the original EMR put back. Not for distribution.
   bench (the engine shaking on its cart, the extractor pulling). Each rig runs one test day between races:
   it brings that department's project a race forward, so a level can even be finished at the rigs. The
   office desk opens the project page; O there puts you back on the floor.
-* **Footsteps** on foot everywhere (headquarters, the garage level, the R&D building, the pit garage): one as
+* **Footsteps** on foot everywhere (headquarters, the R&D building, the pit garage): one as
   each foot lands, three takes so it doesn't repeat, a little louder running; they sound like the floor
-  (soft in the headquarters' office, concrete in the garages and the R&D building, tarmac out in the pit lane); the stairs have a run of steps
-  going down or up as you change floor. Made in code: `tools/sfx/make_ui_sfx.py`. Their level is
+  (soft in the headquarters' office, concrete in the garages and the R&D building, tarmac out in the pit lane). Made in code: `tools/sfx/make_ui_sfx.py`. Their level is
   Settings > Sound > Footsteps (0 turns them off). Bare rooms answer back: two quiet echoes a step in the
   big R&D hall, one in the garage-level corridor, a faint one by the lobby's open stairwell (`Walker::echo`).
 * **The simulator's quali run**: X at the simulator asks dry or rain, then puts you on a timed lap of the next

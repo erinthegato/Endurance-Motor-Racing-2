@@ -20,6 +20,7 @@ import make_radio as R
 
 # what each clip says (the words the takes were generated from, in order)
 LINES = {
+    # (the game's clip is cut after "ready": the stairs are gone, so the rest of the take is not used)
     "welcome": "Welcome back. Everything's ready — the computer's in the middle, and the stairs are on your right.",
     "hyper": "Hypercar. Our fastest programme — hybrid power, and a whole season in front of you.",
     "gt3": "GT3. Production-based, and the closest racing on the grid.",

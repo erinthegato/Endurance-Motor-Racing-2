@@ -254,6 +254,12 @@ Both are handled in `src/platform_vita.cpp` (`saveDir`, `packRoot`).
   EMR_NOTEXCACHE to compare). PC llvmpipe: worst frame 1800 -> ~65 ms (normal ~43).
   PC / PS3 (`memLimitKB() == 0`): once settled 0.3 s, the teams above and below load in the background
   (`menuNeighbours`); a step to one swaps the next frame (`isCarComplete`). The test prints frames until on show.
+- Sound (PC, PS3: `EMR_HQ_MIX` in sound.cpp; `-DEMR_HQ_MIX_FORCE` turns it on in emr_test): sfx are
+  decoded to 16-bit at load and played with cubic (Hermite) interpolation, as are the engine loops and the
+  music. PS3 audioMain: 16-tap windowed-sinc resampler 44.1 -> 48 kHz (was linear). New sfx format
+  'PCM1' (u32 rate, u32 samples, 16-bit LE; endian.h fixRaw): the code-made UI sounds at 44.1 kHz in
+  PC/sfx (`make_ui_sfx.py --hq PC/sfx`; the Vita's DATA/sfx stay mu-law). The original recordings are
+  not in the repo, so the other sounds cannot be re-made at a higher rate from here.
 - Remote Play: `PARAM.SFO` `ATTRIBUTE` 128 (Vita, 852 x 480), set in `ps3/Makefile` (`REMOTE_PLAY`).
 - Controls: L1 / R1 brake / throttle (as on the Vita); L2 / R2 analogue brake / throttle (pressure).
 - **Not run on a PS3 or in RPCS3 yet.** Build locally: ps3toolchain tarball (see the CI job) + `libCg.so`

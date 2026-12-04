@@ -147,9 +147,10 @@ inline bool fixEcm(void* d, size_t n, bool fromLE) {
 }
 
 // sounds (DATA/audio, DATA/sfx): plain 16-bit samples, or 'ADP1' (4-bit ADPCM) / 'ULW1' (u-law) with
-// a rate and a sample count in front of 8-bit data
+// a rate and a sample count in front of 8-bit data, or 'PCM1' (the same in front of 16-bit samples)
 inline bool fixRaw(void* d, size_t n, bool) {
     if (n >= 12 && (!memcmp(d, "ADP1", 4) || !memcmp(d, "ULW1", 4))) { swap32s((uint8_t*)d + 4, 2); return true; }
+    if (n >= 12 && !memcmp(d, "PCM1", 4)) { if ((n - 12) & 1) return false; swap32s((uint8_t*)d + 4, 2); swap16s((uint8_t*)d + 12, (n - 12) / 2); return true; }
     if (n & 1) return false;
     swap16s(d, n / 2);
     return true;

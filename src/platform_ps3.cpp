@@ -1463,6 +1463,7 @@ void poll(Pad& p) {
 
 // ---------------------------------------------------------------- audio
 // The game mixes 44100 Hz 16-bit stereo; the PS3 plays 48000 Hz floats in blocks of 256 frames.
+// (a high-quality sample-rate converter between the two: rsKern)
 namespace audio {
 static MixFn mixFn = nullptr;
 static volatile bool audioRun = false;
@@ -1470,31 +1471,55 @@ static sys_ppu_thread_t audioThread;
 static u32 portNum = 0;
 static audioPortConfig portCfg;
 
+// 44100 -> 48000 Hz: a windowed-sinc filter (16 taps, Blackman window, 256 phases), not straight lines
+// between samples -- the highs stay clear and nothing folds back as hiss. ~1.5 M multiply-adds a second
+const int RS_TAPS = 16, RS_HALF = RS_TAPS / 2, RS_PH = 256;
+static float rsKern[RS_PH + 1][RS_TAPS];
+static void rsBuild() {
+    const float fc = 0.94f;                 // (the cut-off: 94 % of 22050 Hz)
+    for (int p = 0; p <= RS_PH; p++) {
+        float f = p / (float)RS_PH, sum = 0;
+        for (int k = 0; k < RS_TAPS; k++) {
+            float x = (float)(k - (RS_HALF - 1)) - f;               // (taps at i - 7 .. i + 8 round i + f)
+            float sinc = fabsf(x) < 1e-6f ? 1.0f : sinf((float)M_PI * x * fc) / ((float)M_PI * x * fc);
+            float w = (x + RS_HALF) / RS_TAPS;                       // 0..1 across the window
+            float win = 0.42f - 0.5f * cosf(2 * (float)M_PI * w) + 0.08f * cosf(4 * (float)M_PI * w);
+            rsKern[p][k] = sinc * (win > 0 ? win : 0);
+            sum += rsKern[p][k];
+        }
+        for (int k = 0; k < RS_TAPS; k++) rsKern[p][k] /= sum;      // (unity gain at every phase)
+    }
+}
 static void audioMain(void*) {
     const int IN = 512;
-    static int16_t in[(IN + 1) * 2];
-    double pos = 0;                 // read position in `in` (frames)
-    int have = 0;                   // frames in `in`
-    int16_t prevL = 0, prevR = 0;
+    static int16_t mixed[IN * 2];
+    static float src[(IN + RS_TAPS) * 2];   // the game's samples (float stereo), the last RS_TAPS kept
+    int have = RS_TAPS;                     // frames in src (starts with silence)
+    memset(src, 0, sizeof src);
+    double pos = RS_HALF - 1;               // where the next output sample falls in src
     u32 block = 1;
     const double step = 44100.0 / 48000.0;
+    rsBuild();
     while (audioRun) {
         u64 reading = *(volatile u64*)(u64)portCfg.readIndex;
         if (block == reading) { usleep(1000); continue; }
         float* out = (float*)(u64)portCfg.audioDataStart + block * 2 * AUDIO_BLOCK_SAMPLES;
         for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++) {
-            while ((int)pos + 1 >= have) {
-                // keep the last frame for the interpolation, then mix the next stretch
-                if (have > 0) { prevL = in[(have - 1) * 2]; prevR = in[(have - 1) * 2 + 1]; }
-                pos -= have > 0 ? have - 1 : 0;
-                in[0] = prevL; in[1] = prevR;
+            while ((int)pos + RS_HALF >= have) {
+                // keep the last RS_TAPS frames (all a tap can still reach), then mix the next stretch
+                int drop = have - RS_TAPS;
+                if (drop > 0) { memmove(src, src + drop * 2, RS_TAPS * 2 * sizeof(float)); have = RS_TAPS; pos -= drop; }
                 MixFn f = mixFn;
-                if (f) f(in + 2, IN); else memset(in + 2, 0, IN * 4);
-                have = IN + 1;
+                if (f) f(mixed, IN); else memset(mixed, 0, sizeof mixed);
+                for (int k = 0; k < IN * 2; k++) src[have * 2 + k] = mixed[k] * (1.0f / 32768.0f);
+                have += IN;
             }
-            int a = (int)pos; float t = (float)(pos - a);
-            out[i * 2] = (in[a * 2] * (1 - t) + in[a * 2 + 2] * t) * (1.0f / 32768.0f);
-            out[i * 2 + 1] = (in[a * 2 + 1] * (1 - t) + in[a * 2 + 3] * t) * (1.0f / 32768.0f);
+            int a = (int)pos;
+            const float* kk = rsKern[(int)((pos - a) * RS_PH + 0.5)];
+            const float* s0 = src + (a - (RS_HALF - 1)) * 2;
+            float l = 0, r = 0;
+            for (int k = 0; k < RS_TAPS; k++) { l += s0[k * 2] * kk[k]; r += s0[k * 2 + 1] * kk[k]; }
+            out[i * 2] = l; out[i * 2 + 1] = r;
             pos += step;
         }
         block = (block + 1) % (u32)portCfg.numBlocks;

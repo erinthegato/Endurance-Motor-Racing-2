@@ -5,7 +5,18 @@
 #include <cstdlib>
 #include <vector>
 #include <string>
+#include <cmath>
 
+// The PC and the PS3 mix in higher quality (EMR_HQ_MIX): cubic interpolation everywhere a sound is
+// played at another rate (the engines, their overrun layer, the music, the effects and voices),
+// equal-power panning, smooth distance muffling; the effects and voices are unpacked to plain 16-bit
+// samples as they load ('ADP1' / 'ULW1': the same samples, decoded once, so they can be interpolated).
+// The Vita keeps the cheaper mix (linear, packed in memory).
+#if defined(PLATFORM_DESKTOP) || PLATFORM_PS3 || defined(EMR_HQ_MIX_FORCE)   // (FORCE: the tests)
+#define EMR_HQ_MIX 1
+#else
+#define EMR_HQ_MIX 0
+#endif
 // The recordings are steady high-rev loops (22050 Hz mono). Like the Unity game, each is treated
 // as being at 72 % of the way from idle to the rev limit, and played faster or slower to follow the revs.
 namespace {
@@ -13,6 +24,11 @@ namespace {
 // kept packed and decoded as it plays -- a quarter of the memory). step: source samples per output sample.
 // ('ULW1': 8-bit mu-law, for voice and sharp sounds -- half the memory)
 struct Clip { const char* name = nullptr; int16_t* data = nullptr; int len = 0; const uint8_t* adp = nullptr, *ulaw = nullptr; float step = 0.5f; };
+// cubic (Hermite) between y1 and y2 at t (0..1), y0 and y3 their neighbours
+inline float herm(float y0, float y1, float y2, float y3, float t) {
+    float c1 = 0.5f * (y2 - y0), c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3, c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
+    return ((c3 * t + c2) * t + c1) * t + y1;
+}
 int16_t ULAW[256];                      // mu-law code -> sample (built once)
 void ulawTable() {
     for (int i = 0; i < 256; i++) {
@@ -218,12 +234,23 @@ int sfxFor(const char* name) {
 #endif
     Clip& c = sfx[sfxCount];
     c.name = name; c.data = (int16_t*)p; c.len = size / 2; c.adp = c.ulaw = nullptr; c.step = 0.5f;
-    bool adp = size >= 12 && !memcmp(p, "ADP1", 4), mu = size >= 12 && !memcmp(p, "ULW1", 4);
-    if (adp || mu) {
+    bool adp = size >= 12 && !memcmp(p, "ADP1", 4), mu = size >= 12 && !memcmp(p, "ULW1", 4), pcm = size >= 12 && !memcmp(p, "PCM1", 4);
+    if (adp || mu || pcm) {
         uint32_t rate, n; memcpy(&rate, (char*)p + 4, 4); memcpy(&n, (char*)p + 8, 4);
-        if ((int)(adp ? (n + 1) / 2 : n) > size - 12 || rate < 4000 || rate > 44100) { sys::freeFile(p); return -1; }
-        (adp ? c.adp : c.ulaw) = (const uint8_t*)p + 12; c.len = (int)n; c.step = rate / 44100.0f;
+        if ((int)(adp ? (n + 1) / 2 : (mu ? n : n * 2)) > size - 12 || rate < 4000 || rate > 48000) { sys::freeFile(p); return -1; }
+        c.len = (int)n; c.step = rate / 44100.0f;
         if (mu && ULAW[0] == 0) ulawTable();
+        if (pcm) memmove(p, (char*)p + 12, (size_t)n * 2);         // ('PCM1': 16-bit samples at their own rate)
+        else if (EMR_HQ_MIX) {
+            // unpacked once to 16-bit samples (the same sound; now it can be interpolated as it plays)
+            int16_t* d = (int16_t*)malloc((size_t)n * 2 + 16);
+            if (!d) { sys::freeFile(p); return -1; }
+            const uint8_t* q = (const uint8_t*)p + 12;
+            if (mu) for (uint32_t i = 0; i < n; i++) d[i] = ULAW[q[i]];
+            else { int st[2] = {0, 0}; for (uint32_t i = 0; i < n; i++) d[i] = (int16_t)decodeNibble(st, (q[i >> 1] >> ((i & 1) * 4)) & 15); }
+            sys::freeFile(p);
+            c.data = d;
+        } else (adp ? c.adp : c.ulaw) = (const uint8_t*)p + 12;
     }
     __sync_synchronize();           // (the clip is complete before the audio thread can see it)
     return sfxCount++;
@@ -273,8 +300,8 @@ void mix(int16_t* out, int frames) {
         if (target < 0.0005f && v.curVol < 0.0005f) { v.curVol = 0; continue; }   // silent: skip the work
         bool muff = v.muffled;
         float eng = volEngine * 1.25f;
-#ifdef PLATFORM_DESKTOP
-        // the PC: equal-power panning (no dip in the middle), distance muffling that grows smoothly
+#if EMR_HQ_MIX
+        // the PC, the PS3: equal-power panning (no dip in the middle), distance muffling that grows smoothly
         float gl = sqrtf(0.5f * (1 - pan)) * 1.41421f, gr = sqrtf(0.5f * (1 + pan)) * 1.41421f;
         float dl = v.dull;
         float lpk = dl >= 0 ? 1.0f - 0.85f * clampf(dl, 0, 1) : (muff ? 0.25f : 1.0f);
@@ -285,12 +312,10 @@ void mix(int16_t* out, int frames) {
             v.curVol += (target - v.curVol) * 0.002f;
             int a = (int)v.pos; float t = v.pos - a;
             int b = a + 1; if (b >= c.len) b = 0;
-#ifdef PLATFORM_DESKTOP
+#if EMR_HQ_MIX
             // cubic (Hermite) between four samples: less grit when the loop is pitched up and down
             int a0 = a > 0 ? a - 1 : c.len - 1, b1 = b + 1 >= c.len ? 0 : b + 1;
-            float y0 = c.data[a0], y1 = c.data[a], y2 = c.data[b], y3 = c.data[b1];
-            float c1 = 0.5f * (y2 - y0), c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3, c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
-            float s = (((c3 * t + c2) * t + c1) * t + y1) * (1.0f / 32768.0f);
+            float s = herm(c.data[a0], c.data[a], c.data[b], c.data[b1], t) * (1.0f / 32768.0f);
 #else
             float s = (c.data[a] * (1 - t) + c.data[b] * t) * (1.0f / 32768.0f);
 #endif
@@ -300,14 +325,19 @@ void mix(int16_t* out, int frames) {
                 const Clip& o = clips[co];
                 int a2 = (int)v.posOff; float t2 = v.posOff - a2;
                 int b2 = a2 + 1; if (b2 >= o.len) b2 = 0;
+#if EMR_HQ_MIX
+                int a20 = a2 > 0 ? a2 - 1 : o.len - 1, b21 = b2 + 1 >= o.len ? 0 : b2 + 1;
+                float s2 = herm(o.data[a20], o.data[a2], o.data[b2], o.data[b21], t2) * (1.0f / 32768.0f);
+#else
                 float s2 = (o.data[a2] * (1 - t2) + o.data[b2] * t2) * (1.0f / 32768.0f);
+#endif
                 float m = v.curOff;
                 s = s * sqrtf(1 - m) + s2 * sqrtf(m);
                 v.posOff += rate;
                 if (v.posOff >= o.len) v.posOff -= o.len;
             }
             // a muffled engine (heard from inside the cockpit / far away) loses its fizz
-#ifdef PLATFORM_DESKTOP
+#if EMR_HQ_MIX
             if (lpk < 0.999f) { v.lp += (s - v.lp) * lpk; v.lp2 += (v.lp - v.lp2) * lpk; s = v.lp2; }   // (two poles: a softer roll-off)
 #else
             if (muff) { v.lp += (s - v.lp) * 0.25f; s = v.lp; }
@@ -362,6 +392,21 @@ void mix(int16_t* out, int frames) {
                 else { sh.clip = -1; break; }
             }
             int smp;
+#if EMR_HQ_MIX
+            if (!c.adp && !c.ulaw) {
+                // cubic between the samples either side (looped clips wrap; the ends are held)
+                float t = sh.pos - a;
+                int a0 = a - 1, a2 = a + 1, a3 = a + 2;
+                if (sh.loop) { if (a0 < 0) a0 += c.len; if (a2 >= c.len) a2 -= c.len; if (a3 >= c.len) a3 -= c.len; }
+                else { if (a0 < 0) a0 = 0; if (a2 >= c.len) a2 = c.len - 1; if (a3 >= c.len) a3 = c.len - 1; }
+                float v = herm(c.data[a0], c.data[a], c.data[a2], c.data[a3], t);
+                float* dst = si == 4 || si == 7 ? rbuf : buf;
+                float x = v * (1.0f / 32768.0f) * sh.g * shotVol;
+                dst[i * 2] += x * gl; dst[i * 2 + 1] += x * gr;
+                sh.pos += c.step;
+                continue;
+            }
+#endif
             if (c.adp) {
                 // packed: decode forward to sample a (from the start again after a loop or a new clip)
                 if (sh.decClip != ci || a < sh.decAt) { sh.decClip = ci; sh.decAt = -1; sh.dec[0] = sh.dec[1] = 0; sh.cur = 0; }
@@ -385,13 +430,20 @@ void mix(int16_t* out, int frames) {
         bool live = !(musicGain < 0.001f && tgt == 0);
         for (int i = 0; i < frames && live; i++) {
             musicGain += (tgt - musicGain) * 0.00005f;
-            float mono = 0;
+            float mono = 0, sL = 0, sR = 0;
             int r = ringR;
             int avail = (wSnap - r + RING) % RING;
-            if (avail >= 2) {
+            if (avail >= 3) {
                 int r2 = (r + 1) % RING;
+#if EMR_HQ_MIX
+                int r0 = (r + RING - 1) % RING, r3 = (r + 2) % RING;
+                float l = herm(ring[r0 * 2], ring[r * 2], ring[r2 * 2], ring[r3 * 2], ringFrac);
+                float rr = herm(ring[r0 * 2 + 1], ring[r * 2 + 1], ring[r2 * 2 + 1], ring[r3 * 2 + 1], ringFrac);
+#else
                 float l = ring[r * 2] * (1 - ringFrac) + ring[r2 * 2] * ringFrac;
                 float rr = ring[r * 2 + 1] * (1 - ringFrac) + ring[r2 * 2 + 1] * ringFrac;
+#endif
+                sL = l * (1.0f / 32768.0f); sR = rr * (1.0f / 32768.0f);
                 mono = (l + rr) * 0.5f * (1.0f / 32768.0f);
                 ringFrac += 0.5f;
                 if (ringFrac >= 1) { ringFrac -= 1; ringR = r2; }
@@ -407,9 +459,14 @@ void mix(int16_t* out, int frames) {
             }
             if (mDirect) {
                 // podium: the music straight to the speakers, in stereo
+#if EMR_HQ_MIX
+                buf[i * 2] += sL * musicGain * MUSIC_VOL;
+                buf[i * 2 + 1] += sR * musicGain * MUSIC_VOL;
+#else
                 int r0 = (ringR + RING - 1) % RING;
                 buf[i * 2] += ring[r0 * 2] * (1.0f / 32768.0f) * musicGain * MUSIC_VOL;
                 buf[i * 2 + 1] += ring[r0 * 2 + 1] * (1.0f / 32768.0f) * musicGain * MUSIC_VOL;
+#endif
             }
             hist[histW] = mDirect ? 0 : lpY * musicGain * MUSIC_VOL * 1.6f * (1 - mFullG);
             for (auto& t : taps) {

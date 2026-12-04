@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Small sounds made in code (no recordings): the headquarters stairs and the R&D simulator's gates.
 
-usage: make_ui_sfx.py DATA/sfx
+usage: make_ui_sfx.py DATA/sfx            (the Vita set: ULW1, 22050 Hz)
+       make_ui_sfx.py --hq PC/sfx       (the PC and the PS3: 'PCM1', 16-bit 44100 Hz -- the same recipes,
+                                         made at the full rate; read before DATA/sfx)
 writes (ULW1: 8-bit mu-law, mono 22050 Hz, like the other short clips):
   hq_stairs_down.raw  eight footsteps going down a flight (hard soles on a stone stair, a little room echo)
   hq_stairs_up.raw    the same going up (a touch slower, the last steps heavier)
@@ -12,12 +14,13 @@ writes (ULW1: 8-bit mu-law, mono 22050 Hz, like the other short clips):
   steptar_1..3.raw    on the pit lane's tarmac: a grittier scuff
 Every sound is made from a fixed random seed, so running it again writes the same files.
 """
-import os, sys
+import os, sys, struct
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "radio"))
 import make_radio as R
 
-SR = 22050
+HQ = "--hq" in sys.argv
+SR = 44100 if HQ else 22050
 
 
 def lowpass(x, cutoff):
@@ -96,14 +99,20 @@ def buzz():
 def write(out, name, y, level=0.85):
     y = y / max(1e-6, np.max(np.abs(y))) * level
     with open(os.path.join(out, name + ".raw"), "wb") as f:
-        f.write(R.ulaw((np.clip(y, -1, 1) * 32767).astype("<i2"), SR))
+        if HQ:   # 'PCM1', u32 rate, u32 samples, 16-bit little-endian samples
+            pcm = np.round(np.clip(y, -1, 1) * 32767).astype("<i2")
+            f.write(b"PCM1" + struct.pack("<II", SR, len(pcm)) + pcm.tobytes())
+        else:
+            f.write(R.ulaw((np.clip(y, -1, 1) * 32767).astype("<i2"), SR))
     print(f"  {name:16s} {len(y) / SR:4.2f} s")
 
 
 def main():
-    if len(sys.argv) < 2:
+    args = [a for a in sys.argv[1:] if a != "--hq"]
+    if not args:
         sys.exit(__doc__)
-    out = sys.argv[1]
+    out = args[0]
+    os.makedirs(out, exist_ok=True)
     rng = np.random.default_rng(2027)
     # (the stairs are gone: their two sounds are not written any more, but still made, so the random numbers
     # the sounds after them get stay as they were)

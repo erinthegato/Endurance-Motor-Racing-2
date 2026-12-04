@@ -365,6 +365,17 @@ static void header(Panel& P, const char* title) {
 }
 
 
+// the cars the car select screen and the showroom step to next (the era's teams wrap round), worth
+// having in already; none on the other screens
+void Game::menuNeighbours(int car, int& above, int& below) const {
+    above = below = -1;
+    if ((screen != SCR_CAR && screen != SCR_SHOWROOM) || car < 0 || car >= CAR_COUNT) return;
+    int e = CARS[car].era, first = eraFirstCar(e), k = car - first;
+    if (k < 0 || k >= TEAMS_PER_ERA) return;
+    above = first + (k + TEAMS_PER_ERA - 1) % TEAMS_PER_ERA;
+    below = first + (k + 1) % TEAMS_PER_ERA;
+}
+
 void Game::drawMenus(float dt) {
     // the settings opened at the headquarters console: the real screens, drawn over the room
     bool hqOptions = optionsFrom == SCR_HQ && isOptionsScreen(screen);
@@ -394,10 +405,21 @@ void Game::drawMenus(float dt) {
     if (menuCarShown == -1 || (menuCarShown >= 0 && !R.isCarLoaded(menuCarShown))) {
         // coming into the menus (or the car was let go elsewhere): at once
         R.freeCarsExcept(showCar); R.loadCar(showCar); menuCarShown = menuCarWant = showCar;
-    } else if (menuCarWant != menuCarShown && menuWantT >= 0.15f) {
+    } else if (menuCarWant != menuCarShown && (menuWantT >= 0.15f || R.isCarComplete(menuCarWant))) {
         bool room = sys::memLimitKB() == 0 || sys::memUsedKB() < sys::memLimitKB() - 24 * 1024;
         if (menuCarShown >= 0 && !room) { R.freeCarsExcept(menuCarWant); menuCarShown = -2; }   // (-2: let go for room)
-        if (R.loadCarStep(menuCarWant, CARS[menuCarWant].numbers[0], 0.006)) { R.freeCarsExcept(menuCarWant); menuCarShown = menuCarWant; }
+        if (R.loadCarStep(menuCarWant, CARS[menuCarWant].numbers[0], 0.006)) {
+            int n1 = -1, n2 = -1;
+            menuNeighbours(menuCarWant, n1, n2);
+            R.freeCarsExcept(menuCarWant, n1, n2);     // (the new car's neighbours stay if they are already in)
+            menuCarShown = menuCarWant;
+        }
+    } else if (menuCarWant == menuCarShown && menuWantT >= 0.3f && sys::memLimitKB() == 0) {
+        // settled (the PC, the PS3: memory to spare): the teams above and below loaded in the background,
+        // so stepping to either swaps at once
+        int n1 = -1, n2 = -1;
+        menuNeighbours(menuCarShown, n1, n2);
+        if (n1 < 0 || R.loadCarStep(n1, CARS[n1].numbers[0], 0.004)) { if (n2 >= 0) R.loadCarStep(n2, CARS[n2].numbers[0], 0.004); }
     }
     R.pumpCarTextures(0.004);          // (anything a draw found missing: another number, another compound)
     const int drawCar = menuCarShown >= 0 && R.isCarLoaded(menuCarShown) ? menuCarShown : -1;

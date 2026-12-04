@@ -157,6 +157,7 @@ struct CarMesh {
     uint32_t loadGen = 0;    // (the worker's jobs: one from an earlier load is dropped)
     void markWanted(int number, int compound);           // what level 0 draws for this number and compound
     bool loadWanted(double budgetSec);                   // true: nothing wanted is left to load
+    bool wantedLeft() const { for (const Tex& t : texs) if (t.pending && t.wanted) return true; return false; }
     bool loadTexture(Tex& t);                            // (one picture: shared, from the disk cache, or decoded)
     int texIndexFor(const Mat& m, int number, int compound) const;   // (texFor's choice: index in texs, -1 none)
     // your career car: another car's model in your own livery and number board (made by the renderer,

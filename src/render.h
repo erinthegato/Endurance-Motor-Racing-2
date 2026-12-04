@@ -112,7 +112,7 @@ struct Renderer {
     int trimmedKB = 0;            // (perf) memory given back by Model::trimForMesh since the cars last went
     int carsDrawn = 0;            // (perf) car bodies drawn this frame
     int carsLoadedCount() const { int n = 0; for (int i = 0; i < 48; i++) n += carLoaded[i] ? 1 : 0; return n; }
-    void freeCarsExcept(int keep);   // the menus: one car only
+    void freeCarsExcept(int keep, int keep2 = -1, int keep3 = -1);   // (the menus keep the car on show and its two neighbours)
     bool carHasDoors(int idx) const { return idx >= 0 && idx < 48 && carLoaded[idx] && carMesh[idx].loaded() && carMesh[idx].doorCount > 0; }
     void prewarmCars(const Race& r); // every car's textures up to the GPU now (behind a title card), not on the first frame it is seen
     // the scene's palette textures up to the GPU behind a loading screen or title card, not on the first
@@ -178,6 +178,7 @@ struct Renderer {
     // them within the time budget. true: the car is complete (its pictures all in)
     bool loadCarStep(int idx, int number, double budgetSec);
     bool isCarLoaded(int idx) const { return idx >= 0 && idx < CAR_COUNT && carLoaded[idx]; }
+    bool isCarComplete(int idx) const { return isCarLoaded(idx) && !(carMesh[idx].loaded() && carMesh[idx].wantedLeft()); }
     // (the menus, each frame) pictures a draw found missing (another number, a tyre compound): loaded within the budget
     void pumpCarTextures(double budgetSec);
     void freeCars();

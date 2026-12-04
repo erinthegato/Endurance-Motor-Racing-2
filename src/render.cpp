@@ -367,9 +367,9 @@ void Renderer::applyLivery(int idx) {
 
 // the menus show one car: everything else goes (the Vita frees GPU copies only after the frames that
 // drew them are done: gpuFree's pending list)
-void Renderer::freeCarsExcept(int keep) {
-    for (int i = 0; i < CAR_COUNT; i++) if (carLoaded[i] && i != keep) { carModel[i].unload(); carMesh[i].unload(); carLoaded[i] = false; }
-    if (ghostFor >= 0 && ghostFor != keep) { ghostFor = -1; std::vector<ModelVertex>().swap(ghostVerts); }
+void Renderer::freeCarsExcept(int keep, int keep2, int keep3) {
+    for (int i = 0; i < CAR_COUNT; i++) if (carLoaded[i] && i != keep && i != keep2 && i != keep3) { carModel[i].unload(); carMesh[i].unload(); carLoaded[i] = false; }
+    if (ghostFor >= 0 && ghostFor != keep && ghostFor != keep2 && ghostFor != keep3) { ghostFor = -1; std::vector<ModelVertex>().swap(ghostVerts); }
 }
 
 void Renderer::prewarmCars(const Race& r) {

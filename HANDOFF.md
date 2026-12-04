@@ -252,6 +252,8 @@ Both are handled in `src/platform_vita.cpp` (`saveDir`, `packRoot`).
   compresses them (`workerStep`, data.cpp; job states JOB_*); the main thread only uploads. PS3: disk
   cache save/texcache/*.pxc. Test `carselect [teams] [shot]` (emr_gl: frame times; EMR_NOWORKER /
   EMR_NOTEXCACHE to compare). PC llvmpipe: worst frame 1800 -> ~65 ms (normal ~43).
+  PC / PS3 (`memLimitKB() == 0`): once settled 0.3 s, the teams above and below load in the background
+  (`menuNeighbours`); a step to one swaps the next frame (`isCarComplete`). The test prints frames until on show.
 - Remote Play: `PARAM.SFO` `ATTRIBUTE` 128 (Vita, 852 x 480), set in `ps3/Makefile` (`REMOTE_PLAY`).
 - Controls: L1 / R1 brake / throttle (as on the Vita); L2 / R2 analogue brake / throttle (pressure).
 - **Not run on a PS3 or in RPCS3 yet.** Build locally: ps3toolchain tarball (see the CI job) + `libCg.so`

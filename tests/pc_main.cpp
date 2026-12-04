@@ -4183,15 +4183,16 @@ int main(int argc, char** argv) {
         for (int f = 0; f < 90; f++) { Pad z{}; g.frame(1.0f / 60, z); }
         double worstAll = 0, sumWorst = 0;
         for (int k = 0; k < teams; k++) {
-            double worst = 0, total = 0; int slow = 0;
+            double worst = 0, total = 0; int slow = 0, shownAt = -1;
             for (int f = 0; f < 45; f++) {
                 Pad pp{}; pp.down = f == 0;
+                if (shownAt < 0 && f > 0 && g.menuCarShown == g.sel) shownAt = f;
                 double t0 = sys::timeSec();
                 g.frame(1.0f / 60, pp);
                 double ms = (sys::timeSec() - t0) * 1000;
                 worst = fmax(worst, ms); total += ms; if (ms > 33.3) slow++;
             }
-            printf("carselect: team %d (%s)  worst frame %.1f ms  45 frames %.0f ms  frames over 33 ms: %d\n", k + 1, CARS[g.sel].id, worst, total, slow);
+            printf("carselect: team %d (%s)  worst frame %.1f ms  45 frames %.0f ms  frames over 33 ms: %d  on show after %d frames\n", k + 1, CARS[g.sel].id, worst, total, slow, shownAt);
             worstAll = fmax(worstAll, worst); sumWorst += worst;
         }
         printf("carselect: worst %.1f ms, average worst %.1f ms\n", worstAll, sumWorst / teams);

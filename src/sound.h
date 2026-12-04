@@ -47,6 +47,7 @@ bool voiceBusy();
 void loop(int slot, const char* name, float vol);
 // Settings > Sound > Music: every song of the playlist, each switched on or off for the whole game
 const int MUSIC_HQ = -2;        // (musicClass) the headquarters' own piece: heard there, never in the shuffle
+const int MUSIC_TITLE = -3;     // (musicClass) the title screen's own piece (title_theme.emu): heard there, never in the shuffle
 int musicCount();
 const char* musicName(int i);   // "Artist - Title"
 int musicClass(int i);          // ERA_HYPER / ERA_GT3: plays only in that class; -1 both; MUSIC_HQ: headquarters

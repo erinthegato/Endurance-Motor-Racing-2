@@ -268,11 +268,15 @@ void Game::frame(float dt, const Pad& pad) {
     // everywhere else the era's songs. Switched off in Settings > Sound > Music, the songs take over there too
     {
         const char* want = "";
+        // (each looked for once, not every frame: a file system call is slow on the Vita)
+        auto have = [](const char* path, int& h) { if (h < 0) { FILE* t = fopen(path, "rb"); h = t ? 1 : 0; if (t) fclose(t); } return h > 0; };
+        static int haveHq = -1, haveTitle = -1;
         if (screen == SCR_HQ || screen == SCR_RND) {
-            // (looked for once, not every frame: a file system call is slow on the Vita)
-            static int have = -1;
-            if (have < 0) { FILE* t = fopen("DATA/music/hq_theme.emu", "rb"); have = t ? 1 : 0; if (t) fclose(t); }
-            if (have && sound::musicOnFile("hq_theme.emu")) want = "hq_theme.emu";
+            if (have("DATA/music/hq_theme.emu", haveHq) && sound::musicOnFile("hq_theme.emu")) want = "hq_theme.emu";
+        }
+        // the title screen has its own theme (title_theme.emu, on a loop); it plays on into the settings opened from there
+        if (!raceLoaded && (screen == SCR_TITLE || (screen == SCR_SETTINGS && optionsFrom == SCR_TITLE))) {
+            if (have("DATA/music/title_theme.emu", haveTitle) && sound::musicOnFile("title_theme.emu")) want = "title_theme.emu";
         }
         if (hqTheme != want) {
             hqTheme = want;

@@ -245,6 +245,10 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=0
         run: ./emr_test_asan haptics x 2>/dev/null | grep haptics
+      - name: The title screen's own theme (and headquarters'; switched off, the shuffle)
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+        run: ./emr_test_asan titlemusic x 2>/dev/null | grep titlemusic
       - name: Menus
         env:
           ASAN_OPTIONS: detect_leaks=0

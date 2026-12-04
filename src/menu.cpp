@@ -1539,6 +1539,7 @@ void Game::screenMusic(Panel& P) {
         P.text(40, y, sound::musicName(i), s ? INK : (m ? WHITE : DIM), 0.72f);
         int c = sound::musicClass(i);
         if (c == sound::MUSIC_HQ) P.textR(458, y + 1, "Headquarters", s ? INK : DIM, 0.58f);
+        else if (c == sound::MUSIC_TITLE) P.textR(458, y + 1, "Title screen", s ? INK : DIM, 0.58f);
         else if (c >= 0) P.textR(458, y + 1, c == 0 ? "Hypercar" : "LMGT3", s ? INK : DIM, 0.58f);
     }
     if (n > 11) {                                         // where the list is

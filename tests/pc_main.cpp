@@ -3254,6 +3254,18 @@ int main(int argc, char** argv) {
         for (int k = 0; k < 12; k++) { char fn[64]; snprintf(fn, sizeof fn, "/crew_%02d.ppm", k); shot(g, out + fn); Pad q{}; g.frame(1.0f / 30, q); g.frame(1.0f / 30, q); }
         return 0;
     }
+    if (mode == "titlemusic") {  // titlemusic x: the title screen plays its own theme; headquarters its own; switched off, the shuffle
+        auto at = [&](Screen s) { g.screen = s; for (int i = 0; i < 5; i++) { Pad q{}; g.frame(1.0f / 30, q); } std::string f = sound::musicForced(); return f.empty() ? std::string(sound::nowPlaying()) : f; };
+        std::string t = at(SCR_TITLE), h = at(SCR_HQ), t2 = at(SCR_TITLE);
+        g.optionsFrom = SCR_TITLE; std::string st = at(SCR_SETTINGS);
+        int idx = -1; for (int i = 0; i < sound::musicCount(); i++) if (sound::musicClass(i) == sound::MUSIC_TITLE) idx = i;
+        if (idx >= 0) sound::musicSetOn(idx, false);
+        std::string off = at(SCR_TITLE) ; at(SCR_HQ); off = at(SCR_TITLE);
+        if (idx >= 0) sound::musicSetOn(idx, true);
+        bool ok = t == "title_theme.emu" && t2 == t && st == t && h == "hq_theme.emu" && off != t;
+        printf("titlemusic: title '%s'  hq '%s'  settings '%s'  switched off '%s'\ntitlemusic: %s\n", t.c_str(), h.c_str(), st.c_str(), off.c_str(), ok ? "ok" : "FAILED");
+        return ok ? 0 : 1;
+    }
     if (mode == "music") {      // music x: which menu songs play with a 1998 car and with a 2025 car (era songs: playlist.txt 3rd column)
         for (int era : {0, 2, 3}) {
             g.set.car = eraFirstCar(era);

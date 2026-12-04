@@ -38,3 +38,4 @@ e09_back_to_the_future.emu	Nick Petrov - Back To The Future	gt3
 e10_2am.emu	Ben Elson - 2AM	gt3
 e11_inferadise.emu	Lupus Nocte - Inferadise	gt3
 hq_theme.emu	Code 4 Studios - Second Floor	hq
+title_theme.emu	Code 4 Studios - Title Theme	title

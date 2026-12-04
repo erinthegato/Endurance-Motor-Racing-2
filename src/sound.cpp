@@ -168,6 +168,7 @@ void loadPlaylist() {
             static const int ERA_OF[6] = {ERA_HYPER, ERA_GT3, ERA_HYPER, ERA_HYPER, ERA_GT3, ERA_GT3};
             int e = -1; for (int k = 0; k < 6; k++) if (era == ERA_TAG[k]) e = ERA_OF[k];
             if (era == "hq") e = sound::MUSIC_HQ;
+            if (era == "title") e = sound::MUSIC_TITLE;
             mFiles.push_back(line.substr(0, t)); mNames.push_back(rest); mEra.push_back(e);
         }
         a = e + 1;
@@ -197,7 +198,7 @@ void openNext() {
         // the songs for every era, plus those of the era picked in the menus
         // (the songs switched off in Settings > Sound > Music left out; every song off: no music)
         mOrder.clear();
-        auto on = [&](int i) { return (i >= (int)mOff.size() || !mOff[i]) && mEra[i] != sound::MUSIC_HQ; };
+        auto on = [&](int i) { return (i >= (int)mOff.size() || !mOff[i]) && mEra[i] != sound::MUSIC_HQ && mEra[i] != sound::MUSIC_TITLE; };
         for (int i = 0; i < n; i++) if (on(i) && (mEra[i] == -1 || mEra[i] == mCurEra)) mOrder.push_back(i);
         if (mOrder.empty()) for (int i = 0; i < n; i++) if (on(i)) mOrder.push_back(i);
         if (mOrder.empty()) { mPos = -1; return; }
